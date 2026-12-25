@@ -8,8 +8,9 @@ description: Cleans up after a workflow run, or a settings or .worktreeinclude p
 `cleanup` is no step of the workflow. It runs after the user has merged or closed the pull request that `workflow`
 opened, or after a run that stopped midway, and tidies up what the run left behind: the worktree
 `.claude/worktrees/run-<stamp>`, the review seat worktrees beside it, the run's branch, and a local base branch that is now behind origin. It also runs after
-the user has merged or closed the pull request that `settings` opened, or the `.worktreeinclude` one that
-`include.sh share` opens for `workflow` or `settings`. Each of the two comes from a `propose-<stamp>` worktree.
+the user has merged or closed the `.worktreeinclude` pull request that `include.sh share` opens for `workflow` or
+`settings`, and for a settings proposal whose worktree the user kept when `settings` asked. Each of the two comes from a
+`propose-<stamp>` worktree.
 
 The script `cleanup.sh` does the git work. **You write nothing to GitHub.** The merge closes the issue its pull request
 names, and the only change on origin is the branch `cleanup.sh run` deletes.

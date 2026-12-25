@@ -9,7 +9,7 @@ An express run is one of **Who the run asks** in `SKILL.md`. `settings`, which r
 Run one command and keep every answer. The steps after it need them.
 
 ```bash
-<plugin>/scripts/worktree.sh start [--issues]
+<plugin>/scripts/start.sh check [--issues]
 ```
 
 A run from an issue passes `--issues`, as step 1 of `from-issue.md` writes it. The other two entries leave it out.

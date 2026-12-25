@@ -8,7 +8,7 @@ The run goes in this order:
    **The settings** in `SKILL.md`, then **The worktree** in `worktree.md`:
 
    ```bash
-   <plugin>/scripts/worktree.sh start --issues
+   <plugin>/scripts/start.sh check --issues
    ```
 
 2. **The settings** in `SKILL.md`. When `settings.sh show` exits non-zero, the worktree already exists: quote the message and

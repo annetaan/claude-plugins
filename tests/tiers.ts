@@ -120,6 +120,7 @@ export const TIERS: Readonly<Record<string, Tier>> = {
   "workflow-timeouts.test.ts": "ci",
   "workflow-triggers.test.ts": "ci",
   "worktree-create.test.ts": "full",
+  "worktree-kind.test.ts": "ci",
   "worktree-list.test.ts": "ci",
   "worktree-propose.test.ts": "full",
   "worktree-start.test.ts": "full",

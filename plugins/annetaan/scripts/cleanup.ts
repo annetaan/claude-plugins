@@ -9,7 +9,6 @@ import { git, run, type RunResult } from "./command.ts";
 import { fetchBranch, fetchFromOrigin } from "./fetch.ts";
 import {
   losses,
-  targetKind,
   updateStep,
   type BranchFacts,
   type LocalChange,
@@ -17,6 +16,12 @@ import {
 } from "./pure/cleanup-steps.ts";
 import { oldReports, REPORTS_KEPT } from "./pure/reports.ts";
 import { nulSplit } from "./pure/include-rules.ts";
+import {
+  WORKTREE_KINDS,
+  type WorktreeKind,
+  worktreeKind,
+  worktreePrefix,
+} from "./pure/worktree-kind.ts";
 import { called, start } from "./command-line.ts";
 import { command, matching, present, required, type Form } from "./pure/arguments.ts";
 import { Failure, statusLine, stop, type Output } from "./status.ts";
@@ -34,8 +39,6 @@ type Pr = {
 };
 
 type PullSummary = Pick<Pr, "number" | "title" | "url" | "state">;
-
-type Kind = "run" | "propose";
 
 type Tree = {
   readonly name: string;
@@ -62,7 +65,7 @@ type Update =
 
 type Plan = {
   readonly main: string;
-  readonly kind: Kind;
+  readonly kind: WorktreeKind;
   readonly target: string | null;
   readonly pr: PullSummary | null;
   readonly worktree: Tree;
@@ -146,9 +149,9 @@ const branchAt = (trees: readonly WorktreeEntry[], path: string): string | null 
 const targetOf = (
   main: string,
   name: string,
-): { readonly kind: Kind; readonly path: string; readonly branch: string | null } => {
-  const kind = targetKind(name);
-  if (kind === null || !listedNames(main, `${kind}-`).includes(name)) {
+): { readonly kind: WorktreeKind; readonly path: string; readonly branch: string | null } => {
+  const kind = worktreeKind(name);
+  if (kind === null || !listedNames(main, worktreePrefix(kind)).includes(name)) {
     return stop("unknown", `${name} is no run-* or propose-* worktree of this clone`);
   }
   const path = join(main, WORKTREES, name);
@@ -158,10 +161,9 @@ const targetOf = (
 const list = (): string => {
   const main = located();
   const trees = worktreeList(main);
-  const named = [
-    ...listedNames(main, "run-").map((name) => ({ kind: "run", name })),
-    ...listedNames(main, "propose-").map((name) => ({ kind: "propose", name })),
-  ];
+  const named = WORKTREE_KINDS.flatMap((kind) =>
+    listedNames(main, worktreePrefix(kind)).map((name) => ({ kind, name })),
+  );
   const targets = named.map(({ kind, name }) => {
     const branch = branchAt(trees, join(main, WORKTREES, name));
     const base = { kind, name, branch };

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { losses, targetKind, updateStep } from "../plugins/annetaan/scripts/pure/cleanup-steps.ts";
+import { losses, updateStep } from "../plugins/annetaan/scripts/pure/cleanup-steps.ts";
 
 test("updateStep is absent without a local branch", () => {
   assert.deepEqual(
@@ -126,12 +126,4 @@ test("a detached HEAD that no ref on origin holds loses commits", () => {
     }),
     ["commits"],
   );
-});
-
-test("targetKind takes run-* and propose-* and nothing else", () => {
-  assert.equal(targetKind("run-2026-01-01-0000"), "run");
-  assert.equal(targetKind("propose-x-2"), "propose");
-  for (const name of ["seat-run-x-a", "task-1", "run-", "run-a/b"]) {
-    assert.equal(targetKind(name), null);
-  }
 });

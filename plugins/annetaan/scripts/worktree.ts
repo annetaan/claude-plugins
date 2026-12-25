@@ -1,26 +1,19 @@
 import { join } from "node:path";
 import { isAncestor, onOrigin } from "./branches.ts";
-import { revParse, worktreeList } from "./clone.ts";
+import { revParse } from "./clone.ts";
 import { ensureIgnored } from "./exclude.ts";
 import { git, run } from "./command.ts";
 import { fetchBranch } from "./fetch.ts";
-import { requiredGh } from "./pure/gh-version.ts";
-import { splitLines } from "./pure/text.ts";
 import { start } from "./command-line.ts";
-import {
-  command,
-  matching,
-  oneOf,
-  optional,
-  present,
-  required,
-  text,
-  type Form,
-} from "./pure/arguments.ts";
+import { command, oneOf, required, text, type Form } from "./pure/arguments.ts";
 import { Failure, statusLine, stop, type Output } from "./status.ts";
 import { includeIgnored } from "./include-copy.ts";
-import { newestProposal } from "./pure/proposal.ts";
-import { openPulls, proposeIn, type ProposeText } from "./proposals.ts";
+import {
+  isWorktreeName,
+  WORKTREE_KINDS,
+  type WorktreeKind,
+  worktreePrefix,
+} from "./pure/worktree-kind.ts";
 import {
   addWorktree,
   listedNames,
@@ -30,65 +23,14 @@ import {
   WORKTREES,
 } from "./worktrees.ts";
 
-const KINDS = ["run", "propose"] as const;
-
-type Kind = (typeof KINDS)[number];
-
-const resolveName = (main: string, name: string, kind: Kind): string => {
-  if (
-    !new RegExp(`^${kind}-[A-Za-z0-9._-]+$`, "u").test(name) ||
-    !listedNames(main, `${kind}-`).includes(name)
-  ) {
+const resolveName = (main: string, name: string, kind: WorktreeKind): string => {
+  if (!isWorktreeName(name, kind) || !listedNames(main, worktreePrefix(kind)).includes(name)) {
     stop("unknown", `${name} is no ${kind}-* worktree of this clone`);
   }
   return join(main, WORKTREES, name);
 };
 
-const started = (needsIssues: boolean): string => {
-  const main = located();
-  if (run(["git", "-C", main, "remote", "get-url", "origin"]).code !== 0) {
-    stop("no-origin", "the clone has no remote named origin", { main });
-  }
-  const ghRun = run(["gh", "--version"]);
-  if (ghRun.code === 127) {
-    stop("gh", "gh is not installed", { main });
-  }
-  const gh = requiredGh(ghRun.stdout);
-  if (gh.kind === "old") {
-    return stop("gh", gh.message, { main });
-  }
-  const out = { main, gh: gh.version };
-  const auth = run(["gh", "auth", "status"]);
-  if (auth.code !== 0) {
-    stop("gh-auth", `gh is not logged in: ${splitLines(auth.stderr.trim()).at(-1) ?? ""}`, out);
-  }
-  const view = run(
-    ["gh", "repo", "view", "--json", "nameWithOwner,hasIssuesEnabled,defaultBranchRef"],
-    {
-      cwd: main,
-    },
-  );
-  if (view.code !== 0) {
-    stop("repo", `cannot read the repository on GitHub: ${view.stderr.trim()}`, out);
-  }
-  const repo = JSON.parse(view.stdout) as {
-    readonly nameWithOwner: string;
-    readonly hasIssuesEnabled: boolean;
-    readonly defaultBranchRef?: { readonly name?: string } | null;
-  };
-  if (needsIssues && !repo.hasIssuesEnabled) {
-    stop("issues-off", `issues are turned off in ${repo.nameWithOwner}`, out);
-  }
-  return statusLine({
-    status: "ok",
-    main,
-    mainBranch: worktreeList(main)[0]?.branch ?? null,
-    defaultBranch: repo.defaultBranchRef?.name ?? null,
-    gh: out.gh,
-  });
-};
-
-const create = (base: string, kind: Kind): string => {
+const create = (base: string, kind: WorktreeKind): string => {
   const main = located();
   if (run(["git", "check-ref-format", "--branch", base]).code !== 0) {
     throw new Failure(`not a valid branch name: ${base}`);
@@ -175,140 +117,17 @@ const sync = (name: string, base: string): string => {
   });
 };
 
-const prInfo = (main: string, number: number): Readonly<Record<string, unknown>> => {
-  const r = run(
-    [
-      "gh",
-      "pr",
-      "view",
-      String(number),
-      "--json",
-      "number,state,url,title,headRefName,baseRefName,isCrossRepository",
-    ],
-    { cwd: main },
-  );
-  if (r.code !== 0) {
-    stop("unknown", `cannot read pull request #${number}: ${r.stderr.trim()}`);
-  }
-  const p = JSON.parse(r.stdout) as {
-    readonly number: number;
-    readonly state: string;
-    readonly url: string;
-    readonly title: string;
-    readonly headRefName: string;
-    readonly baseRefName: string;
-    readonly isCrossRepository: boolean;
-  };
-  const info = {
-    number: p.number,
-    url: p.url,
-    title: p.title,
-    head: p.headRefName,
-    base: p.baseRefName,
-  };
-  if (p.state !== "OPEN") {
-    stop("not-open", `pull request #${p.number} is ${p.state.toLowerCase()}`, { pr: info });
-  }
-  if (p.isCrossRepository) {
-    stop(
-      "fork",
-      `pull request #${p.number} comes from a fork, and its branch cannot be pushed from here`,
-      { pr: info },
-    );
-  }
-  return info;
-};
-
-const pr = (number: number | null): string => {
-  const main = located();
-  if (number !== null) {
-    return statusLine({ status: "ok", pr: prInfo(main, number) });
-  }
-  const r = run(
-    [
-      "gh",
-      "pr",
-      "list",
-      "--author",
-      "@me",
-      "--state",
-      "open",
-      "--limit",
-      "100",
-      "--json",
-      "number,title,url,headRefName,baseRefName,mergeable",
-    ],
-    { cwd: main },
-  );
-  if (r.code !== 0) {
-    stop("gh", `cannot list the open pull requests: ${r.stderr.trim()}`);
-  }
-  const listedPrs = JSON.parse(r.stdout) as readonly {
-    readonly number: number;
-    readonly title: string;
-    readonly url: string;
-    readonly headRefName: string;
-    readonly baseRefName: string;
-    readonly mergeable: string;
-  }[];
-  const candidates = listedPrs
-    .filter((p) => p.mergeable === "CONFLICTING")
-    .map((p) => ({
-      number: p.number,
-      title: p.title,
-      url: p.url,
-      head: p.headRefName,
-      base: p.baseRefName,
-    }))
-    .toSorted((a, b) => a.number - b.number);
-  return statusLine({ status: "pick", candidates });
-};
-
-const proposal = (prefix: string, base: string): string =>
-  statusLine({ status: "ok", pr: newestProposal(prefix, openPulls(located(), base)) });
-
-const propose = (name: string, base: string, proposed: ProposeText): string => {
-  const result = proposeIn(located(), name, base, proposed);
-  switch (result.kind) {
-    case "opened":
-      return statusLine({
-        status: "ok",
-        branch: result.branch,
-        number: result.number,
-        url: result.url,
-      });
-    case "unchanged":
-      return stop("unchanged", result.message);
-    case "exists":
-      return stop("exists", result.message, {
-        number: result.number,
-        url: result.url,
-        branch: result.branch,
-      });
-    case "push-failed":
-    case "create-failed":
-      return stop(result.kind, result.message, { branch: result.branch });
-  }
-};
-
 const FORM: Form<Output> = {
   script: "worktree",
   lead: `Every subcommand prints one JSON object with "status" and exits 0. "stop" carries "reason" and "message".
 Exit 1 means a usage error or an unexpected failure.`,
   commands: {
-    start: command({
-      about:
-        "Check the clone, gh and the repository, and with --issues that the repository has Issues turned on.",
-      takes: {},
-      flags: { "--issues": present },
-      run: (given) => started(given["--issues"]),
-    }),
     create: command({
       about: `Fetch origin/<base> and add a detached worktree run-<stamp> or propose-<stamp> on its tip, add
 .claude/worktrees/ and work-reports/ to info/exclude when it lacks them, copy into it the ignored files
 <MAIN>/.worktreeinclude lists, and print ignored, copied, notIgnored and the unlisted ignored files.`,
       takes: { base: required(text("base")) },
-      flags: { "--kind": required(oneOf(KINDS)) },
+      flags: { "--kind": required(oneOf(WORKTREE_KINDS)) },
       run: (given) => create(given.base, given["--kind"]),
     }),
     sync: command({
@@ -317,46 +136,6 @@ print merged when the merge-resolver of .claude/annetaan-settings.md settles eve
       takes: { name: required(text("name")), base: required(text("base")) },
       flags: {},
       run: ({ name, base }) => sync(name, base),
-    }),
-    pr: command({
-      about: "The open pull request <number>, or the open pull requests of the user that conflict.",
-      takes: {
-        number: optional(
-          matching(
-            "<number>",
-            (word) => (/^\d+$/.test(word) ? Number(word) : null),
-            "a pull request number",
-          ),
-        ),
-      },
-      flags: {},
-      run: ({ number }) => pr(number),
-    }),
-    proposal: command({
-      about: "The newest open pull request into <base> from a branch <prefix>/*, or null.",
-      takes: { prefix: required(text("prefix")), base: required(text("base")) },
-      flags: {},
-      run: ({ prefix, base }) => proposal(prefix, base),
-    }),
-    propose: command({
-      about: `In the propose-* worktree <name>, commit <path> alone on <prefix>/<stamp>, push it and open a pull request
-into <base>.`,
-      takes: { name: required(text("name")), base: required(text("base")) },
-      flags: {
-        "--prefix": required(text("prefix")),
-        "--path": required(text("path")),
-        "--subject": required(text("subject")),
-        "--title": required(text("title")),
-        "--body": required(text("file")),
-      },
-      run: ({ name, base, ...given }) =>
-        propose(name, base, {
-          prefix: given["--prefix"],
-          path: given["--path"],
-          subject: given["--subject"],
-          title: given["--title"],
-          body: given["--body"],
-        }),
     }),
   },
   tail: "",
