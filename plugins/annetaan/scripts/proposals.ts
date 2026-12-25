@@ -3,6 +3,7 @@ import { git, run } from "./command.ts";
 import { splitLines } from "./pure/text.ts";
 import { Failure } from "./status.ts";
 import { newestProposal, type OpenPull, proposalBranch } from "./pure/proposal.ts";
+import { worktreePrefix } from "./pure/worktree-kind.ts";
 import { listedNames, WORKTREES } from "./worktrees.ts";
 
 export type ProposeText = {
@@ -84,7 +85,7 @@ export const proposeIn = (
 ): Proposed => {
   const { prefix, path } = text;
   const branch = proposalBranch(prefix, name);
-  if (branch === null || !listedNames(main, "propose-").includes(name)) {
+  if (branch === null || !listedNames(main, worktreePrefix("propose")).includes(name)) {
     throw new Failure(`${name} is no propose-* worktree of this clone`);
   }
   const wt = join(main, WORKTREES, name);

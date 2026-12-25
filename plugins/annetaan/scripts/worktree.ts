@@ -20,6 +20,12 @@ import {
 import { Failure, statusLine, stop, type Output } from "./status.ts";
 import { includeIgnored } from "./include-copy.ts";
 import { newestProposal } from "./pure/proposal.ts";
+import {
+  isWorktreeName,
+  WORKTREE_KINDS,
+  type WorktreeKind,
+  worktreePrefix,
+} from "./pure/worktree-kind.ts";
 import { openPulls, proposeIn, type ProposeText } from "./proposals.ts";
 import {
   addWorktree,
@@ -30,15 +36,8 @@ import {
   WORKTREES,
 } from "./worktrees.ts";
 
-const KINDS = ["run", "propose"] as const;
-
-type Kind = (typeof KINDS)[number];
-
-const resolveName = (main: string, name: string, kind: Kind): string => {
-  if (
-    !new RegExp(`^${kind}-[A-Za-z0-9._-]+$`, "u").test(name) ||
-    !listedNames(main, `${kind}-`).includes(name)
-  ) {
+const resolveName = (main: string, name: string, kind: WorktreeKind): string => {
+  if (!isWorktreeName(name, kind) || !listedNames(main, worktreePrefix(kind)).includes(name)) {
     stop("unknown", `${name} is no ${kind}-* worktree of this clone`);
   }
   return join(main, WORKTREES, name);
@@ -88,7 +87,7 @@ const started = (needsIssues: boolean): string => {
   });
 };
 
-const create = (base: string, kind: Kind): string => {
+const create = (base: string, kind: WorktreeKind): string => {
   const main = located();
   if (run(["git", "check-ref-format", "--branch", base]).code !== 0) {
     throw new Failure(`not a valid branch name: ${base}`);
@@ -308,7 +307,7 @@ Exit 1 means a usage error or an unexpected failure.`,
 .claude/worktrees/ and work-reports/ to info/exclude when it lacks them, copy into it the ignored files
 <MAIN>/.worktreeinclude lists, and print ignored, copied, notIgnored and the unlisted ignored files.`,
       takes: { base: required(text("base")) },
-      flags: { "--kind": required(oneOf(KINDS)) },
+      flags: { "--kind": required(oneOf(WORKTREE_KINDS)) },
       run: (given) => create(given.base, given["--kind"]),
     }),
     sync: command({
