@@ -22,12 +22,11 @@
   }
 
   function buildCard(props) {
-    var part = el('div', 'part card align-' + (props.align || 'center'));
+    var part = el('div', 'part card align-' + props.align);
     if (props.background) part.style.background = props.background;
-    var stagger = props.stagger === undefined ? 0.3 : props.stagger;
-    (props.lines || []).forEach(function (line, i) {
+    props.lines.forEach(function (line, i) {
       var node = el('div', 'line ' + (line.style || 'plain'), line.text);
-      var delay = i * stagger;
+      var delay = i * props.stagger;
       hold(node.animate(
         [{ opacity: 0, transform: 'translateY(3vmin)' }, { opacity: 1, transform: 'translateY(0)' }],
         { delay: delay * 1000, duration: EASE_IN_MS, fill: 'both', easing: 'ease-out' }
@@ -40,7 +39,6 @@
 
   function buildPlaceholder(part, props) {
     var box = el('div', 'part');
-    if (props.background) box.style.background = props.background;
     var frame = el('div', 'placeholder');
     frame.appendChild(el('div', 'word', part));
     if (props.prompt) frame.appendChild(el('div', 'prompt', props.prompt));
@@ -52,8 +50,8 @@
   function buildImage(props, asset) {
     var box = el('div', 'part image');
     var img = el('img');
-    img.style.objectFit = props.fit || 'cover';
-    img.style.objectPosition = props.focus || 'center';
+    img.style.objectFit = props.fit;
+    img.style.objectPosition = props.focus;
     img.src = asset.url;
     box.appendChild(img);
     ownImage = img;
@@ -69,7 +67,7 @@
   function buildVideo(props, asset) {
     var box = el('div', 'part video');
     var img = el('img');
-    img.style.objectFit = props.fit || 'cover';
+    img.style.objectFit = props.fit;
     box.appendChild(img);
     ownImage = img;
     var shown = -1;
@@ -91,7 +89,7 @@
   function fitDevice(device, size) {
     var content = document.getElementById('fragment');
     var dev = content.parentNode;
-    var logical = (window.__evDevices || {})[device];
+    var logical = window.__evDevices[device];
     content.style.width = logical.width + 'px';
     content.style.height = logical.height + 'px';
     var outerW = logical.width + (device === 'phone' ? 28 : 24 + 96);

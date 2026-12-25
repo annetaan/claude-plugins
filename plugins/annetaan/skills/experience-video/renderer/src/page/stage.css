@@ -2,7 +2,7 @@
   --bg: #111418;
   --fg: #f4f1ea;
   --accent: #f2a33a;
-  --font: system-ui, sans-serif;
+  --font: system-ui;
   --stack: var(--font), "Hiragino Sans", "Noto Sans CJK JP", sans-serif;
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }

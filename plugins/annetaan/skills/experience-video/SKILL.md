@@ -29,7 +29,11 @@ Start only when the user names this skill. Run:
 node $VIDEO/renderer/bin/ev.js setup --deps $DEPS
 ```
 
-Exit 2 stops the skill. Tell the user the message of the finding, which says what is missing: node older than 20, no `ffmpeg` or `ffprobe`, or an install that failed. Tell the user once that the first run downloads packages and a browser, and takes a few minutes.
+Exit 2 stops the skill. Tell the user the message of the finding, which says what is missing: node older than 20, no `ffmpeg` or `ffprobe`, or an install that failed.
+
+Exit 127 stops the skill too. The shell found no `node`, so no finding is printed. Tell the user that the renderer needs Node.js 20 or later, and that Bun does not replace it.
+
+Tell the user once that the first run downloads packages and a browser, and takes a few minutes.
 
 ## Where the files go
 

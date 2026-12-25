@@ -1,26 +1,26 @@
-export const TELOP_LEAD_SECONDS = 0.5;
-export const MARK_LEAD_SECONDS = 0.25;
-export const END_BEFORE_SECONDS = 0.05;
-export const MERGE_SECONDS = 0.2;
-export const MAX_FRAMES_PER_CUT = 6;
-export const SAFE_MARGIN = 0.03;
-export const MAX_TELOP_LINES = 2;
-export const MIN_OPACITY = 0.05;
-export const CROSS_PIXELS = 1;
-export const MIN_PAINT_ALPHA = 0.05;
+const TELOP_LEAD_SECONDS = 0.5;
+const MARK_LEAD_SECONDS = 0.25;
+const END_BEFORE_SECONDS = 0.05;
+const MERGE_SECONDS = 0.2;
+const MAX_FRAMES_PER_CUT = 6;
+const SAFE_MARGIN = 0.03;
+const MAX_TELOP_LINES = 2;
+const MIN_OPACITY = 0.05;
+const CROSS_PIXELS = 1;
+const MIN_PAINT_ALPHA = 0.05;
 export const MEASURE_ARG = { minPaintAlpha: MIN_PAINT_ALPHA };
 const EPS = 1e-6;
 
 const round = (x) => Math.round(x * 1e6) / 1e6;
 
-export function keyTimes(cut, { peak = null } = {}) {
+export function keyTimes(cut, { peak }) {
   const d = cut.duration;
   const cap = (t) => round(Math.min(Math.max(t, 0), d));
   const wanted = [{ t: cap(d - END_BEFORE_SECONDS), label: 'end' }];
-  for (const [name, at] of Object.entries(cut.marks ?? {})) wanted.push({ t: cap(at + MARK_LEAD_SECONDS), label: `mark-${name}` });
-  if (peak !== null && !Object.prototype.hasOwnProperty.call(cut.marks ?? {}, 'peak')) wanted.push({ t: cap(peak + MARK_LEAD_SECONDS), label: 'peak' });
-  (cut.telops ?? []).forEach((t, i) => wanted.push({ t: cap(t.at + Math.min(TELOP_LEAD_SECONDS, (t.until - t.at) / 2)), label: `telop${i + 1}` }));
-  if ((cut.telops ?? []).length === 0 && Object.keys(cut.marks ?? {}).length === 0) wanted.push({ t: cap(d / 2), label: 'mid' });
+  for (const [name, at] of Object.entries(cut.marks)) wanted.push({ t: cap(at + MARK_LEAD_SECONDS), label: `mark-${name}` });
+  if (peak !== null && !Object.prototype.hasOwnProperty.call(cut.marks, 'peak')) wanted.push({ t: cap(peak + MARK_LEAD_SECONDS), label: 'peak' });
+  cut.telops.forEach((t, i) => wanted.push({ t: cap(t.at + Math.min(TELOP_LEAD_SECONDS, (t.until - t.at) / 2)), label: `telop${i + 1}` }));
+  if (cut.telops.length === 0 && Object.keys(cut.marks).length === 0) wanted.push({ t: cap(d / 2), label: 'mid' });
 
   const merged = [];
   for (const w of [...wanted].sort((a, b) => a.t - b.t)) {

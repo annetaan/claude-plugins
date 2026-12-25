@@ -27,7 +27,7 @@ function assetOf(cut, storyDir, assets) {
     const file = path.resolve(storyDir, cut.props.src);
     return fs.existsSync(file) && fs.statSync(file).isFile() ? { url: pathToFileURL(file).href } : null;
   }
-  if (cut.part === 'video' && assets?.video) {
+  if (cut.part === 'video' && assets.video) {
     return { dir: pathToFileURL(assets.video.dir).href, count: assets.video.count, fps: assets.video.fps };
   }
   return null;
@@ -36,18 +36,17 @@ function assetOf(cut, storyDir, assets) {
 function stageOf(cut, storyDir) {
   if (cut.part === 'custom') return `<div class="part custom" id="fragment">${fragmentOf(cut, storyDir)}</div>`;
   if (cut.part === 'screen') {
-    const device = cut.props.device === 'laptop' ? 'laptop' : 'phone';
-    return `<div class="part screen"><div class="device device-${device}"><div class="screen-content" id="fragment">${fragmentOf(cut, storyDir)}</div></div></div>`;
+    return `<div class="part screen"><div class="device device-${cut.props.device}"><div class="screen-content" id="fragment">${fragmentOf(cut, storyDir)}</div></div></div>`;
   }
   return '';
 }
 
-export function buildPage(cut, timeline, pagesDir, key, storyDir, assets = {}) {
+export function buildPage(cut, timeline, pagesDir, key, storyDir, assets) {
   const payload = {
     cut: { part: cut.part, duration: cut.duration, tail: cut.tail, marks: cut.marks, telops: cut.telops, props: cut.props },
     width: timeline.width,
     height: timeline.height,
-    theme: timeline.theme ?? {},
+    theme: timeline.theme,
     language: timeline.language,
     beat: timeline.beat,
     bar: timeline.bar,
@@ -76,7 +75,7 @@ export function openBrowser(deps) {
 
 export const isBlockedUrl = (u) => !['file:', 'data:', 'blob:', 'about:'].includes(u.protocol);
 
-export const frameCount = (cut, captureFps) => Math.ceil((cut.duration + cut.tail) * captureFps - 1e-9) + 1;
+const frameCount = (cut, captureFps) => Math.ceil((cut.duration + cut.tail) * captureFps - 1e-9) + 1;
 
 export function clockGuard() {
   const violations = (window.__evViolations = []);
