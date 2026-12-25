@@ -517,25 +517,3 @@ fails when one decides otherwise than the model. It reads the models, `pnpm-lock
 `.github/actions/quint-evaluator/`, its own files (`tests/drive-replay*`), `skills/drive/scripts/pure/` and the files
 of `scripts/pure/` those import. A mismatch prints a `Replay:` command that runs its trace again. The model's
 [README](skills/drive/model/README.md#the-replay) says what it compares.
-
-## Coming from `/annetaan:ex-drive`
-
-`/annetaan:ex-drive` and `/annetaan:ex-deps` of the annetaan plugin are now `/drive-issues:drive` and
-`/drive-issues:deps`. The labels, the blocked-by relationships and the three dashboards they left on GitHub carry over.
-Their comments are not read, so deps judges each open issue again.
-
-**End the old drive before you start the new one.** The new drive neither sees nor ends a terminal the old one opened,
-and two drives on one account would take each other's issues.
-
-1. Every member runs `/annetaan:ex-drive stop` and waits until the drive has ended, before updating `annetaan`. A drive
-   that finds `annetaan` updated already starts nothing more: once its runs are done, close its tab.
-2. Every member runs `/plugin install drive-issues@annetaan`.
-3. One member runs `/drive-issues:settings` and answers with the values of `drive-runs`, `exclude-labels`,
-   `merge-resolver-files` and `skills` in the front matter of `.claude/annetaan-settings.md`. The skill does not read that
-   file. A repository that had no `skills` list ran `annetaan:ex-workflow` on every issue: name that skill. Merge the pull
-   request, then remove the four keys from the old file. `merge-resolver` itself stays there.
-4. The members start `/drive-issues:drive`.
-
-A drive of a member who still runs the old plugin does not see the comments of a new drive. It starts nothing more only
-once a deps run of the new plugin has finished, because it reads the version of drive-issues on the `deps-dashboard`
-issue as a newer one of its own.

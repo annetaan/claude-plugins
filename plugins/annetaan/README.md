@@ -466,14 +466,6 @@ Stop it when you want, or keep one start small, such as explain-decision with `l
 /annetaan:spare-run 20% /annetaan:explain-decision limit=5
 ```
 
-## The drive moved to drive-issues
-
-`/annetaan:ex-drive` and `/annetaan:ex-deps` are now `/drive-issues:drive` and `/drive-issues:deps`, in a plugin of
-their own, [drive-issues](../drive-issues/README.md). The keys `drive-runs`, `exclude-labels` and `merge-resolver-files`, and
-the list `skills`, moved with them from `.claude/annetaan-settings.md` to `.claude/drive-issues-settings.md`.
-End the drive before you update this plugin, and follow
-[Coming from `/annetaan:ex-drive`](../drive-issues/README.md#coming-from-annetaanex-drive).
-
 ## Agents
 
 These are the sub-agents the skills spawn. Anything under `agents/` becomes callable as `annetaan:<name>`.
