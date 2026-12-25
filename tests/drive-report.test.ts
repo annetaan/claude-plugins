@@ -19,6 +19,7 @@ import type {
   Wait,
 } from "../plugins/drive-issues/skills/drive/scripts/pure/pick.ts";
 import {
+  endingOf,
   hasEvents,
   reportKeyOf,
   reportText,
@@ -1163,4 +1164,120 @@ test("the dashboard names the skills a drive lacks and the issues left to others
     "- #7 and #9 need the skill `acme:docs`, which `ann` and `cat` lack. Only the other drives start them.",
   ]);
   assert.deepEqual(waitingIn(bodyFrom("ann", [ann, both])).slice(1), nobody);
+});
+
+type RoundEnd = Parameters<typeof endingOf>[0];
+
+const roundEnd = (more: Partial<RoundEnd> = {}): RoundEnd => ({
+  runs: 3,
+  free: 2,
+  startWait: RUN_WAIT,
+  stop: null,
+  held: null,
+  idle: false,
+  claimFailed: false,
+  going: [],
+  waitedFor: [],
+  started: [],
+  left: [],
+  digest: FULL_DIGEST,
+  ...more,
+});
+
+const GOES: RoundEnd["going"] = [{ ...listing(10), status: "working" }];
+const UNCLOSED: RoundEnd["waitedFor"] = [...GOES, { ...listing(12), status: "done" }];
+const BEGUN: RoundEnd["started"] = [
+  { kind: "deps", issue: null, url: null, terminal: "t7", session: "proj: deps" },
+];
+const LEFT: RoundEnd["left"] = [{ issue: 8, url: issue(8), to: "rival" }];
+const READ_AT = "2026-12-19T02:00:00.000Z";
+const HELD_LINE: RoundEnd["held"] = {
+  reason: "usage",
+  keep: 10,
+  until: UNTIL,
+  readAt: READ_AT,
+  fiveHour: null,
+  sevenDay: { usedPercent: 95 },
+};
+const STOPPING: Stop = { kind: "stopping", waitsFor: ["#10"] };
+
+test("endingOf gives stopped with the digest, once a stop is asked and no terminal is left", () => {
+  assert.deepEqual(endingOf(roundEnd({ stop: { kind: "stopped" }, idle: true })), {
+    status: "stopped",
+    digest: FULL_DIGEST,
+  });
+});
+
+test("endingOf gives stopping with every run it waits for, those not closed among them", () => {
+  assert.deepEqual(endingOf(roundEnd({ stop: STOPPING, going: GOES, waitedFor: UNCLOSED })), {
+    status: "stopping",
+    going: UNCLOSED,
+  });
+});
+
+test("endingOf gives held with why, and without the time of the reading", () => {
+  assert.deepEqual(endingOf(roundEnd({ held: HELD_LINE, going: GOES })), {
+    status: "held",
+    runs: 3,
+    keep: 10,
+    reason: "usage",
+    until: UNTIL,
+    fiveHour: null,
+    sevenDay: { usedPercent: 95 },
+    going: GOES,
+  });
+  const unread = { reason: "unread", keep: 10, until: UNTIL, readAt: READ_AT } as const;
+  assert.deepEqual(endingOf(roundEnd({ held: unread })), {
+    status: "held",
+    runs: 3,
+    keep: 10,
+    reason: "unread",
+    until: UNTIL,
+    going: [],
+  });
+});
+
+test("endingOf gives waiting when nothing works and an issue was left to another member", () => {
+  assert.deepEqual(endingOf(roundEnd({ left: LEFT })), {
+    status: "waiting",
+    runs: 3,
+    free: 2,
+    startWait: RUN_WAIT,
+    left: LEFT,
+  });
+});
+
+test("endingOf gives going with what goes and what started", () => {
+  assert.deepEqual(endingOf(roundEnd({ going: GOES, started: BEGUN })), {
+    status: "going",
+    runs: 3,
+    free: 2,
+    startWait: RUN_WAIT,
+    started: BEGUN,
+    left: [],
+    going: GOES,
+  });
+});
+
+test("endingOf gives idle with the digest when nothing works and nothing can start", () => {
+  assert.deepEqual(endingOf(roundEnd({ idle: true })), {
+    status: "idle",
+    runs: 3,
+    free: 2,
+    startWait: RUN_WAIT,
+    started: [],
+    digest: FULL_DIGEST,
+  });
+});
+
+test("where two endings meet, a stop goes first, then a held line, then what was left", () => {
+  const statusOf = (more: Partial<RoundEnd>): string => endingOf(roundEnd(more)).status;
+  assert.equal(statusOf({ stop: STOPPING, held: HELD_LINE }), "stopping");
+  assert.equal(statusOf({ stop: { kind: "stopped" }, held: HELD_LINE }), "stopped");
+  assert.equal(statusOf({ held: HELD_LINE, left: LEFT }), "held");
+  assert.equal(statusOf({ held: HELD_LINE, idle: true }), "held");
+  assert.equal(statusOf({ left: LEFT, idle: true }), "waiting");
+  assert.equal(statusOf({ left: LEFT, claimFailed: true }), "going");
+  assert.equal(statusOf({ left: LEFT, going: GOES }), "going");
+  assert.equal(statusOf({ left: LEFT, started: BEGUN }), "going");
 });

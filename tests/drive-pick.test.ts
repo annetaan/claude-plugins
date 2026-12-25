@@ -28,6 +28,7 @@ import {
   cutAtOf,
   depsStartCounted,
   holdingOf,
+  judgedOf,
   LONG_WAIT_MS,
   readinessOf,
   stillUnstarted,
@@ -38,6 +39,7 @@ import {
   runWaitsOf,
   sharedCandidatesOf,
   startWaitOf,
+  takenByHandOf,
   waitsOf,
   withStarted,
   type IssueEnd,
@@ -524,7 +526,7 @@ test("an issue labelled doing is taken and never startable", () => {
   });
   assert.deepEqual(startedNumbers(s), [6]);
   assert.deepEqual(
-    waitsOf(s).filter((w) => w.why === "taken"),
+    waitsOf(s, roundOf(s)).filter((w) => w.why === "taken"),
     [
       {
         why: "taken",
@@ -535,7 +537,7 @@ test("an issue labelled doing is taken and never startable", () => {
   );
   const taken = state({ issues: [issue(7, { labels: ["doing", "planned"] })] });
   assert.deepEqual(startedNumbers(taken), []);
-  assert.deepEqual(waitsOf(taken), [{ why: "taken", url: `${URL}/7`, prs: [] }]);
+  assert.deepEqual(waitsOf(taken, roundOf(taken)), [{ why: "taken", url: `${URL}/7`, prs: [] }]);
   const beside = [files(5, ["src/x.ts"], { labels: ["doing"] }), files(6, ["src/x.ts"])];
   assert.deepEqual(startedNumbers(state({ issues: beside })), []);
 });
@@ -671,7 +673,7 @@ test("a done or finished deps terminal is removed and never held, and its stale 
     tries: new Map([...tried(2, stale), ...tried(3, other), ...tried(1, issue(8))]),
   });
   assert.deepEqual(
-    waitsOf(s).filter((w) => w.why === "unjudged"),
+    waitsOf(s, roundOf(s)).filter((w) => w.why === "unjudged"),
     [{ why: "unjudged", issues: [`${URL}/5`, `${URL}/7`], unlabelled: [] }],
   );
   const running = term("t1", 7, "working");
@@ -874,7 +876,7 @@ test("with nothing going and a stale issue deps tried twice, the drive goes idle
   assert.deepEqual([...planned.starts, ...planned.shared], []);
   assert.equal(planned.idle, true);
   assert.deepEqual(
-    waitsOf(s).filter((w) => w.why === "unjudged"),
+    waitsOf(s, roundOf(s)).filter((w) => w.why === "unjudged"),
     [{ why: "unjudged", issues: [`${URL}/9`], unlabelled: [] }],
   );
   const held = state({
@@ -979,7 +981,7 @@ test("an issue assigned to another active holder is never a candidate and its fi
   );
   assert.deepEqual(startedNumbers(s), [7]);
   assert.deepEqual(
-    waitsOf(s).filter((w) => w.why === "taken"),
+    waitsOf(s, roundOf(s)).filter((w) => w.why === "taken"),
     [],
   );
 });
@@ -997,7 +999,7 @@ test("an issue labelled driving whose assignees are all silent is a takeover tar
   assert.deepEqual(standingsOf(s), { 5: "silent", 6: "elsewhere", 7: "free", 8: "person" });
   assert.deepEqual(startedNumbers(s), [5, 7]);
   assert.deepEqual(
-    waitsOf(s).filter((w) => w.why === "taken"),
+    waitsOf(s, roundOf(s)).filter((w) => w.why === "taken"),
     [{ why: "taken", url: `${URL}/8`, prs: [] }],
   );
 });
@@ -1013,7 +1015,7 @@ test("an issue assigned to the own login and labelled driving is an orphan, and 
   assert.deepEqual(standingsOf(s), { 5: "orphan", 6: "person", 7: "free" });
   assert.deepEqual(startedNumbers(s), [5]);
   assert.deepEqual(
-    waitsOf(s).filter((w) => w.why === "taken"),
+    waitsOf(s, roundOf(s)).filter((w) => w.why === "taken"),
     [{ why: "taken", url: `${URL}/6`, prs: [] }],
   );
 });
@@ -1031,7 +1033,7 @@ test("a contested own issue never starts, its files hold back others, and a live
   assert.deepEqual(standingsOf(s), { 5: "announced", 6: "orphan", 7: "free" });
   assert.deepEqual(startedNumbers(s), [6]);
   assert.deepEqual(
-    waitsOf(s).filter((w) => w.why === "taken"),
+    waitsOf(s, roundOf(s)).filter((w) => w.why === "taken"),
     [{ why: "taken", url: `${URL}/5`, prs: [] }],
   );
   const none = new Set<string>();
@@ -1056,7 +1058,7 @@ test("an announced issue assigned to nobody never starts, holds back its files a
   assert.deepEqual(standingsOf(s), { 5: "announced", 6: "free", 7: "free" });
   assert.deepEqual(startedNumbers(s), [7]);
   assert.deepEqual(
-    waitsOf(s).filter((w) => w.why === "taken"),
+    waitsOf(s, roundOf(s)).filter((w) => w.why === "taken"),
     [{ why: "taken", url: `${URL}/5`, prs: [] }],
   );
 });
@@ -1075,7 +1077,7 @@ test("an issue an announcement holds back shows as taken with its pull requests,
   });
   for (const s of [unassigned, yielded]) {
     assert.deepEqual(startedNumbers(s), []);
-    assert.deepEqual(waitsOf(s), [{ why: "taken", url: `${URL}/5`, prs }]);
+    assert.deepEqual(waitsOf(s, roundOf(s)), [{ why: "taken", url: `${URL}/5`, prs }]);
   }
 });
 
@@ -1131,7 +1133,7 @@ test("an issue a person took by hand is no takeover target, no own orphan and no
     });
     assert.deepEqual(startedNumbers(s), []);
     assert.deepEqual(
-      waitsOf(s).filter((w) => w.why === "taken"),
+      waitsOf(s, roundOf(s)).filter((w) => w.why === "taken"),
       [
         { why: "taken", url: `${URL}/6`, prs: [] },
         { why: "taken", url: `${URL}/7`, prs: [] },
@@ -1453,13 +1455,15 @@ test("a text this drive started deps for 2 times starts none, and the other issu
     const over = { ...s, depsStarts: startedFor(starts, stale) };
     assert.equal(phase(over), "pick");
     assert.deepEqual(startedNumbers(over), [6]);
-    assert.deepEqual(waitsOf(over), [
+    assert.deepEqual(waitsOf(over, roundOf(over)), [
       { why: "unread", issues: [`${URL}/5`], unlabelled: [], drive: "0.2.0", deps: "0.1.0" },
     ]);
-    assert.deepEqual(waitsOf({ ...over, depsVersion: null }), [
+    const unversioned = { ...over, depsVersion: null };
+    assert.deepEqual(waitsOf(unversioned, roundOf(unversioned)), [
       { why: "unread", issues: [`${URL}/5`], unlabelled: [], drive: "0.2.0", deps: null },
     ]);
-    assert.deepEqual(waitsOf({ ...over, tries: tried(2, stale) }), [
+    const judgedTwice = { ...over, tries: tried(2, stale) };
+    assert.deepEqual(waitsOf(judgedTwice, roundOf(judgedTwice)), [
       { why: "unjudged", issues: [`${URL}/5`], unlabelled: [] },
     ]);
   }
@@ -2442,10 +2446,11 @@ test("an issue without a registered label waits for deps", () => {
   assert.equal(picksOf(s).readiness[5], "unknown");
   const over = { ...s, tries: tried(2, bare) };
   assert.deepEqual(startedNumbers(over), [6]);
-  assert.deepEqual(waitsOf(over), [
+  assert.deepEqual(waitsOf(over, roundOf(over)), [
     { why: "unjudged", issues: [`${URL}/5`], unlabelled: [`${URL}/5`] },
   ]);
-  assert.deepEqual(waitsOf({ ...s, depsStarts: startedFor(2, bare) }), [
+  const startedTwice = { ...s, depsStarts: startedFor(2, bare) };
+  assert.deepEqual(waitsOf(startedTwice, roundOf(startedTwice)), [
     {
       why: "unread",
       issues: [`${URL}/5`],
@@ -2468,4 +2473,28 @@ test("an issue that cannot start here keeps no claim error", () => {
     unstarted: new Map([5, 6, 7].map((n) => [n, "HTTP 502"])),
   });
   assert.deepEqual([...stillUnstarted(s, plan(s), new Set()).keys()], [7]);
+});
+
+test("judgedOf and takenByHandOf give what the round holds, also while a stop is asked and a close failed", () => {
+  const s = state({
+    terminals: [term("t1", 1, "working"), term("t2", 2, "blocked"), term("td", null, "done")],
+    issues: [
+      issue(1, { labels: ["driving"], assignees: [ME] }),
+      issue(2, { labels: ["driving"], assignees: [ME] }),
+      issue(3, { labels: ["driving", "doing"] }),
+      issue(4, { labels: ["doing"] }),
+    ],
+  });
+  const judged = judgedOf(s);
+  const takenByHand = takenByHandOf(s.issues);
+  assert.deepEqual(
+    judged.map(({ terminal }) => terminal.terminal),
+    ["t1", "t2", "td"],
+  );
+  assert.deepEqual([...takenByHand], [3]);
+  for (const more of [{}, { stopping: true }, { unclosed: new Set([1, 2]) }]) {
+    const round = roundOf({ ...s, ...more });
+    assert.deepEqual(round.judged, judged);
+    assert.deepEqual(round.takenByHand, takenByHand);
+  }
 });
