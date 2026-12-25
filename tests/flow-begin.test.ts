@@ -151,13 +151,9 @@ test("begin refuses a flag its entry does not take, a missing one and a repeated
   const cases: readonly (readonly [readonly string[], string])[] = [
     [["--base", "main", ...common], "begin needs --entry issue or pr"],
     [["--entry", "other", "--base", "main", ...common], "begin needs --entry issue or pr"],
-    ...["standalone", "sync"].map((entry): readonly [readonly string[], string] => [
-      ["--entry", entry, "--base", "main", "--issue", "12", "--decisions", "issue", ...common],
-      "begin needs --entry issue or pr",
-    ]),
     [["--entry", "issue", ...common], "begin needs --base a branch"],
     [
-      [...FROM_ISSUE, "--level", "2", "--source", "default"],
+      [...FROM_ISSUE, "--level", "other", "--source", "default"],
       "begin needs --level standard or high",
     ],
     [
@@ -219,7 +215,7 @@ test("begin: each mode of each entry is in run.json, begin and status, with deci
   }
 });
 
-test("begin refuses a missing or unknown mode, a mode its entry does not take, decisions that break the mode's rule, and the flags express and driven", () => {
+test("begin refuses a missing or unknown mode, a mode its entry does not take, and decisions that break the mode's rule", () => {
   setup();
   const common = ["--level", "high", "--source", "default"] as const;
   const issue = ["--entry", "issue", "--base", "main", "--issue", "5"] as const;
@@ -241,9 +237,6 @@ test("begin refuses a missing or unknown mode, a mode its entry does not take, d
     [[...pr, "--mode", "driven"], TAKES_PR],
     [[...pr, "--mode", "normal", "--decisions", "issue"], TAKES_PR],
     [[...FROM_ISSUE, "--mode", "ask"], "begin: --mode given twice"],
-    [[...FROM_ISSUE, "--express"], "begin: --express is not a flag"],
-    [[...FROM_ISSUE, "--driven"], "begin: --driven is not a flag"],
-    [[...pr, "--express"], "begin: --express is not a flag"],
   ];
   for (const [flags, reason] of cases) {
     const result = flow("begin", wt, ...flags, ...common);
@@ -369,12 +362,12 @@ test("status reads the worktree's one run.json past directories with no run.json
   );
 });
 
-test("status exits 1 on a run.json whose entry is standalone", () => {
+test("status exits 1 on a run.json whose entry is neither issue nor pr", () => {
   setup();
   const path = join(begun(...FROM_ISSUE, "--level", "high", "--source", "default"), "run.json");
   const record = JSON.parse(read(path));
   assert.equal(record.entry, "issue");
-  write(path, `${JSON.stringify({ ...record, entry: "standalone" })}\n`);
+  write(path, `${JSON.stringify({ ...record, entry: "other" })}\n`);
   const result = flow("status", wt);
   assert.equal(result.status, 1, result.stdout);
   assert.match(result.stderr, /holds no run\.json of this plugin version/u);

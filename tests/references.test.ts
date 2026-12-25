@@ -608,7 +608,7 @@ write(join(S, "workflow/SKILL.md"), [
   "---",
   "# Workflow",
   "",
-  "Write `<WORKDIR>/design.md`, then <WORKDIR>/restarts.md, `work-evidence.md` and `log.md`.",
+  "Write `<WORKDIR>/design.md`, then <WORKDIR>/restarts.md, `task-1-evidence.md` and `log.md`.",
   "",
   "Read `roles/design.md`.",
   "",

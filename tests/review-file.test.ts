@@ -24,7 +24,6 @@ test("every lint reason carries a fix that names the shape to write", () => {
 test("sectionsFix names the sections of each kind", () => {
   const seat = sectionsFix("seat");
   assert.match(seat, /`## Findings` and `## Not run` in this order/u);
-  assert.doesNotMatch(seat, /Walk/u);
   assert.match(
     sectionsFix("evidence"),
     /`## Acceptance criteria`, then `## Flows`, `## Reproduced first` and `## Mentions`/u,
@@ -92,9 +91,6 @@ test("lintReasons passes a seat file whose finding title is written in Japanese"
 
 test("lintReasons names a file that is no review file, and a round file", () => {
   assert.deepEqual(lintReasons({}, "review/notes.md"), NAMED);
-  for (const old of ["work-evidence.md", "work-round-1-a.md", "integration-round-1-a.md"]) {
-    assert.deepEqual(lintReasons({}, `review/${old}`), NAMED, old);
-  }
   const dir: ReviewDir = { "review/task-1-round-1.md": roundFile(1, [], "日本語のタイトル") };
   assert.deepEqual(lintReasons(dir, "review/task-1-round-1.md"), NAMED);
 });

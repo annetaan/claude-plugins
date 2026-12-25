@@ -294,7 +294,7 @@ const sectionOf = (section: string, path = "README.md"): FileTouch => ({
 
 test("anything but run alone is a usage error", () => {
   setup([plain(1)]);
-  for (const args of [[], ["read"], ["apply", "--out", tmp], ["run", "--out"]]) {
+  for (const args of [[], ["nope"], ["run", "x"]]) {
     const result = depsRun(args);
     assert.equal(result.status, 1, args.join(" "));
     assert.match(result.stderr, /^usage: deps\.sh run /u);

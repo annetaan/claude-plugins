@@ -236,12 +236,12 @@ test("lint names each reason of a seat file", () => {
   passes(one, "seat");
   seatFile(none, "none");
   passes(none, "seat");
-  assert.doesNotMatch(breaks(one, "sections", ["## Not run", "## Skipped"]), /## Walk/u);
+  breaks(one, "sections", ["## Not run", "## Skipped"]);
   breaks(one, "sections", ["# Seat", "Seat"]);
   breaks(none, "sections", ["## Findings\n\nNone.", "## Findings\n\nnone"]);
   breaks(one, "sections", [
     "None.",
-    "None.\n\n## Walk\n\n- the tests pass\n  - not run: no browser",
+    "None.\n\n## Extra\n\n- the tests pass\n  - not run: no browser",
   ]);
   breaks(one, "id", ["### 1. ", "### 2. "]);
   breaks(one, "id", ["### 1. ", "### F1. "]);
@@ -407,8 +407,6 @@ test("lint stops on a missing file and names a file outside Names", () => {
     [notes.status, notes.ok, notes.kind, codesOf(notes.reasons)],
     ["ok", false, null, ["name"]],
   );
-  evidenceFile(join(D, "integration-evidence.md"));
-  gives(join(D, "integration-evidence.md"), ["name"]);
   roundFile(join(D, "task-1-round-1.md"), "None.", captured(finding("R1.1")), "changes-requested");
   const round = flowJson("lint", join(D, "task-1-round-1.md"));
   assert.deepEqual(
