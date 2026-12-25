@@ -23,9 +23,8 @@ them back from the run's files and from git, and names the one step to run next.
      scope, `round`, `cap`, `verdict`, `open`, `seatFiles` and `evidence` are the scope's state.
 3. **Which sessions are alive**: after a context summary, each session whose handle the conversation still shows; on
    a resume none, except a design session on `agy`. The first call to a session that is not alive is an `Agent` call
-   with the line of `flow.sh prompt` and the `model`, `effort` and `fallback` it prints (**Agents** and **The
-   prompts** in `SKILL.md`). A turn to the design session goes through **Sending to the design session** in
-   `SKILL.md`, which starts a fresh one when none is alive.
+   with the line of `flow.sh prompt` (**Agents** and **The prompts** in `SKILL.md`). A turn to the design session goes
+   through **Sending to the design session** in `SKILL.md`, which starts a fresh one when none is alive.
 
 A `stop` with `no-run` means the summary came before **Begin** in `SKILL.md`. Go on at **Begin**, with `level` and
 `source` from the last `level <level> (<source>)` line, `--issue` and `--mode` from the last `issue #<n> taken <url> mode <mode>` line, and
@@ -50,12 +49,11 @@ entry that prints the code.
 - `merge-task`: **The merge task** in `merge-task.md` from **The design**, with the values its caller gives:
   in a run from an issue **Bringing the base in** in `from-issue.md`, from a pull request **The merge** in `from-pr.md`.
 - `detail`: `flow.sh prompt <WT> detail <scope>` through **Sending to the design session** in `SKILL.md`, then **Implement** in `loop.md` once `<WORKDIR>/detail/task-<k>.md` is there.
-- `implement`: **Implement** in `loop.md` for the task `scope` names. When the tree holds a change, the `work` prompt tells the worker to keep
-  what fits the task and finish the rest.
+- `implement`: **Implement** in `loop.md` for the task `scope` names.
 - `seats`: step 1 of **Review** in `loop.md`.
 - `verify`: step 2 of **Review** in `loop.md`.
 - `respond`: `flow.sh prompt <WT> respond <scope>`, then **Respond** in `loop.md`. With no implementation session alive, run `flow.sh prompt <WT> work <scope>`
-  instead and make its `Agent` call: that prompt names the round file to answer.
+  instead and make its `Agent` call.
 - `round-cap`: in a run from an issue, **The round cap** in `from-issue.md`; from a pull request, **Stopping** in `merge-task.md`. When the user already said keep going in
   this run, `respond`.
 - `commit`: `flow.sh prompt <WT> commit <scope>`, then **Commit** in `loop.md`; with `files.notApproved` set, step 2 of **The round cap** in `from-issue.md`.

@@ -38,27 +38,18 @@ git diff --name-only --diff-filter=U
 ## The rounds
 
 **Implement** in `loop.md`, **Review** in `loop.md`, **Respond** in `loop.md` and **Commit** in
-`loop.md` run as written, with the live implementation session and review seats, or new ones when the
-entry has none, five rounds, and
-every prompt written with the scope `merge`: `flow.sh prompt <WT> work merge`, `flow.sh seats <WT> merge`,
-`again merge`, and the `respond` and `commit` prompts `flow.sh round` writes. They differ from the change's in these.
+`loop.md` run as written, five rounds, with the live implementation session and review seats, or new ones when the
+entry has none. The scope is `merge` in every command:
 
-- Every prompt names `Design: <WORKDIR>/merge.md` in place of `<WORKDIR>/design.md`.
-- The `work` prompt gives HEAD, `<M>`, as the start point and no branch, says that the merge is in progress, that each
-  resolved file is added with `git add`, that `git merge --abort`, `git reset` and `git commit` are never run, and asks
-  for `merge-evidence.md`: the commands of the acceptance criteria above and their output, plus the flows the
-  conflicted files take part in.
-- The `seat` prompt has each seat review the resolution, each conflicted file against both sides with
-  `git diff HEAD -- <file>` and `git diff MERGE_HEAD -- <file>`, and any change outside those files.
-- `<scope>` of **Review** in `loop.md` is `merge`. The round files are `merge-round-<r>.md`, each written by `flow.sh round` from the draft `drafts/merge-round-<r>.md` that `flow.sh verify` writes and the judgement, the replies `merge-round-<r>-reply.md`, and the evidence of a reply that changed code `merge-round-<r>-evidence.md`.
-- **The commit**, in **Commit** in `loop.md`, is the `commit merge` prompt: `git add -A`, then `git commit --no-edit`, which
-  records the merge with both parents and the message git prepared, then the checks that `git status --porcelain`
-  prints nothing and that `MERGE_HEAD` is gone.
+- `flow.sh prompt <WT> work merge` in **Implement**
+- `flow.sh seats <WT> merge`, `flow.sh verify <WT> merge` and `flow.sh round <WT> merge <judgement file>` in
+  **Review**, and `flow.sh prompt <WT> again merge` from round 2 on
+- the `respond` and `commit` prompts that `flow.sh round` writes in **Respond** and **Commit**
 
-Check it yourself with `<plugin>/scripts/flow.sh status <WT>`: `merging` is false, and the first line of `progress`
-is the merge commit. Print `merge done: <short SHA>`.
+After the commit, check it yourself with `<plugin>/scripts/flow.sh status <WT>`: `merging` is false, and the first line
+of `progress` is the merge commit. Print `merge done: <short SHA>`.
 
-After the commit, the implementation session and the seats stay alive for the caller. The round cap and the user saying stop end in **Stopping** below.
+The implementation session and the seats stay alive for the caller. The round cap and the user saying stop end in **Stopping** below.
 
 ## Reports from the implementation session
 

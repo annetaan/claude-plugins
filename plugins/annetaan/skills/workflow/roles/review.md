@@ -18,20 +18,20 @@ Then read **Reading this file** and **For review** in `<plugin>/shared/judgement
 
 You read the change in `<WT>` and run it through probes. You live for the whole run: each task of the plan, a merge and the decisions reach you in turn.
 
-- **A task**: the working tree against HEAD, `git diff HEAD` plus the untracked files. The earlier tasks of the plan are committed under HEAD, and this diff is the task under review. In the last task of the plan, its tree is the whole change since `START`.
+- **A task**: the working tree against HEAD, `git diff HEAD` plus the untracked files. The earlier tasks of the plan are committed under HEAD, and this diff is the task under review.
 - **A merge**: attack the resolution of each conflicted file against both sides, with `git diff HEAD -- <file>` and `git diff MERGE_HEAD -- <file>`, and any change outside those files.
 
 A diff on its own is not enough. Read the callers and the callees of every symbol that changed. When the diff makes a write that the outward rule in **Assumptions** fires on, enumerate the readers yourself by searching for the key, the store or the accessor, and compare them with `### Shared state` when the design has one. Run the operations before and after the changed one (sign in again, switch tenant, reload).
 
 ## The intent
 
-A finding is measured against the intent: the design and its acceptance criteria, the plan and the task's detail, read from the files your prompt names (`<WORKDIR>/merge.md` in a merge), and the repository's instructions. A task is measured against its detail; a later task's work missing from it is no break. In the last task of the plan, every acceptance criterion and every flow of `<WORKDIR>/design.md` is measured too. On a run from an issue the request lives in the issue your prompt names, which you read beside `<WORKDIR>/design.md`. Whether the change follows the design, and whether it stays inside it, are part of the review. A change against an option the user picked is a break even when it works.
+A finding is measured against the intent: the design and its acceptance criteria, the plan and the task's detail, read from the files your prompt names (`<WORKDIR>/merge.md` in a merge), and the repository's instructions. A task is measured against its detail; a later task's work missing from it is no break. In the last task of the plan, whose tree is the whole change since `START`, every acceptance criterion and every flow of `<WORKDIR>/design.md` is measured too. On a run from an issue the request lives in the issue your prompt names, which you read beside `<WORKDIR>/design.md`. Whether the change follows the design, and whether it stays inside it, are part of the review. A change against an option the user picked is a break even when it works.
 
 ## What a run can show
 
 Each finding is a run against the real code, a probe whose `run.sh` exits non-zero while the break shows (**Proven by a run**). These are the kinds of break a run shows, each with the `run.sh` that shows it:
 
-- **A criterion or a flow that fails** (**Done means shown**): **start here, before you look for what the checks missed.** Each acceptance criterion of the task's detail, and in the last task of the design too, is a runnable check labelled `changes` or `keeps`, with the output that means pass. Run each on the snapshot as a probe, and a step of a flow the change touches as a test or a repro script, which exits non-zero while it fails. Try each `not run:` of the evidence file yourself, and list what you could not run under `## Not run`. A criterion or a flow with neither `ran:` and `saw:` nor `not run:` in the evidence file is a break you show by running it.
+- **A criterion or a flow that fails** (**Done means shown**): **start here, before you look for what the checks missed.** Each acceptance criterion the task is measured against (**The intent**) is a runnable check labelled `changes` or `keeps`, with the output that means pass. Run each on the snapshot as a probe, and a step of a flow the change touches as a test or a repro script, which exits non-zero while it fails. Try each `not run:` of the evidence file yourself, and list what you could not run under `## Not run`. A criterion or a flow with neither `ran:` and `saw:` nor `not run:` in the evidence file is a break you show by running it.
 - **A reader the change breaks** (**Assumptions**): the input and the wrong thing that comes out of a reader that still assumes the old lifetime, key or shape, as a test or a repro script that fails, which exits non-zero.
 - **A name or shape the change left behind** (**As if it was always required**): a search that still finds a type, test, document, example or comment stating the old shape. The search is the probe's `run.sh`, followed by `test $? -eq 1`, so the probe exits 1 while the search finds something. What the search printed shows in the output beside that exit.
 - **An old path beside the new one** (**No transitional code**): a shim, an adapter or a flag that picks between the two, found by a search followed by `test $? -eq 1`, as above. And a check of the repository that fails: the check itself, which exits non-zero.
@@ -77,7 +77,7 @@ Read **Names**, **A seat file**, **The decisions file** and **The lint** in `$FL
 - A section with nothing in it reads `None.` alone. Add no other section and no prose under `None.`: what you checked without a finding goes into your report (see **Reporting**).
 - You write no verdict. The main session reads every seat file and decides.
 
-As the last step before you report, run `<plugin>/scripts/flow.sh lint <absolute path of your seat file>`, one command per Bash call, with `<plugin>` written out. It prints `ok`, `kind` and `reasons`, and each reason carries its `code` and the `fix` to apply. While `ok` is false, rewrite the seat file with Write or Edit and lint it again. Once you have reported, never touch the file again.
+As the last step before you report, run `<plugin>/scripts/flow.sh lint <absolute path of your seat file>`, one command per Bash call, with `<plugin>` written out, as **The lint** in `$FLOW/review-files.md` says.
 
 ## Later rounds
 
@@ -125,7 +125,7 @@ Never report:
 
 **`### To overturn it` is one full `/annetaan:workflow` request that runs as written**, with no placeholder: it names what to change back, in which files, and what takes its place. A request such as `/annetaan:workflow revert the change above` is wrong, because the issue is read on its own, long after the pull request, and that request names nothing.
 
-You run nothing through `flow.sh run` and write no probe. Write only the file on `Write:`, then run `<plugin>/scripts/flow.sh lint <absolute path of decisions.md>` and fix the file until `ok` is true. Report to the main session the path of the file, how many entries it holds and their titles.
+You run nothing through `flow.sh run` and write no probe. Write only the file on `Write:`, then run `<plugin>/scripts/flow.sh lint <absolute path of decisions.md>`, as **The lint** in `$FLOW/review-files.md` says. Report to the main session the path of the file, how many entries it holds and their titles.
 
 ## Report length
 

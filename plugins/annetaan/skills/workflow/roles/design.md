@@ -111,22 +111,15 @@ that was cut**).
 
    Then the design split into an ordered list of tasks in `<WORKDIR>/plan.md`. The shape of
    `<WORKDIR>/plan.md` is the one `<plugin>/scripts/flow.sh --help` gives under Files: one `## Tasks` heading, each task a
-   `### <k>. <name>` heading numbered from 1, its name a short line that becomes the commit subject, followed by a
-   line `Reason: <what a reviewer can judge in this task without reading the others>`, or `Reason: whole` in a plan of
-   one task, then what the task does, which part of the design it delivers. Run
+   `### <k>. <name>` heading numbered from 1, its name a short line that becomes the commit subject, followed by its
+   `Reason:` line, then what the task does, which part of the design it delivers. Run
    `<plugin>/scripts/flow.sh lint <WORKDIR>/plan.md` and fix the file until `ok` is true before you report.
 
-   **How to split** (**Where to split** in `<plugin>/shared/judgement.md`). One task is one commit, implemented by
-   the one implementation session and reviewed on its own, and **the tests pass at the end of every task**
-   (**No transitional code** in `<plugin>/shared/judgement.md`). Split only where a reviewer can judge each task without reading the others; size is never a reason. Work coupled in code is
-   one task, however many files it touches. No task keeps an old path, an adapter or a shim to stay green, and a split
-   that stays green only with one is one task. Order follows the dependencies, so a later task rests only on what
-   earlier tasks produced, and a task that removes goes before the task that builds on what is left. A request with
-   nothing to gain from a split is a plan of one task. The last task's tree is the whole change, so its evidence holds
-   every acceptance criterion and every flow of the design.
-
-   Getting it wrong: a fold of one helper into its 60 callers is split into 60 tasks. It is one task, because no caller
-   can be judged without the fold.
+   **How to split.** **Where to split** and **No transitional code** in `<plugin>/shared/judgement.md` say where a
+   split goes. One task is one commit, implemented by the one implementation session and reviewed on its own. Order
+   follows the dependencies, so a later task rests only on what earlier tasks produced. A request with nothing to gain
+   from a split is a plan of one task. The last task's tree is the whole change, so its evidence holds every acceptance
+   criterion and every flow of the design.
 
 ## A planned issue as the request
 

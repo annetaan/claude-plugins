@@ -5,7 +5,7 @@ description: Runs one implementation end to end: design and a plan of tasks, the
 
 # workflow
 
-**A run is an ordered plan of tasks.** The design session writes the design and `<WORKDIR>/plan.md`, the tasks in order, each one a reviewer can judge without reading the others, and a request with nothing to gain from a split is a plan of one task. One implementation session implements the tasks in order, the review rounds read each task on its own, and each approved task becomes one commit (`loop.md`). A request too large for one review is carried as several tasks in one run and one pull request. Only a run in mode `driven` may cut its issue instead, into parts that can run in parallel (`cut.md`).
+**A run is an ordered plan of tasks.** The design session writes the design and `<WORKDIR>/plan.md`, the tasks in order. One implementation session implements them in that order, the review rounds read each task on its own, and each approved task becomes one commit (`loop.md`). However large the request, it is one run and one pull request. Only a run in mode `driven` may cut its issue instead, into parts that can run in parallel (`cut.md`).
 
 You are the main session, and you are the **orchestrator.** Sub-agents design, implement and review. You pass work between them and you are the only window onto the human.
 
@@ -62,8 +62,8 @@ The finish's `flow.sh record` writes the `level` and `source` that `begin` store
 **The work report**), and `/annetaan:settings` reads them back from the merged pull requests.
 
 From **Begin** on, `<plugin>/scripts/flow.sh status <WT>` prints the run's `agents` and `seats` for the `level` of
-`run.json`, the same two `show` prints, so nothing reads the level again during a run. Every call but the ones whose prompt is
-written by hand (**Agents**) takes its model and effort from `flow.sh prompt` (**The prompts**).
+`run.json`, the same two `show` prints, so nothing reads the level again during a run. Every agent
+but the two whose prompt is written by hand (**Agents**) starts with the line printed for its call (**The prompts**).
 
 ## Before you start
 
@@ -137,18 +137,12 @@ review panel, each `Agent` call's `description` naming its seat. `flow.sh seats`
 They ship with this plugin, as do `annetaan:workflow-design` for the design session and
 `annetaan:workflow-design-reviewer` for the design review of a run from an issue, each of the two on `agy` by its runner
 (**The settings**).
-**Every `Agent` call passes the `model` and `effort` that `flow.sh prompt` prints for it** (**The prompts**), at the
-`level` of `run.json`: a seat's from `seats.<seat>`, the decisions' from `seats.a`, and any other call's from its
-agent's `agents.<agent>`. A call whose prompt is written by hand, a fresh design session's turn under **Sending to
-the design session**, takes them from
-`agents.workflow-design` of the `settings.sh show` JSON (**The settings**), which `flow.sh status <WT>` prints too,
-and the planner of `cut.md` from `agents.issue-planner` there.
+**Every `Agent` call is the line printed for it**, as **The prompts** says. Two prompts are written by hand, a fresh
+design session's (**Sending to the design session**) and the planner's (**The planner** in `cut.md`), and each of those
+steps names the entry its call takes.
 
-**Seat `b` that cannot start**, at the level that runs it (a weekly limit, a rate limit, the model is unavailable), is
-spawned again as `<plugin>/shared/settings.md` says, as `annetaan:workflow-reviewer` with the same prompt file and the
-`fallback` that `flow.sh seats` printed for it. **A seat that returns no
-report is a dropout**: the round goes on with the seats that reported, and the `Seats:` line of the round file says so.
-When no seat reported, step 1 of **Review** in `loop.md` starts them again.
+**A seat that returns no report is a dropout**: the round goes on with the seats that reported, and the `Seats:` line
+of the round file says so. When no seat reported, step 1 of **Review** in `loop.md` starts them again.
 
 ## The prompts
 
@@ -159,10 +153,10 @@ each one, and the call that sends it is one line naming that file.
 <plugin>/scripts/flow.sh prompt <WT> <kind> [<scope>]
 ```
 
-It fills the template `$FLOW/prompts/<kind>.md` with the run's paths, the start point, the branch, the progress
-(`git log --oneline <START>..HEAD`, or `none`), the scope's round from `flow.sh status`, the issue lines of a run
-from an issue, and the worktree line last, which keeps every session in `<WT>` and away from `<MAIN>`. It writes the result
-to `<WORKDIR>/prompts/<kind>[-<scope>].md`, overwriting an earlier one, makes the `Scratch:` directory it names, and prints
+It fills the template `$FLOW/prompts/<kind>.md` and writes the result to `<WORKDIR>/prompts/<kind>[-<scope>].md`,
+overwriting an earlier one. The last line is the worktree line, which keeps every session in `<WT>` and away from
+`<MAIN>`, and the prompt you write by hand for a fresh design session ends with it too. It makes the `Scratch:`
+directory the prompt names, and prints
 `{"status": "ok", "path": ..., "agent": ..., "model": ..., "effort": ..., "fallback": ...}`. `agent`, `model`,
 `effort` and `fallback` are null where the table says so. `model`, `effort` and `fallback` are those of `seats.<seat>`
 for `seat`, of `seats.a` for `decisions`, and of `agents.<agent>` for the other kinds. `flow.sh seats` writes the
@@ -194,8 +188,8 @@ session goes through **Sending to the design session** below.
 
 - Write each prompt right before its call, because it reads the round and the progress as they stand then.
 - The calls of one round's `seat` prompts go in one message. `again` is one file, sent to every seat.
-- A call that cannot start and whose `fallback` is not null starts the same file again with `fallback`'s `model`
-  and `effort` (`<plugin>/shared/settings.md`).
+- The `model`, `effort` and `fallback` printed for a call are its entry: steps 5 and 6 of
+  `<plugin>/shared/settings.md` say what the call passes and what happens when it cannot start.
 - A non-zero exit names a call the procedure never makes, such as `again` before round 1, or, for `design`, a failed
   read of the issue: quote it and stop, as for any `flow.sh` exit. A `stop` with `no-run` is a failure too: quote it and stop.
 
@@ -277,7 +271,7 @@ Read it when it exists and Write it whole with the earlier lines kept, because W
 
 - **You do not write code.** The implementation session implements and the seats review. Code you write yourself never passes through a review.
 - **A seat never changes the tree of `<WT>`.** It writes only its probes under `<WORKDIR>/seats/<seat>/` and its seat file, and executes only through `flow.sh run`. You write the judgement file of each round that `flow.sh verify` does not judge, and no other file of the review, `flow.sh round` writes the round file, and the implementation session fixes what is found. The seats' worktrees stay beside `<WT>` until the cleanup removes them.
-- **A round file is final once `flow.sh round` wrote it, and every other review file once its writer has linted it and reported.** Each round and each reply is a new file under `<WORKDIR>/review/`, in the shape `<plugin>/scripts/flow.sh --help` gives, and so is each evidence file. The writer of a seat file, a reply or an evidence file fixes it until `flow.sh lint` passes, and nobody edits either kind afterwards.
+- **Every seat file, round, reply and evidence is a new file under `<WORKDIR>/review/`, and nobody edits one once it is written and reported.**
 - **Keep the reports from the sub-agents short.** The role instructions cap them. A report that pastes a diff or a log fills the one context that runs the whole flow, which is yours. When a long one arrives, say so, and ask for the gist next time.
 - **A commit happens only after the review approves**, except at the round cap of a task in an express run (**The round cap** in `from-issue.md`). A commit mid-round drops the diff out of the working-tree view the review reads.
 - **No branches, no history rewriting from the sub-sessions.** The main session owns `git checkout -b`, run in `<WT>`. `git rebase`, `git reset --hard` and `--amend` break the `START` comparison. The role instructions say the same.
