@@ -1,13 +1,13 @@
-import { run } from "./command.ts";
+import { run, runOk } from "./command.ts";
 import { fetchBranch } from "./fetch.ts";
-import { DEPS_RECORD } from "./pure/comment-markers.ts";
+import { DEPS_RECORD } from "./pure/drive-comments.ts";
 import {
   type DepsRecord,
   type FileTouch,
   fileListFromComment,
-  fingerprintOf,
   parseRecord,
 } from "./pure/deps-record.ts";
+import { fingerprintOf } from "./pure/file-list.ts";
 import { Failure } from "./status.ts";
 
 export const HOLD_LABELS: readonly string[] = ["ask", "decision"];
@@ -81,14 +81,6 @@ export type Issue = {
 export type GithubState = {
   readonly askExists: boolean;
   readonly issues: readonly Issue[];
-};
-
-export const runOk = (argv: readonly string[], input?: string): string => {
-  const result = run(argv, input === undefined ? {} : { input });
-  if (result.code !== 0) {
-    throw new Failure(`${argv.slice(0, 3).join(" ")}: ${result.stderr.trim()}`);
-  }
-  return result.stdout;
 };
 
 export const repo = (): string =>

@@ -2,7 +2,7 @@ import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { run, saidBy } from "./command.ts";
 import { autoUpdateOf, type JsonFile } from "./pure/auto-update.ts";
-import { field, parseJson } from "./pure/pr-checks.ts";
+import { field, parseJson } from "./pure/json.ts";
 import { compareVersions, versionOf, type PluginVersion } from "./pure/version.ts";
 
 export const ownVersion = (plugin: string): PluginVersion => {

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { exclusions } from "../plugins/annetaan/scripts/pure/exclude.ts";
-import { ensureIgnored } from "../plugins/annetaan/scripts/clone.ts";
+import { ensureIgnored } from "../plugins/annetaan/scripts/exclude.ts";
 
 const PATHS = [".claude/worktrees/", "work-reports/"] as const;
 

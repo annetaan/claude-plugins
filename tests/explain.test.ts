@@ -24,6 +24,7 @@ import {
   type FakeState,
 } from "./explain-fakes.ts";
 import { fakeCommands } from "./fake-commands.ts";
+import { EXPLANATION } from "../plugins/annetaan/scripts/pure/comment-markers.ts";
 import { EXPLANATION_VERSION } from "../plugins/annetaan/skills/explain-decision/scripts/pure/instructions.ts";
 
 const root = join(import.meta.dirname, "..");
@@ -563,7 +564,7 @@ const PRESENT = `annetaan 0.175.0 / explain-decision ${EXPLANATION_VERSION}`;
 const OLDER = `annetaan 0.174.0 / explain-decision ${EXPLANATION_VERSION - 1}`;
 
 const explanation = (id: number, last: string | null, viewerDidAuthor = true): FakeComment => ({
-  body: `**[explain-decisions]** Safe to close: a\n\n![x](https://github.com/user-attachments/assets/1)\n${last === null ? "" : `\n${last}\n`}`,
+  body: `**[explain-decision]** Safe to close: a\n\n![x](https://github.com/user-attachments/assets/1)\n${last === null ? "" : `\n${last}\n`}`,
   url: `https://github.com/o/r/issues/1#issuecomment-${id}`,
   viewerDidAuthor,
 });
@@ -628,6 +629,18 @@ test("run explains a new issue, replaces an explanation with no or an older vers
       `\n\nannetaan ${version} (working tree) / explain-decision ${EXPLANATION_VERSION}\n`,
     ),
   );
+  assert.equal(printed(["check"])["status"], "none");
+});
+
+test("an explanation under the marker of another skill is no explanation: the issue waits, is explained, and the comment stays", () => {
+  const present = explanation(10, PRESENT);
+  const other = { ...present, body: present.body.replace(EXPLANATION, "**[other]**") };
+  setup({ issues: [holding(1, other)] });
+  const waiting = printed(["check"]);
+  assert.deepEqual([waiting["left"], waiting["outdated"], waiting["leftover"]], [1, 0, 0]);
+  const got = printed(["run"]);
+  assert.deepEqual([replacedIn(got), got["deleted"]], [[[1, false]], 0]);
+  assert.deepEqual(commentsLeft(), { 1: [10, 900] });
   assert.equal(printed(["check"])["status"], "none");
 });
 

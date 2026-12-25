@@ -1,8 +1,8 @@
 import { cpSync, existsSync, lstatSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { environment, git, run, type RunOptions } from "./command.ts";
-import { entry, Failure, UsageError, type Output } from "./status.ts";
+import { environment, git, run, type RunOptions } from "../../../scripts/command.ts";
+import { entry, Failure, UsageError, type Output } from "../../../scripts/status.ts";
 import {
   addedLines,
   buildReport,
@@ -15,7 +15,7 @@ import {
   type Language,
   type Scanned,
 } from "./pure/comment-check.ts";
-import { nulSplit } from "./pure/include-rules.ts";
+import { nulSplit } from "../../../scripts/pure/include-rules.ts";
 
 const USAGE = `usage: comments.sh [--library] [<ref>]
        comments.sh [--library] --all`;

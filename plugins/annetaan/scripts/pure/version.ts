@@ -18,3 +18,9 @@ export type PluginVersion = { readonly version: string; readonly released: boole
 
 export const versionText = ({ version, released }: PluginVersion): string =>
   released ? version : `${version}${WORKING_TREE}`;
+
+export const pluginVersionOf = (text: string): PluginVersion | null => {
+  const released = !text.endsWith(WORKING_TREE);
+  const version = released ? text : text.slice(0, -WORKING_TREE.length);
+  return versionOf(version) === null ? null : { version, released };
+};

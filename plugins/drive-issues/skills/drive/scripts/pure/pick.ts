@@ -8,7 +8,7 @@ import {
   type Edge,
 } from "../../../../scripts/pure/deps-graph.ts";
 import type { FileTouch } from "../../../../scripts/pure/deps-record.ts";
-import type { SkillEntry } from "../../../../scripts/pure/settings-file.ts";
+import type { SkillEntry } from "../../../../scripts/pure/drive-settings.ts";
 import { needsLabel } from "../../../../scripts/pure/skill-labels.ts";
 import { versionText, type PluginVersion } from "../../../../scripts/pure/version.ts";
 import { assignedTo, byHand, sameLogin } from "./claim.ts";

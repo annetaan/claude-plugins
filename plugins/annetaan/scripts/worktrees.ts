@@ -1,6 +1,8 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { hasSubmodules, listed, mainWorktree, realPath, revParse, worktreeList } from "./clone.ts";
+import { mainWorktree, revParse, worktreeList } from "./clone.ts";
+import { hasSubmodules } from "./submodules.ts";
+import { listed, realPath } from "./worktree-paths.ts";
 import { git, run } from "./command.ts";
 import { withCloneLock } from "./fetch.ts";
 import { freeName, stampOf } from "./pure/reports.ts";

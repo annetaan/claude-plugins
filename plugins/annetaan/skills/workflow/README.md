@@ -106,7 +106,7 @@ second time becomes the strongest check that can hold it inside the change, a ty
 before a runtime assertion. A check that belongs outside the change is reported as `check wanted:`, and those lines get
 a heading of their own in `log.md`, so they reach the pull request body. Code carries no comment beyond a licence
 header, a note in a configuration file, an instruction to a tool and a doc comment on a published library's public
-API, and the comments in a file a change touches leave with it. The plugin's `scripts/comments.sh` fails a change that
+API, and the comments in a file a change touches leave with it. `scripts/comments.sh` fails a change that
 adds one or silences a check, and both sessions run it. A silenced check is a guard. An existing workaround is never a
 pattern to copy, and a change adds no explaining document the request did not ask for. A change never keeps an old
 path, an adapter or a shim so that the tests stay green.
@@ -452,13 +452,16 @@ Workflow runs these from the plugin's `scripts/`:
 - [proposals.ts](../../scripts/proposals.ts): commits one file on a `<prefix>/<stamp>` branch in a `propose-*` worktree, pushes it and opens the pull request, for `worktree.sh propose` and `include.sh share`
 - [settings.sh](../../scripts/settings.sh): reads the repository's settings from origin's default branch and prints them with the line a skill prints, the model and effort the level gives the design session, the design reviewer, the implementation session, the review seats and the planner of plan-issues, each with the model and effort to fall back to when that agent cannot start, and the runner, `agy` or `claude`, of each agent that can run on `agy`
 - [settings.ts](../../scripts/settings.ts): the code `settings.sh` runs
-- [comments.sh](../../scripts/comments.sh): fails on a comment outside the four kinds, or a silenced check the change adds, in the files a change touches. The implementation and review sessions run it
-- [comments.ts](../../scripts/comments.ts): the code `comments.sh` runs. Its scanners and verdicts live in `pure/comment-check.ts`
 - [flow.sh](../../scripts/flow.sh): makes the run's work directory and reads it back, with the state of the working tree and the next step of the run, reports a scope's round, cap, open findings and the seat and evidence files of its next round, runs a review seat's probe in a git worktree beside the run's, at a snapshot of the working tree, runs every probe of a round again and writes the draft of the round, writes the round file from the draft and the main session's judgement, or its own for a round with nothing to judge, lints a review file, writes `changes.diff`, the pull request head, the `Phase:` lines and the `Level:` line into `log.md`, records when each phase of the run starts and ends, writes the prompt of each sub-agent call, records the design session's runner, files the decision issues of `decisions.md` and lists them in the pull request body, or writes them into the body under `## Run decisions`, records a run that stopped with no pull request in `IMPOSSIBLE.md`, and merges an express run's pull request once its checks pass, for `ex-workflow`
 - [pr-merge.ts](../../scripts/pr-merge.ts): waits for the checks on a pull request and merges it with the first method the repository allows, for `flow.sh merge`
 - [flow.ts](../../scripts/flow.ts): the code `flow.sh` runs. The agent table of the levels, which holds the agents and the seats of each level, lives in `pure/agent-table.ts`, which `settings.ts` reads through `pure/settings-show.ts`. `worktrees.ts` imports its `closeSeats`
 - [agy-agent.sh](../../scripts/agy-agent.sh): runs the design session's turns and the design review on the Antigravity CLI
 - [scripts/pure/](../../scripts/pure/): the logic of these scripts, with no I/O
+
+And these from its own `scripts/`:
+
+- [comments.sh](scripts/comments.sh): fails on a comment outside the four kinds, or a silenced check the change adds, in the files a change touches. The implementation and review sessions run it
+- [comments.ts](scripts/comments.ts): the code `comments.sh` runs. Its scanners and verdicts live in `pure/comment-check.ts`
 
 The roles read the judgement rules in [shared/judgement.md](../../shared/judgement.md), which open with one list per role of
 the sections that role applies, and what only a TypeScript change needs in

@@ -1,3 +1,4 @@
+import { fencedLines } from "./fences.ts";
 import { escapeRegExp, squeeze } from "./text.ts";
 
 export type Hit = {
@@ -52,27 +53,8 @@ export type Mention = {
 
 const HEADING = /^#{1,6}\s+(.*?)\s*#*\s*$/u;
 const SPAN = /(`+)([^`\n]+?)\1/gu;
-const FENCE = /^ {0,3}(`{3,}|~{3,})/u;
 const OLD_START = /^@@ -(\d+)/u;
 const SHORTEST = 3;
-
-export const fencedLines = (lines: readonly string[]): ReadonlySet<number> => {
-  const fenced = new Set<number>();
-  let open = "";
-  lines.forEach((line, i) => {
-    const marker = FENCE.exec(line)?.[1] ?? "";
-    if (open !== "") {
-      fenced.add(i + 1);
-      if (marker.startsWith(open) && line.trim() === marker) {
-        open = "";
-      }
-    } else if (marker !== "") {
-      fenced.add(i + 1);
-      open = marker;
-    }
-  });
-  return fenced;
-};
 
 export const headingsOf = (text: string): readonly string[] => {
   const lines = text.split("\n");

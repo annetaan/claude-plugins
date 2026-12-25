@@ -7,7 +7,6 @@ module coordination {
   pure val RUNS = 2
   pure val HEARTBEAT_STALE = 3
   pure val LOCK_TTL = 2
-  pure val MERGE_RETRY_CAP = 3
   pure val DEPS_TRIES = 2
   pure val VERSIONS = Set(1, 2)
   pure val NEWEST = 3
@@ -34,9 +33,9 @@ module coordination {
 
   type Heartbeat = { updated: int, version: int, takingOver: Set[int], takingFrom: Set[str], givingBack: Set[int] }
 
-  type Status = Starting | Working | Checked | Dirty | Resolving | Merged | Blocked | Erred | Done | DoneAfterClose | CutDone
+  type Conflict = NoConflict | Met | ReadSince
 
-  type HandBack = NotHandedBack | CapExceeded | NoPush
+  type Status = Starting | Working | Checked | Merged | Blocked | Erred | Done | DoneAfterClose | CutDone
 
   type Terminal = {
     id: int,
@@ -49,8 +48,7 @@ module coordination {
     lost: bool,
     read: Issue,
     touches: Set[Touch],
-    tries: int,
-    handBack: HandBack,
+    conflict: Conflict,
     told: bool,
   }
 
@@ -154,7 +152,7 @@ module coordination {
     joined: int -> Join,
     wroteOnLost: bool,
     mergedLost: bool,
-    mergedDirty: bool,
+    mergedUnread: bool,
     cuts: int -> int,
     askedAfterCut: bool,
     tries: int -> Tries,
@@ -291,7 +289,7 @@ module coordination {
       joined: ISSUES.mapBy(_ => { at: -1, by: "", inGap: false }),
       wroteOnLost: false,
       mergedLost: false,
-      mergedDirty: false,
+      mergedUnread: false,
       cuts: ISSUES.mapBy(_ => 0),
       askedAfterCut: false,
       tries: UNTRIED,
@@ -402,7 +400,7 @@ module coordination {
   pure def isRun(t: Terminal): bool = not(t.deps)
 
   pure def going(t: Terminal): bool =
-    t.live and Set(Starting, Working, Checked, Dirty, Resolving, Merged).contains(t.status)
+    t.live and Set(Starting, Working, Checked, Merged).contains(t.status)
 
   pure def givenBack(issue: Issue): bool =
     issue.open and issue.assignees == Set() and issue.ask and not(issue.doing)
@@ -595,8 +593,7 @@ module coordination {
       lost: false,
       read: freshIssue,
       touches: Set(),
-      tries: 0,
-      handBack: NotHandedBack,
+      conflict: NoConflict,
       told: false,
     }
     {
@@ -1042,7 +1039,12 @@ module coordination {
 
   pure def ownerChecked(world: World, login: str, t: Terminal, read: Issue): World =
     if (not(t.driven) or heldAlone(read, login))
-      withTerminal(world, login, t.id, x => { ...x, status: Checked, read: read })
+      withTerminal(world, login, t.id, x => {
+        ...x,
+        status: Checked,
+        read: read,
+        conflict: if (x.conflict == Met) ReadSince else x.conflict,
+      })
     else tagged(withTerminal(world, login, t.id, x => { ...x, status: Done }), "mergeRefused")
 
   action checksOwner(login: str, t: Terminal): bool = all {
@@ -1053,6 +1055,8 @@ module coordination {
     w' = ownerChecked(w, login, t, w.issues.get(t.issue)),
   }
 
+  pure def inConflict(t: Terminal): Terminal = { ...t, status: Working, conflict: Met }
+
   pure def baseMoved(world: World, touches: Set[Touch], by: int): World = {
     ...world,
     machines: world.machines.keys().mapBy(login =>
@@ -1060,9 +1064,7 @@ module coordination {
       {
         ...m,
         terminals: m.terminals.map(x =>
-          if (x.id != by and isRun(x) and x.live and Set(Working, Checked).contains(x.status) and sharesFile(x.touches, touches))
-            { ...x, status: Dirty }
-          else x
+          if (x.id != by and isRun(x) and x.live and x.status == Checked and sharesFile(x.touches, touches)) inConflict(x) else x
         ),
       }
     ),
@@ -1073,11 +1075,11 @@ module coordination {
     val inGap = not(heldAlone(world.issues.get(t.issue), login))
     {
       ...done,
+      mergedUnread: world.mergedUnread or (t.driven and t.conflict == Met),
       mergedLost: world.mergedLost or (t.driven and not(heldAlone(t.read, login))),
-      mergedDirty: world.mergedDirty or t.status == Dirty,
       happened: done.happened.union(Set("merged"))
         .union(if (inGap) Set("mergedInGap") else Set())
-        .union(if (t.tries > 0) Set("mergedOnRetry") else Set()),
+        .union(if (t.conflict == ReadSince) Set("mergedAfterConflict") else Set()),
     }
 
   action merges(login: str, t: Terminal): bool = all {
@@ -1092,27 +1094,8 @@ module coordination {
   action mergesOutside(t: Terminal): bool = all {
     t.live,
     isRun(t),
-    Set(Working, Checked).contains(t.status),
-    w' = MACHINES.fold(w, (world, login) => withTerminal(world, login, t.id, x => { ...x, status: Dirty })),
-  }
-
-  pure def handedBack(world: World, login: str, t: Terminal, why: HandBack, tag: str): World =
-    tagged(withTerminal(world, login, t.id, x => { ...x, status: Done, handBack: why }), tag)
-
-  action meetsConflict(login: str, t: Terminal): bool = all {
-    w.machines.get(login).awake,
-    t.live,
-    t.status == Dirty,
-    w' = if (t.tries < MERGE_RETRY_CAP) withTerminal(w, login, t.id, x => { ...x, status: Resolving, tries: x.tries + 1 })
-      else handedBack(w, login, t, CapExceeded, "capExceeded"),
-  }
-
-  action resolves(login: str, t: Terminal, pushed: bool): bool = all {
-    w.machines.get(login).awake,
-    t.live,
-    t.status == Resolving,
-    w' = if (pushed) withTerminal(w, login, t.id, x => { ...x, status: Working, read: freshIssue })
-      else handedBack(w, login, t, NoPush, "notPushed"),
+    t.status == Checked,
+    w' = MACHINES.fold(w, (world, login) => withTerminal(world, login, t.id, x => inConflict(x))),
   }
 
   action takes(login: str, t: Terminal): bool = all {
@@ -1529,33 +1512,12 @@ module coordination {
     }
   }
 
-  pure val PUSH_ODDS = 5
-
-  action runsResolve = {
-    nondet login = MACHINES.oneOf()
-    all {
-      w.machines.get(login).terminals.size() > 0,
-      nondet t = w.machines.get(login).terminals.oneOf()
-      nondet roll = 1.to(PUSH_ODDS).oneOf()
-      any { meetsConflict(login, t), resolves(login, t, roll > 1) },
-    }
-  }
-
   action othersMerge = {
     nondet login = MACHINES.oneOf()
     all {
       w.machines.get(login).terminals.size() > 0,
       nondet t = w.machines.get(login).terminals.oneOf()
       mergesOutside(t),
-    }
-  }
-
-  action othersMergeAgain = {
-    nondet login = MACHINES.oneOf()
-    all {
-      w.machines.get(login).terminals.size() > 0,
-      nondet t = w.machines.get(login).terminals.oneOf()
-      all { t.tries > 0, mergesOutside(t) },
     }
   }
 
@@ -1660,9 +1622,7 @@ module coordination {
     partsEnd,
     runsEnd,
     runsMerge, runsMerge,
-    runsResolve, runsResolve, runsResolve,
     othersMerge,
-    othersMergeAgain, othersMergeAgain,
     drivesMove, drivesMove, drivesMove, drivesMove, drivesMove, drivesMove,
     versionsChange,
     machinesFall,
@@ -1682,7 +1642,7 @@ module coordination {
 
   def settledMachines: Set[str] = MACHINES.filter(login => settledAwake(w.machines.get(login)))
 
-  pure def working(m: Machine): Set[Terminal] = m.terminals.filter(t => t.live and Set(Working, Checked, Dirty, Resolving).contains(t.status))
+  pure def working(m: Machine): Set[Terminal] = m.terminals.filter(t => t.live and Set(Working, Checked).contains(t.status))
 
   def workingRuns: Set[Terminal] =
     settledMachines.fold(Set(), (acc, login) => acc.union(working(w.machines.get(login)).filter(t => isRun(t))))
@@ -1695,6 +1655,8 @@ module coordination {
 
   invariant mergesOnlyHeld = not(w.mergedLost)
 
+  invariant readsAfterConflict = not(w.mergedUnread)
+
   observation runsOverlap =
     ISSUES.exists(i => MACHINES.forall(login =>
       up(w.machines.get(login)) and working(w.machines.get(login)).exists(t => isRun(t) and t.issue == i)
@@ -1704,22 +1666,6 @@ module coordination {
   observation runMerged = w.happened.contains("merged")
   observation mergeRefused = w.happened.contains("mergeRefused")
   observation mergedInGap = w.happened.contains("mergedInGap")
-
-  invariant noDirtyMerge = not(w.mergedDirty)
-
-  def runs: Set[Terminal] =
-    MACHINES.fold(Set(), (acc, login) => acc.union(w.machines.get(login).terminals.filter(t => isRun(t))))
-
-  invariant retryWithinCap = runs.forall(t => 0 <= t.tries and t.tries <= MERGE_RETRY_CAP)
-
-  pure def handedBackRightly(t: Terminal): bool =
-    match t.handBack {
-      | NotHandedBack => true
-      | CapExceeded => t.status == Done and t.tries == MERGE_RETRY_CAP
-      | NoPush => t.status == Done and t.tries > 0
-    }
-
-  invariant handBackOnlyPastCapOrNoPush = runs.forall(t => handedBackRightly(t))
 
   def pairs(clash: (Set[Touch], Set[Touch]) => bool): Set[(Terminal, Terminal)] =
     tuples(workingRuns, workingRuns).filter(((x, y)) => x.issue < y.issue and clash(x.touches, y.touches))
@@ -1756,9 +1702,7 @@ module coordination {
   observation designFreesWide = pairs((a, b) => not(conflictingTouches(a, b))).exists(((x, y)) =>
     w.stale == Set() and not(racedPair(x, y)) and not(movedPair(x, y)) and not(guessedPair(x, y))
       and conflictingTouches(w.issues.get(x.issue).recorded, w.issues.get(y.issue).recorded))
-  observation mergedOnRetry = w.happened.contains("mergedOnRetry")
-  observation capExceeded = w.happened.contains("capExceeded")
-  observation notPushed = w.happened.contains("notPushed")
+  observation mergedAfterConflict = w.happened.contains("mergedAfterConflict")
 
   def depsWriters: Set[DepsRun] =
     MACHINES.fold(Set(), (acc, login) =>

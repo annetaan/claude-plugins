@@ -2,16 +2,13 @@ import { pause } from "./clock.ts";
 import { run } from "./command.ts";
 import { fetchBranch } from "./fetch.ts";
 import { heldAlone } from "./pure/held-alone.ts";
+import { field, isObject, parseJson, type JsonObject } from "./pure/json.ts";
 import {
   checkList,
-  field,
-  isObject,
   mergeRules,
-  parseJson,
   settleDeadline,
   verdict,
   type Check,
-  type JsonObject,
   type MergeRules,
   type Verdict,
 } from "./pure/pr-checks.ts";

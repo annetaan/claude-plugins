@@ -1,5 +1,5 @@
-import { DRIVE_MARKER } from "../../../../scripts/pure/comment-markers.ts";
-import type { SkillEntry } from "../../../../scripts/pure/settings-file.ts";
+import { DRIVE_MARKER } from "../../../../scripts/pure/drive-comments.ts";
+import type { SkillEntry } from "../../../../scripts/pure/drive-settings.ts";
 import { entriesOn } from "../../../../scripts/pure/skill-labels.ts";
 
 export type SkillPick =

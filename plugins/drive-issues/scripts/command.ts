@@ -72,3 +72,11 @@ export const git = (where: string, args: readonly string[], options: RunOptions 
   }
   return result.stdout;
 };
+
+export const runOk = (argv: readonly string[], input?: string): string => {
+  const result = run(argv, input === undefined ? {} : { input });
+  if (result.code !== 0) {
+    throw new Failure(`${argv.slice(0, 3).join(" ")}: ${result.stderr.trim()}`);
+  }
+  return result.stdout;
+};

@@ -1,17 +1,9 @@
 import { lstatSync } from "node:fs";
 import { join } from "node:path";
-import {
-  checkedOutIn,
-  hasBranch,
-  isAncestor,
-  listed,
-  onOrigin,
-  realPath,
-  revParse,
-  submoduleWork,
-  worktreeList,
-  type SubmoduleWork,
-} from "./clone.ts";
+import { isAncestor, onOrigin } from "./branches.ts";
+import { hasBranch, revParse, worktreeList } from "./clone.ts";
+import { submoduleWork, type SubmoduleWork } from "./submodules.ts";
+import { checkedOutIn, listed, realPath } from "./worktree-paths.ts";
 import type { WorktreeEntry } from "./pure/worktree-list.ts";
 import { git, run, type RunResult } from "./command.ts";
 import { fetchBranch, fetchFromOrigin } from "./fetch.ts";

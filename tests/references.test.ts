@@ -382,9 +382,10 @@ const linkFindings = (tree: string, rel: string): readonly string[] =>
           }),
   );
 
-test("the links of the root README and of docs/", () => {
+test("the links of the top-level documents", () => {
   const files = [
     "README.md",
+    "CONTRIBUTING.md",
     ...readdirSync(join(root, "docs"))
       .filter((name) => name.endsWith(".md"))
       .map((name) => `docs/${name}`),
@@ -404,6 +405,63 @@ test("a broken link in a top-level document is a finding", () => {
   assert.deepEqual(linkFindings(copy, "docs/a.md"), [
     "docs/a.md:1: link to ../README.md#gone: no such anchor",
     "docs/a.md:1: link to none.md: no such file",
+  ]);
+});
+
+const MODEL_README = "plugins/drive-issues/skills/drive/model/README.md";
+
+const withDirectories = (files: readonly string[]): readonly string[] => [
+  ...new Set(
+    files.flatMap((file) => {
+      const parts = file.split("/");
+      return parts.map((_, k) => parts.slice(0, k + 1).join("/"));
+    }),
+  ),
+];
+
+const rootPathFindings = (text: string, present: readonly string[]): readonly string[] =>
+  splitLines(text).flatMap(({ i, line, fenced }) =>
+    fenced
+      ? []
+      : [...line.matchAll(SPAN)]
+          .map((m) => group(m, 2))
+          .filter((span) => /^[^~\s]\S*$/u.test(span) && span.includes("/"))
+          .flatMap((span) => {
+            if (span.startsWith("plugins/annetaan/")) {
+              return [`${i}: ${span} is a file of annetaan`];
+            }
+            return present.some((path) => posix.matchesGlob(path, normpath(span)))
+              ? []
+              : [`${i}: ${span} is no path from the repository root`];
+          }),
+  );
+
+const trackedPaths = (): readonly string[] =>
+  withDirectories(
+    git(root, "ls-files")
+      .split("\n")
+      .filter((path) => path !== ""),
+  );
+
+test("the README of the drive's model names paths from the repository root, and none of annetaan", () => {
+  const text = readFileSync(join(root, MODEL_README), "utf8");
+  const findings = rootPathFindings(text, trackedPaths());
+  assert.deepEqual(findings, [], findings.join("\n"));
+});
+
+test("a path on another base, one that names nothing and one of annetaan are findings", () => {
+  const text = readFileSync(join(root, MODEL_README), "utf8");
+  const n = text.split("\n").length;
+  const planted = [
+    "`scripts/drive.ts` and `drive.ts`, `~/.quint` and `bash tests/none.sh`",
+    "`plugins/drive-issues/none.ts` and `tests/none-*`",
+    "`plugins/annetaan/README.md`",
+  ];
+  assert.deepEqual(rootPathFindings(`${text}${planted.join("\n")}\n`, trackedPaths()), [
+    `${n}: scripts/drive.ts is no path from the repository root`,
+    `${n + 1}: plugins/drive-issues/none.ts is no path from the repository root`,
+    `${n + 1}: tests/none-* is no path from the repository root`,
+    `${n + 2}: plugins/annetaan/README.md is a file of annetaan`,
   ]);
 });
 

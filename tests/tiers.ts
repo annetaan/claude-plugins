@@ -18,27 +18,27 @@ export const TIERS: Readonly<Record<string, Tier>> = {
   "comment-check.test.ts": "ci",
   "comment-markers.test.ts": "ci",
   "comments.test.ts": "full",
+  "deps-dashboard.test.ts": "ci",
+  "deps-graph.test.ts": "ci",
+  "deps-judge.test.ts": "ci",
+  "deps-record.test.ts": "ci",
+  "deps.test.ts": "full",
   "descriptions.test.ts": "ci",
   "decisions-file.test.ts": "ci",
   "design-review.test.ts": "ci",
-  "entry-exits.test.ts": "ci",
+  "drive-coordination.test.ts": "ci",
+  "drive-deal.test.ts": "ci",
   "drive-issues-settings-file.test.ts": "ci",
   "drive-issues-settings.test.ts": "full",
-  "ex-deps-dashboard.test.ts": "ci",
-  "ex-deps-graph.test.ts": "ci",
-  "ex-deps-judge.test.ts": "ci",
-  "ex-deps-record.test.ts": "ci",
-  "ex-deps.test.ts": "full",
-  "ex-drive-coordination.test.ts": "ci",
-  "ex-drive-deal.test.ts": "ci",
-  "ex-drive-let-go.test.ts": "ci",
-  "ex-drive-loop.test.ts": "ci",
-  "ex-drive-move.test.ts": "ci",
-  "ex-drive-pick.test.ts": "ci",
-  "ex-drive-replay.sh": "replay",
-  "ex-drive-replay.test.ts": "ci",
-  "ex-drive-report.test.ts": "ci",
-  "ex-drive.test.ts": "full",
+  "drive-let-go.test.ts": "ci",
+  "drive-loop.test.ts": "ci",
+  "drive-move.test.ts": "ci",
+  "drive-pick.test.ts": "ci",
+  "drive-replay.sh": "replay",
+  "drive-replay.test.ts": "ci",
+  "drive-report.test.ts": "ci",
+  "drive.test.ts": "full",
+  "entry-exits.test.ts": "ci",
   "exclude.test.ts": "full",
   "explain-comment.test.ts": "ci",
   "explain.test.ts": "full",
@@ -74,6 +74,7 @@ export const TIERS: Readonly<Record<string, Tier>> = {
   "old-reports.test.ts": "full",
   "phases.test.ts": "ci",
   "plugin-copy.test.ts": "ci",
+  "plugin-scripts.test.ts": "ci",
   "plugin-version.sh": "ci",
   "plugin-version.test.ts": "full",
   "pmset.test.ts": "ci",
@@ -121,12 +122,8 @@ export const TIERS: Readonly<Record<string, Tier>> = {
   "worktree-submodules.test.ts": "full",
 };
 
-const VERIFY_PREFIXES: readonly string[] = [
-  "plugins/annetaan/scripts/lock.ts",
-  "plugins/annetaan/scripts/clock.ts",
-  "plugins/annetaan/scripts/fetch.ts",
-  "plugins/annetaan/scripts/worktree",
-];
+const VERIFY =
+  /^plugins\/[^/]+\/(?:skills\/[^/]+\/)?scripts\/(?:lock\.ts|clock\.ts|fetch\.ts|worktree[^/]*)$/u;
 
 const QUINT_PREFIX = ".github/actions/quint-evaluator/";
 
@@ -134,14 +131,14 @@ const MODEL_PREFIXES: readonly string[] = ["tests/model-", QUINT_PREFIX];
 
 const REPLAY_PREFIXES: readonly string[] = [
   QUINT_PREFIX,
-  "tests/ex-drive-replay",
+  "tests/drive-replay",
   "plugins/drive-issues/skills/drive/scripts/pure/",
   ...[
-    "comment-markers",
     "dashboards",
     "deps-dashboard",
     "deps-graph",
-    "pr-checks",
+    "drive-comments",
+    "json",
     "room",
     "skill-labels",
     "text",
@@ -199,7 +196,7 @@ const startsWithAny = (path: string, prefixes: readonly string[]): boolean =>
 const isQuint = (path: string): boolean => path.endsWith(".qnt") || path === "pnpm-lock.yaml";
 
 export const touchedBy = (changed: readonly string[]): Touched => ({
-  verify: changed.some((path) => startsWithAny(path, VERIFY_PREFIXES)),
+  verify: changed.some((path) => VERIFY.test(path)),
   model: changed.some((path) => isQuint(path) || startsWithAny(path, MODEL_PREFIXES)),
   replay: changed.some((path) => isQuint(path) || startsWithAny(path, REPLAY_PREFIXES)),
 });

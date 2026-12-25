@@ -398,9 +398,9 @@ licence headers, public API contracts, and notes about constraints from outside 
 
 - In pstack: `no-comments`, `comment-sicko`
 - Here: Adopted. [Comments](../plugins/annetaan/shared/judgement.md#comments), held by
-  [`comments.sh`](../plugins/annetaan/scripts/comments.sh). The plugin keeps four kinds: a licence header, a usage note
-  in a configuration file, an instruction to a tool, and a doc comment on a published library's public API. A note
-  about an outside constraint is not among them.
+  [`comments.sh`](../plugins/annetaan/skills/workflow/scripts/comments.sh). The plugin keeps four kinds: a licence
+  header, a usage note in a configuration file, an instruction to a tool, and a doc comment on a published library's
+  public API. A note about an outside constraint is not among them.
 
 ## Agents and delegation
 
@@ -559,9 +559,10 @@ generator, or a skill its delegates follow. The tool is what a reviewer can run 
 leaves a file in the diff.
 
 - In pstack: `principle-build-the-lever`
-- Here: Partly. The plugin's mechanical steps live in scripts the sessions call, such as `flow.sh`, `planned-issue.sh` and
-  `comments.sh` under [`plugins/annetaan/scripts/`](../plugins/annetaan/scripts/). No rule asks a task to build a tool
-  for its own edits.
+- Here: Partly. The plugin's mechanical steps live in scripts the sessions call, such as `flow.sh` and
+  `planned-issue.sh` under [`plugins/annetaan/scripts/`](../plugins/annetaan/scripts/), and
+  [`comments.sh`](../plugins/annetaan/skills/workflow/scripts/comments.sh). No rule asks a task
+  to build a tool for its own edits.
 
 ### Carry what a run learned forward
 

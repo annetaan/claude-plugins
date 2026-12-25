@@ -8,8 +8,8 @@ import {
   type Replayed,
   type Seen,
   type Source,
-} from "./ex-drive-replay-decisions.ts";
-import { statesOf } from "./ex-drive-replay-state.ts";
+} from "./drive-replay-decisions.ts";
+import { statesOf } from "./drive-replay-state.ts";
 
 const ROOT = join(import.meta.dirname, "..");
 const QUINT = join(ROOT, "node_modules/.bin/quint");
@@ -17,22 +17,22 @@ const MODEL = join(ROOT, "plugins/drive-issues/skills/drive/model/coordination.q
 
 const MAX_STEPS = 150;
 const BATCH_TRACES = 50;
-const BATCH_SEED = "0x9";
+const BATCH_SEED = "0x200";
 const AIMED_SAMPLES = 5000;
 
 const AIMED: Readonly<Record<string, string>> = {
-  tookOver: "0x16d421",
-  takeoverDropped: "0x1f8d0a",
-  orphanTakeover: "0xb752c89",
-  claimGone: "0x864a82",
-  yielded: "0x8f66d",
-  orphanGone: "0x37e719e",
-  giveBackDropped: "0x21a6011",
-  claimReturned: "0x2b1b658",
-  returnFinished: "0x5315f0",
+  tookOver: "0x1b9cf2",
+  takeoverDropped: "0x595d17",
+  orphanTakeover: "0x72c4c57f",
+  claimGone: "0x2130476",
+  yielded: "0xe3cc98",
+  orphanGone: "0x72b072d",
+  giveBackDropped: "0x3e0448f",
+  claimReturned: "0x300bf4c",
+  returnFinished: "0x25c1a10",
 };
 
-const USAGE = `usage: bash tests/ex-drive-replay.sh [--seed=<0x...> [--trace=<1-${BATCH_TRACES}>]]`;
+const USAGE = `usage: bash tests/drive-replay.sh [--seed=<0x...> [--trace=<1-${BATCH_TRACES}>]]`;
 
 const quint = (
   args: readonly string[],

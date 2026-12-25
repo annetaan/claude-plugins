@@ -1,4 +1,4 @@
-import { splitLines } from "./text.ts";
+import { splitLines } from "../../../../scripts/pure/text.ts";
 
 export const WORKTREES = ".claude/worktrees";
 

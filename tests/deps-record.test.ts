@@ -4,12 +4,14 @@ import { createHash } from "node:crypto";
 import {
   type DepsRecord,
   fileListFromComment,
-  fingerprintOf,
-  issueTextLine,
   parseRecord,
-  readFileList,
   renderRecord,
 } from "../plugins/drive-issues/scripts/pure/deps-record.ts";
+import {
+  fingerprintOf,
+  issueTextLine,
+  readFileList,
+} from "../plugins/drive-issues/scripts/pure/file-list.ts";
 
 const full: DepsRecord = {
   fingerprint: "a".repeat(64),
@@ -27,7 +29,7 @@ const full: DepsRecord = {
 
 test("render and parse give back the same record", () => {
   const text = renderRecord(full);
-  assert.ok(text.startsWith("**[ex-deps]** Dependencies\n\nJudged: "), text);
+  assert.ok(text.startsWith("**[deps]** Dependencies\n\nJudged: "), text);
   assert.deepEqual(parseRecord(text), full);
   assert.deepEqual(parseRecord(text.replaceAll("\n", "\r\n")), full);
 });

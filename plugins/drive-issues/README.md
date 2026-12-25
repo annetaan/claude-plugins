@@ -61,7 +61,7 @@ so that more runs fit side by side, then by number.
 Which skill that is comes from the `skills` list of the [settings file](#the-settings-file). It needs the list: without
 it no drive opens, and one that runs stops. With one entry it is that entry's skill, and with more it is the one whose
 label the issue carries. An issue that carries the labels of two or more entries comes back to you: the drive posts one
-`**[ex-drive]** Labels:` comment that names them, and adds `ask`. It starts no deps for an issue it hands back this way.
+`**[drive]** Labels:` comment that names them, and adds `ask`. It starts no deps for an issue it hands back this way.
 Keep one of them, remove the others and then `ask`, and the drive starts the skill of the one you kept. When it still
 carries several once you remove `ask`, `ask` comes back, with no second comment while nobody has commented since. A run
 that already goes is not touched when labels or the list change. When the skill of an issue is not installed on this
@@ -110,7 +110,7 @@ turn ended, or the time a hold for usage ends came. A run that ends its turn aft
 cleaned up, unless the issue is assigned to another account by then: the drive closes its tab. A run that cut its issue
 ends with the issue open: the drive takes your account and `driving` off it, closes the tab and writes nothing else on
 it. Any other run that asks a question, stops on an error, ends with its issue open, or whose Claude Code exits is
-handed back to you on its issue. When the issue is still yours, the drive posts one `**[ex-drive]**` comment there with
+handed back to you on its issue. When the issue is still yours, the drive posts one `**[drive]**` comment there with
 which kind of stop it was, such as a question, a permission prompt or the usage limit, the open pull requests, a link to
 the run's own `**[stopped]**` comment, and the `claude --resume` command that opens its session. In that comment the run
 says what it needs from you: the questions nobody answered, the review findings left open, or why it stopped with no
@@ -156,7 +156,7 @@ not an installed copy, which newer version a drive needs and why it starts nothi
 drive lacks, and that a drive is stopping and what it waits for, or has stopped. A second one, labelled
 `queue-dashboard`, lists the issues that are ready and not started, the longest wait first, each with the time its wait
 began. A wait goes on while the drives are stopped, hold for usage or are full, and ends when a run starts on the issue
-or it can start no more, such as when another issue blocks it or you take it. It is one `**[ex-drive]** Ready: #<n>`
+or it can start no more, such as when another issue blocks it or you take it. It is one `**[drive]** Ready: #<n>`
 comment there: when you delete one, the wait begins again. The drive creates both issues, or opens them again when
 someone closed them, and edits their bodies whenever they changed. It keeps one of each: when several are open, the
 lowest number stays and the drive closes the others.
@@ -233,7 +233,7 @@ true to what each one needs merged first, and records the files each one changes
 judge, a Claude session of its own on opus, that reads each issue whose text changed since its last judgement, and the
 code at origin's default branch. The command checks the answer, such as that each section the judge names is in the
 file, and sends what is wrong back once. It records what the judge found in one
-`**[ex-deps]** Dependencies` comment per issue, draws the edges that follow from the needs, and lists what it added
+`**[deps]** Dependencies` comment per issue, draws the edges that follow from the needs, and lists what it added
 and removed and the issues that wait on you. An issue it could not judge keeps its old record and is named with the
 reason, and the others are written all the same. Run again with nothing changed, it starts no judge and changes no
 edge, record or label.
@@ -258,7 +258,7 @@ Its body shows the state the last run that ended well left: what each issue need
 likely to conflict, and the issues not judged yet, or still without the label they need, with how often a run
 tried and what went wrong
 the last time, as far as the body has room. Its line `Last run:` says who ran it, when, at which commit and with which
-plugin version. A run holds a lock there, one `**[ex-deps]** Lock: <login>` comment, which also names the plugin
+plugin version. A run holds a lock there, one `**[deps]** Lock: <login>` comment, which also names the plugin
 version, from its read to its last write, so one deps run works at a time, whether you started it or a drive did. A
 run that finds the lock held stops, naming who holds it and when it lapses, and writes nothing. A run deletes its lock
 when it ends; the lock of a run whose machine stopped lapses 10 minutes after its last refresh. The judge gets 8
@@ -375,17 +375,26 @@ watching. When you edit the list by hand, check it yourself:
 The drive starts the skill as `/<plugin>:<skill> <issue URL>` in a Claude Code session of its own. From then on the two
 meet on GitHub alone:
 
+- **A run reads its issue before it works.** Its login holds the issue alone when the issue is assigned to that login and
+  nobody else and carries `driving` and no `doing`. An open issue that its login holds alone is the drive's, and the run
+  changes neither the assignee nor these labels. On any other the run stops. On an open issue that is assigned to its
+  login alone, or to nobody and without `ask`, it may go on as a person's run instead: it assigns its login and adds
+  `doing`.
 - **The issue is held by the assignee and `driving`.** The drive sets both before the run starts, and takes both off
-  when it gives the issue back. A skill that merges reads the issue once more right before the merge, and merges
-  nothing unless the issue is assigned to its login alone and carries `driving` and no `doing`.
+  when it gives the issue back. A run of the drive reads the issue once more right before each try of the merge, and
+  merges nothing unless its login still holds the issue alone. A run that went on as a person's is no longer the
+  drive's: the drive ends it, and this read asks nothing of it.
+- **A pull request may come into conflict at any time before its merge.** The run settles the conflict or stops. How it
+  settles one, and how often it tries, is the skill's own. After a conflict it reads the issue again before it merges.
 - **`doing` means a person took the issue.** The drive never starts such an issue, and ends its own run on one.
 - **`ask` means the issue waits for a person.** The drive never starts an issue that carries it.
 - **A closed issue is a finished run.** The drive closes the tab once the run's turn has ended and the issue is closed.
   A turn that ends with the issue open is a stop, and the drive hands the issue back with `ask`.
 - **A run that stops says why** in a comment on its issue that starts with `**[stopped]**`: what it asks, or what is left
   open. The drive's return comment links the latest one of the run.
-- **A run may cut its issue** into issues labelled `planned`, filed as its sub-issues that block it. The drive then ends
-  the run without a word on the issue, starts the parts, and starts the issue again once they are merged.
+- **A run may cut its open issue once, while its login holds it alone**, into issues labelled `planned`, filed as its
+  sub-issues that block it. The drive then ends the run without a word on the issue, starts the parts, and starts the
+  issue again once they are merged.
 
 A run may also post the files its change touches, so that the drive keeps apart the issues likely to conflict. Any
 comment on the issue counts, whatever its first line says, when it has this shape:
@@ -402,12 +411,36 @@ Issue text: <fingerprint>
 - `src/b.ts`: wide
 ```
 
-The third line is `Issue text: ` and the fingerprint of the issue as the run read it: the SHA-256, in hex, of the JSON
-array `[3,<title>,<body>]` in UTF-8, as `JSON.stringify` writes it, with every carriage return taken out of the body.
+The third line is `Issue text: ` and the fingerprint of the issue as the run read it: the SHA-256, in lowercase hex, of
+the JSON array `[3,<title>,<body>]` in UTF-8, with every carriage return taken out of the body, no spaces between the
+items and no line break at the end. The array is written as `JSON.stringify` writes it: only `"`, `\` and control
+characters are escaped, and every other character, such as Japanese, `<` or `/`, stands as it is.
 The last `## Files` section holds one line per part of a file: `append` for a change that only adds to it,
 `section <name>` for one under that heading or in that part, and `wide` for one all over the file. The latest comment of
 this shape that was posted for the issue's present title and body counts. A comment with a line of another shape in that
 section counts as none.
+
+## What it writes on GitHub
+
+The labels:
+
+| Label | What it means |
+| --- | --- |
+| `driving` | A drive of the drive-issues plugin runs this issue. It adds and removes this label. |
+| `ask` | A decision only you can make. The issues it blocks wait until you close it. |
+| `drive-dashboard` | The issue that shows what the drives do and what waits on you ([drive](#drive)). |
+| `queue-dashboard` | The issue that lists what is ready and not started ([drive](#drive)). |
+| `deps-dashboard` | The issue that shows what the last run of deps found, and holds its lock ([deps](#deps)). |
+| a label of `skills` in [the settings file](#the-settings-file) | Which skill a drive runs on this issue. |
+
+`driving` stays on an issue that closes. A drive reads the labels of `skills` in any letter case.
+
+Every comment starts with the marker of the skill that posts it:
+
+| Marker | Posted by | The comments |
+| --- | --- | --- |
+| `**[drive]**` | a drive | `Returned:` on the issue of a run that stopped, and `Labels:` on an issue with the labels of two or more entries of `skills`. `Machine: <login>` on the `drive-dashboard` issue, one per machine, where the line `Needs:` names the newer version the drive could not move to yet and why, `Stop:` that it is stopping and what it waits for, or that it has stopped, and `Missing skills:` the skills of the settings file that are not installed there. `Ready: #<n>` on the `queue-dashboard` issue, one per issue that is ready and not started. `Closed as a duplicate of #<n>.` on a second open dashboard, and `Closed: another machine runs #<n> now.` on a pull request of a run that lost its issue |
+| `**[deps]**` | deps alone | `Dependencies`, the record of an issue it judged. `Lock: <login>` on the `deps-dashboard` issue, while a run goes on. `Closed as a duplicate of #<n>.` on a second open dashboard |
 
 ## Several members
 
@@ -415,7 +448,7 @@ Each member of a team can run one drive, in their own clone on their own machine
 gh logged in there; two drives on one account are not supported. The drives build no server and share no file: what they
 share lives on GitHub, on the `drive-dashboard` issue, which also shows by whom each issue is in progress, and on the
 `queue-dashboard` issue, whose waits belong to no machine and outlast the drive that wrote them. Each machine keeps one
-`**[ex-drive]** Machine: <login>` comment on the `drive-dashboard` issue with its plugin version, the newer one it
+`**[drive]** Machine: <login>` comment on the `drive-dashboard` issue with its plugin version, the newer one it
 needs, whether it is stopping or has stopped, the skills of the [settings file](#the-settings-file) that are not
 installed on it, its runs, the issues they work on, its free slots, the issues it left to
 other members, and the member's 7-day usage window, the spare first, then the values it is computed from: how many
@@ -479,17 +512,17 @@ good, take its account off the issue yourself: deleting its comment does not fre
 Its [README](skills/drive/model/README.md) says what it covers. In a clone of this repository, `bash tests/model-check.sh`
 searches it, and a broken invariant prints a `Replay:` command that shows the trace.
 
-`bash tests/ex-drive-replay.sh` gives the states of the model's traces to the functions `drive.ts` decides with, and
+`bash tests/drive-replay.sh` gives the states of the model's traces to the functions `drive.ts` decides with, and
 fails when one decides otherwise than the model. It reads the models, `pnpm-lock.yaml`,
-`.github/actions/quint-evaluator/`, its own files (`tests/ex-drive-replay*`), `skills/drive/scripts/pure/` and the files
+`.github/actions/quint-evaluator/`, its own files (`tests/drive-replay*`), `skills/drive/scripts/pure/` and the files
 of `scripts/pure/` those import. A mismatch prints a `Replay:` command that runs its trace again. The model's
 [README](skills/drive/model/README.md#the-replay) says what it compares.
 
 ## Coming from `/annetaan:ex-drive`
 
 `/annetaan:ex-drive` and `/annetaan:ex-deps` of the annetaan plugin are now `/drive-issues:drive` and
-`/drive-issues:deps`. What they wrote on GitHub stays as it is: the labels, the comments, the blocked-by relationships
-and the three dashboards carry over, and no issue is judged again because of the move.
+`/drive-issues:deps`. The labels, the blocked-by relationships and the three dashboards they left on GitHub carry over.
+Their comments are not read, so deps judges each open issue again.
 
 **End the old drive before you start the new one.** The new drive neither sees nor ends a terminal the old one opened,
 and two drives on one account would take each other's issues.
@@ -503,5 +536,6 @@ and two drives on one account would take each other's issues.
    request, then remove the four keys from the old file. `merge-resolver` itself stays there.
 4. The members start `/drive-issues:drive`.
 
-A drive of a member who still runs the old plugin starts nothing once a new one has written on GitHub, because it reads
-the version of drive-issues as a newer one of its own.
+A drive of a member who still runs the old plugin does not see the comments of a new drive. It starts nothing more only
+once a deps run of the new plugin has finished, because it reads the version of drive-issues on the `deps-dashboard`
+issue as a newer one of its own.

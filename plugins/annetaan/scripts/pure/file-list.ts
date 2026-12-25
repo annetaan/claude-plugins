@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
-import { fencedLines } from "./mentions.ts";
+import { fencedLines } from "./fences.ts";
 import { splitLines } from "./text.ts";
 
-export type FileTouch =
+export type PostedTouch =
   | { readonly path: string; readonly kind: "append" }
   | { readonly path: string; readonly kind: "section"; readonly section: string }
   | { readonly path: string; readonly kind: "wide" };
@@ -12,7 +12,7 @@ export const FILES_HEADING = "## Files";
 export const FILE_SHAPE = "- `<path>`: append|section <name>|wide";
 
 export type FileList = {
-  readonly files: readonly FileTouch[];
+  readonly files: readonly PostedTouch[];
   readonly malformed: readonly string[];
 };
 
@@ -32,7 +32,7 @@ export const fingerprintOf = (issue: Fingerprinted): string =>
     .update(JSON.stringify([FINGERPRINT_VERSION, issue.title, withoutCr(issue.body)]))
     .digest("hex");
 
-const touchOf = (line: string): FileTouch | null => {
+const touchOf = (line: string): PostedTouch | null => {
   const found = FILE.exec(line.trimEnd());
   if (found === null) {
     return null;

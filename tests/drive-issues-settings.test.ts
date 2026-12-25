@@ -12,16 +12,16 @@ import {
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { stampOf } from "../plugins/drive-issues/scripts/pure/proposal.ts";
+import { stampOf } from "../plugins/drive-issues/skills/settings/scripts/pure/proposal.ts";
 import {
   parseSettings,
   SETTINGS_PATH,
-} from "../plugins/drive-issues/scripts/pure/settings-file.ts";
+} from "../plugins/drive-issues/scripts/pure/drive-settings.ts";
 import { resolveSkill } from "../plugins/drive-issues/skills/drive/scripts/pure/skills.ts";
 
 process.env["TZ"] = "Asia/Tokyo";
 
-const scripts = join(import.meta.dirname, "../plugins/drive-issues/scripts");
+const scripts = join(import.meta.dirname, "../plugins/drive-issues/skills/settings/scripts");
 
 const tmp = realpathSync(mkdtempSync(join(tmpdir(), "drive-issues-settings-")));
 after(() => {

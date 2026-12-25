@@ -1,4 +1,4 @@
-import type { SkillEntry } from "./settings-file.ts";
+import type { SkillEntry } from "./drive-settings.ts";
 
 export const entriesOn = (
   labels: readonly string[],

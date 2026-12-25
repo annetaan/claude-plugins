@@ -1,5 +1,5 @@
 import { CUT_COMMENT } from "./comment-markers.ts";
-import { field, parseJson } from "./pr-checks.ts";
+import { field, parseJson } from "./json.ts";
 import { escapeRegExp, splitLines, squeeze } from "./text.ts";
 
 export type CutMark = {

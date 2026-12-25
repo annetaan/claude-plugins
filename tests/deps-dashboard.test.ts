@@ -33,7 +33,7 @@ const lock = (id: number, login: string, agoMs: number): DashboardComment =>
 test("depsLockOf picks the lowest live comment and lists the expired ones, whatever the login", () => {
   const comments = [
     lock(1, "old", DEPS_LOCK_TTL_MS + 1),
-    comment(2, "me", "**[ex-drive]** Machine: me", 0),
+    comment(2, "me", "**[drive]** Machine: me", 0),
     lock(3, "me", 60_000),
     lock(4, "other", 30_000),
     lock(5, "me", 10_000),
@@ -57,7 +57,7 @@ test("depsLockOf counts a lock live until 10 minutes after its last update and e
 test("renderDepsLock renders the prefix, the login, the update time and the plugin version on one line", () => {
   assert.equal(
     renderDepsLock("me", "2026-12-18T12:00:00.000Z", VERSION),
-    "**[ex-deps]** Lock: me (updated 2026-12-18T12:00:00.000Z, plugin 0.162.0)",
+    "**[deps]** Lock: me (updated 2026-12-18T12:00:00.000Z, plugin 0.162.0)",
   );
 });
 
@@ -68,10 +68,10 @@ test("depsLockOf reads the plugin version of the holder, and null from a lock wi
     [renderDepsLock("me", at, VERSION), VERSION],
     [renderDepsLock("me", at, workingTree), workingTree],
     [`${renderDepsLock("me", at, VERSION)}\r\nmore (text)`, VERSION],
-    [`**[ex-deps]** Lock: me (updated ${at})`, null],
-    [`**[ex-deps]** Lock: me (updated ${at}, plugin v0.162)`, null],
-    [`**[ex-deps]** Lock: me (updated ${at}, plugin )`, null],
-    ["**[ex-deps]** Lock: me", null],
+    [`**[deps]** Lock: me (updated ${at})`, null],
+    [`**[deps]** Lock: me (updated ${at}, plugin v0.162)`, null],
+    [`**[deps]** Lock: me (updated ${at}, plugin )`, null],
+    ["**[deps]** Lock: me", null],
   ];
   for (const [body, version] of cases) {
     assert.deepEqual(

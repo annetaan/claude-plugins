@@ -6,6 +6,7 @@ import { mainWorktree } from "../../../scripts/clone.ts";
 import {
   environment,
   run,
+  runOk,
   saidBy,
   type RunOptions,
   type RunResult,
@@ -29,11 +30,10 @@ import {
   originDefault,
   readGithub,
   repo,
-  runOk,
   type Issue,
 } from "../../../scripts/open-issues.ts";
 import { installedSkills } from "../../../scripts/installed-skills.ts";
-import { settingsAt } from "../../../scripts/settings.ts";
+import { settingsAt } from "../../../scripts/drive-settings.ts";
 import {
   installedCopy,
   ownVersion,
@@ -42,7 +42,7 @@ import {
 } from "../../../scripts/plugin-copy.ts";
 import { macSleep } from "../../../scripts/pmset.ts";
 import { pause } from "../../../scripts/clock.ts";
-import { DRIVE_HEARTBEAT_PREFIX, DRIVE_MARKER } from "../../../scripts/pure/comment-markers.ts";
+import { DRIVE_HEARTBEAT_PREFIX, DRIVE_MARKER } from "../../../scripts/pure/drive-comments.ts";
 import {
   depsLockOf,
   lastRunOf,
@@ -50,8 +50,12 @@ import {
   type DepsLock,
 } from "../../../scripts/pure/deps-dashboard.ts";
 import { ROLE_LABEL, roleOf, type CoreDetail } from "./pure/drive-terminal.ts";
-import { field, isObject, parseJson } from "../../../scripts/pure/pr-checks.ts";
-import { problemsOf, SETTINGS_PATH, type SkillEntry } from "../../../scripts/pure/settings-file.ts";
+import { field, isObject, parseJson } from "../../../scripts/pure/json.ts";
+import {
+  problemsOf,
+  SETTINGS_PATH,
+  type SkillEntry,
+} from "../../../scripts/pure/drive-settings.ts";
 import {
   KEEP_DEFAULT,
   keepOf,

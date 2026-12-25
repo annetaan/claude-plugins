@@ -1,4 +1,4 @@
-export type JsonObject = Readonly<Record<string, unknown>>;
+import { field, isObject, type JsonObject } from "./json.ts";
 
 export type RuleFacts = {
   readonly ruleset: readonly unknown[] | null;
@@ -11,20 +11,6 @@ export type MergeRules = {
   readonly requiredChecks: "yes" | "no" | "unknown";
   readonly mergeMethod: string | null;
 };
-
-export const parseJson = (text: string): unknown => {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
-  }
-};
-
-export const isObject = (value: unknown): value is JsonObject =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-export const field = (value: unknown, key: string): unknown =>
-  isObject(value) ? value[key] : undefined;
 
 const truthy = (value: unknown): boolean =>
   !(

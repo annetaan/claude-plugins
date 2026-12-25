@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DEPS_LOCK_TTL_MS } from "../plugins/drive-issues/scripts/pure/deps-dashboard.ts";
 import type { FileTouch } from "../plugins/drive-issues/scripts/pure/deps-record.ts";
-import type { SkillEntry } from "../plugins/drive-issues/scripts/pure/settings-file.ts";
+import type { SkillEntry } from "../plugins/drive-issues/scripts/pure/drive-settings.ts";
 import { entriesOn, needsLabel } from "../plugins/drive-issues/scripts/pure/skill-labels.ts";
 import {
   checkedAnswer,

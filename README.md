@@ -5,7 +5,7 @@ Annetaan Inc.
 
 We use these plugins in our own work, and we publish them for anyone to use.
 They work in whatever language you talk to Claude in.
-If something breaks for you, please open an issue. Pull requests are welcome too.
+If something breaks for you, please open an issue. [Pull requests](CONTRIBUTING.md) are welcome too.
 
 ## Install
 

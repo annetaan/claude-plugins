@@ -9,7 +9,7 @@ import {
   RESERVED_LABELS,
   SETTINGS_PATH,
   type DriveSettings,
-} from "../plugins/drive-issues/scripts/pure/settings-file.ts";
+} from "../plugins/drive-issues/scripts/pure/drive-settings.ts";
 import { DASHBOARD_LABELS, HOLD_LABELS } from "../plugins/drive-issues/scripts/open-issues.ts";
 import { conflictingFiles } from "../plugins/drive-issues/scripts/pure/deps-graph.ts";
 import { LABELS as DRIVE_LABELS } from "../plugins/drive-issues/scripts/pure/labels.ts";

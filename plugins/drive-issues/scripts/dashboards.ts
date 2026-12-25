@@ -1,5 +1,4 @@
-import { run } from "./command.ts";
-import { runOk } from "./open-issues.ts";
+import { run, runOk } from "./command.ts";
 import {
   lowestKept,
   resolveDashboard,

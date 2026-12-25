@@ -13,12 +13,10 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DEPS_MARKER, DEPS_RECORD } from "../plugins/drive-issues/scripts/pure/drive-comments.ts";
 import { triesOf } from "../plugins/drive-issues/scripts/pure/deps-dashboard.ts";
-import {
-  fingerprintOf,
-  renderRecord,
-  type FileTouch,
-} from "../plugins/drive-issues/scripts/pure/deps-record.ts";
+import { renderRecord, type FileTouch } from "../plugins/drive-issues/scripts/pure/deps-record.ts";
+import { fingerprintOf } from "../plugins/drive-issues/scripts/pure/file-list.ts";
 import { designComment } from "../plugins/annetaan/scripts/pure/design-review.ts";
 import {
   callsPath,
@@ -34,7 +32,7 @@ import {
   type FakeState,
   type Judged,
   type Turn,
-} from "./ex-deps-fakes.ts";
+} from "./deps-fakes.ts";
 import { fakeCommands } from "./fake-commands.ts";
 
 const plugin = join(import.meta.dirname, "../plugins/drive-issues");
@@ -53,11 +51,7 @@ const writes = writesPath(tmp);
 const turnsFile = turnsPath(tmp);
 const callsFile = callsPath(tmp);
 
-const commands = fakeCommands(
-  tmp,
-  join(import.meta.dirname, "ex-deps-fakes.ts"),
-  Object.keys(fakes),
-);
+const commands = fakeCommands(tmp, join(import.meta.dirname, "deps-fakes.ts"), Object.keys(fakes));
 
 const base = {
   ...process.env,
@@ -169,7 +163,7 @@ const logged = (): readonly string[] =>
 const written = (): readonly string[] => logged().filter((l) => !l.startsWith(DASHBOARD));
 const dashboardWrites = (): readonly string[] =>
   logged().flatMap((l) => (l.startsWith(DASHBOARD) ? [l.slice(DASHBOARD.length)] : []));
-const LOCK = "**[ex-deps]** Lock: ";
+const LOCK = "**[deps]** Lock: ";
 const ago = (ms: number): string => new Date(Date.now() - ms).toISOString();
 const lockComment = (id: number, login: string, agoMs: number): FakeComment => ({
   id,
@@ -326,8 +320,8 @@ test("flow 1: a first run judges every issue, adds the edges, writes one record 
     "comment 3",
     "comment 4",
   ]);
-  assert.match(recordOf(3), /^\*\*\[ex-deps\]\*\* Dependencies\n/u);
-  assert.match(recordOf(3), /Needs first:\n- #1: #3 uses #1\n\nBlocked by ex-deps:\n- #1\n/u);
+  assert.match(recordOf(3), /^\*\*\[deps\]\*\* Dependencies\n/u);
+  assert.match(recordOf(3), /Needs first:\n- #1: #3 uses #1\n\nBlocked by deps:\n- #1\n/u);
   clearWrites();
   assert.equal(run(), `Nothing changed.\n\nDashboard: ${url(1001)}`);
   assert.deepEqual([calls(), written()], [[], []]);
@@ -434,7 +428,7 @@ test("one bad entry is sent back once with its problem, only that issue is judge
   assert.match(recordOf(1), /^- `a\.ts`: wide$/mu);
   assert.deepEqual(triesOn(50), []);
   assert.deepEqual(dashboardWrites(), [
-    "post 50 **[ex-deps]** Lock: me",
+    "post 50 **[deps]** Lock: me",
     "body 50",
     "judge",
     "edit 101",
@@ -836,13 +830,13 @@ test("records of fingerprint version 2 are judged again once, and different sect
   const oldRecord = (issue: FakeIssue, owned: string): FakeComment => ({
     id: issue.number,
     body: [
-      "**[ex-deps]** Dependencies",
+      "**[deps]** Dependencies",
       `Judged: ${createHash("sha256")
         .update(JSON.stringify([2, issue.title, issue.body]))
         .digest("hex")}`,
       "Files it changes:\n- `README.md`: wide",
       "Needs first:\n- none",
-      `Blocked by ex-deps:\n- ${owned}`,
+      `Blocked by deps:\n- ${owned}`,
       "Kept off by a person:\n- none\n",
     ].join("\n\n"),
   });
@@ -859,6 +853,29 @@ test("records of fingerprint version 2 are judged again once, and different sect
   assert.deepEqual(blockedBy(2), []);
   assert.match(recordOf(1), /^- `README\.md`: section Install$/mu);
   assert.match(recordOf(2), /^- `README\.md`: section Usage$/mu);
+  run();
+  assert.deepEqual(calls(), []);
+});
+
+test("a record under the marker of another skill is no record: the issue is judged, gets its own record and keeps the comment", () => {
+  setSetting(null);
+  const recorded = judgedIssue(2, ["src/a.ts"], [1]);
+  const others = recorded.comments.map((c) => ({
+    ...c,
+    body: c.body.replace(DEPS_MARKER, "**[other]**"),
+  }));
+  setup([judgedIssue(1, ["src/b.ts"], []), { ...recorded, comments: others }]);
+  run({ 2: { files: ["src/a.ts"] } });
+  assert.deepEqual(judgedIn(calls()[0]), [2]);
+  assert.deepEqual(written(), ["comment 2"]);
+  const bodies =
+    fakeState()
+      .issues.find((i) => i.number === 2)
+      ?.comments.map((c) => c.body) ?? [];
+  assert.equal(bodies.length, 2);
+  assert.equal(bodies[0], others[0]?.body);
+  assert.ok(bodies[1]?.startsWith(`${DEPS_RECORD}\n`), bodies[1]);
+  assert.deepEqual(blockedBy(2), [1]);
   run();
   assert.deepEqual(calls(), []);
 });
@@ -883,7 +900,7 @@ test("flow 4: an edge a person removed stays off until the text of either issue 
   edit(2, { blockedBy: [] });
   for (let i = 0; i < 2; i++) {
     assert.deepEqual(partOf(run(), "Added"), []);
-    assert.match(recordOf(2), /Blocked by ex-deps:\n- none\n\nKept off by a person:\n- #1\n/u);
+    assert.match(recordOf(2), /Blocked by deps:\n- none\n\nKept off by a person:\n- #1\n/u);
   }
   edit(1, { body: "Body of 1, rewritten." });
   assert.deepEqual(partOf(run({ 1: { neededBy: [2] } }), "Added"), [added(2, 1)]);
@@ -924,7 +941,7 @@ test("flow 6: a blocker that closes gets no edge and leaves the records", () => 
   clearWrites();
   assert.match(run(), /^Nothing changed\./u);
   assert.deepEqual(written(), ["comment edit 2"]);
-  assert.match(recordOf(2), /Needs first:\n- none\n\nBlocked by ex-deps:\n- none\n/u);
+  assert.match(recordOf(2), /Needs first:\n- none\n\nBlocked by deps:\n- none\n/u);
 });
 
 test("an edge is written to a planned issue whose work has started", () => {
@@ -955,7 +972,7 @@ test("a run creates the deps-dashboard issue, writes the report into its body af
   assert.deepEqual(dashboardWrites(), [
     "label deps-dashboard",
     "create 1001",
-    "post 1001 **[ex-deps]** Lock: me",
+    "post 1001 **[deps]** Lock: me",
     "body 1001",
     "judge",
     "edit 101",
@@ -994,7 +1011,7 @@ test("a run stops locked when a lower live lock shows after it posted, deletes i
     locksOn(50).map((c) => c.id),
     [90],
   );
-  assert.deepEqual(dashboardWrites(), ["post 50 **[ex-deps]** Lock: me", "delete 101"]);
+  assert.deepEqual(dashboardWrites(), ["post 50 **[deps]** Lock: me", "delete 101"]);
   assert.equal(bodyOf(50), "");
 });
 
@@ -1002,7 +1019,7 @@ test("a run deletes a lapsed lock comment and takes the lock", () => {
   setSetting(null);
   setup([plain(1), dashboardIssue(50, { comments: [lockComment(7, "other", 10 * 60_000)] })]);
   run();
-  assert.deepEqual(dashboardWrites().slice(0, 2), ["delete 7", "post 50 **[ex-deps]** Lock: me"]);
+  assert.deepEqual(dashboardWrites().slice(0, 2), ["delete 7", "post 50 **[deps]** Lock: me"]);
   assert.deepEqual(locksOn(50), []);
 });
 
@@ -1042,7 +1059,7 @@ test("a gh call that fails leaves no lock comment behind", () => {
     const failed = depsRun();
     assert.equal(failed.status, 1, failOn);
     assert.match(failed.stderr, /^deps: .*HTTP 502/mu);
-    assert.ok(dashboardWrites().includes("post 50 **[ex-deps]** Lock: me"), failOn);
+    assert.ok(dashboardWrites().includes("post 50 **[deps]** Lock: me"), failOn);
     assert.deepEqual(locksOn(50), [], failOn);
   }
 });
@@ -1061,7 +1078,7 @@ test("a run keeps the lowest open deps-dashboard, reopens a closed one, and clos
   assert.ok(run().endsWith(`Dashboard: ${url(60)}`));
   assert.equal(fakeState().issues.find((i) => i.number === 61)?.state, "CLOSED");
   assert.ok(
-    dashboardWrites().includes("close 61 **[ex-deps]** Closed as a duplicate of #60."),
+    dashboardWrites().includes("close 61 **[deps]** Closed as a duplicate of #60."),
     dashboardWrites().join("\n"),
   );
 });
@@ -1089,7 +1106,7 @@ test("a run writes its plugin version into the lock it posts, the lock it refres
   const locks = fakeState().lockTexts;
   assert.equal(locks.length, 2);
   for (const text of locks) {
-    assert.match(text, /^\*\*\[ex-deps\]\*\* Lock: me \(updated \S+, plugin .+\)$/u);
+    assert.match(text, /^\*\*\[deps\]\*\* Lock: me \(updated \S+, plugin .+\)$/u);
     assert.ok(text.endsWith(`, ${written})`), text);
   }
   const last = bodyOf(50)

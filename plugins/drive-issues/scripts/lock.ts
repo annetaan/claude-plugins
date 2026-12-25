@@ -75,7 +75,7 @@ const held = (error: unknown): boolean => {
   return code === "ENOTEMPTY" || code === "EEXIST";
 };
 
-const tryLock = (dir: string): boolean => {
+export const tryLock = (dir: string): boolean => {
   const tmp = `${dir}.${process.pid}.tmp`;
   for (;;) {
     rmSync(tmp, { recursive: true, force: true });

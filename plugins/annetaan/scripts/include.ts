@@ -9,7 +9,9 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ensureIgnored, realPath, worktreeList } from "./clone.ts";
+import { worktreeList } from "./clone.ts";
+import { ensureIgnored } from "./exclude.ts";
+import { realPath } from "./worktree-paths.ts";
 import { git, run } from "./command.ts";
 import { fetchBranch, fetchFromOrigin } from "./fetch.ts";
 import { unlock, waitLock } from "./lock.ts";

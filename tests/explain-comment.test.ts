@@ -46,9 +46,9 @@ const by = { plugin: "0.175.0", explanation: 1 };
 
 test("the first line says what the verdict means, after the marker", () => {
   const close = commentOf(7, { verdict: "close", line: "Easy to undo." }, by);
-  assert.equal(close.split("\n")[0], "**[explain-decisions]** Safe to close: Easy to undo.");
+  assert.equal(close.split("\n")[0], "**[explain-decision]** Safe to close: Easy to undo.");
   const look = commentOf(7, { verdict: "look", line: "It deletes data." }, by);
-  assert.equal(look.split("\n")[0], "**[explain-decisions]** Please look: It deletes data.");
+  assert.equal(look.split("\n")[0], "**[explain-decision]** Please look: It deletes data.");
   assert.ok(look.startsWith(EXPLANATION));
 });
 
@@ -57,7 +57,7 @@ test("a comment ends with the version of the plugin and of the explanation, whic
   const text = commentOf(7, answer, by);
   assert.equal(
     text,
-    "**[explain-decisions]** Safe to close: Easy to undo.\n\n![Picture explanation of issue 7](./explanation.png)\n\nannetaan 0.175.0 / explain-decision 1\n",
+    "**[explain-decision]** Safe to close: Easy to undo.\n\n![Picture explanation of issue 7](./explanation.png)\n\nannetaan 0.175.0 / explain-decision 1\n",
   );
   assert.equal(writtenVersionOf(text), 1);
   assert.equal(writtenVersionOf(text.replaceAll("\n", "\r\n")), 1);

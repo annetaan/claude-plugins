@@ -1,4 +1,4 @@
-import { DEPS_LOCK_PREFIX } from "./comment-markers.ts";
+import { DEPS_LOCK_PREFIX } from "./drive-comments.ts";
 import { BODY_LIMIT, type DashboardComment } from "./dashboards.ts";
 import type { Change, Conflict, Wait } from "./deps-graph.ts";
 import { splitLines, squeeze } from "./text.ts";
