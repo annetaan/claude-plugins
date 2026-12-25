@@ -27,9 +27,9 @@ export type CoreTerminalDetail = {
   } | null;
 };
 
-export type Mark = "launcher" | "session";
+export type Role = "launcher" | "session";
 
-export const MARK = "annetaan.remote-launcher";
+export const ROLE_LABEL = "remote-launcher.role";
 
 export const LAUNCHER_TAB = "launcher";
 
