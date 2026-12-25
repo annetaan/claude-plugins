@@ -1,8 +1,8 @@
-export const MAX_DURATION = 60;
-export const READING_MIN_SECONDS = 1;
-export const READING_CHARS_PER_SECOND = { cjk: 4, other: 15 };
-export const NARRATION_CHARS_PER_SECOND = { cjk: 6, other: 15 };
-export const BEAT_TOLERANCE = 0.02;
+const MAX_DURATION = 60;
+const READING_MIN_SECONDS = 1;
+const READING_CHARS_PER_SECOND = { cjk: 4, other: 15 };
+const NARRATION_CHARS_PER_SECOND = { cjk: 6, other: 15 };
+const BEAT_TOLERANCE = 0.02;
 const EPS = 1e-6;
 
 const CJK_RE = /[぀-ヿ㐀-䶿一-鿿＀-￯]/g;
@@ -13,12 +13,12 @@ function perSecond(text, table) {
   return { chars, rate: cjk * 2 > chars ? table.cjk : table.other };
 }
 
-export function readingTime(text) {
+function readingTime(text) {
   const { chars, rate } = perSecond(text, READING_CHARS_PER_SECOND);
   return Math.max(READING_MIN_SECONDS, chars / rate);
 }
 
-export function speakingTime(text) {
+function speakingTime(text) {
   const { chars, rate } = perSecond(text, NARRATION_CHARS_PER_SECOND);
   return chars / rate;
 }

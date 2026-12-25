@@ -91,7 +91,7 @@ export function audioPlan({ timeline, music, clips, firstInput }) {
     labels.push(label);
   };
   if (music) {
-    add(music.kind === 'file' ? ['-ss', String(music.offset ?? 0), '-i', music.file] : ['-i', music.file], `${stereo},volume=${n(timeline.music.volume)}`);
+    add(music.kind === 'file' ? ['-ss', String(music.offset), '-i', music.file] : ['-i', music.file], `${stereo},volume=${n(timeline.music.volume)}`);
   }
   for (const clip of clips) {
     const ms = Math.max(0, Math.round(clip.at * 1000));

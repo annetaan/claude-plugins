@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 
 const n = (x) => x.toFixed(6);
 
-export function buildGraph(timeline, captureFps, outW, outH, cuts = timeline.scenes.flatMap((s) => s.cuts)) {
+function buildGraph(timeline, captureFps, outW, outH, cuts) {
   const parts = [`color=c=black:s=${outW}x${outH}:r=${captureFps}:d=${n(timeline.duration)},format=yuv420p[b0]`];
   cuts.forEach((cut, i) => {
     const chain = [`[${i}:v]trim=duration=${n(cut.duration + cut.tail)}`, 'setpts=PTS-STARTPTS', 'format=yuva420p'];
