@@ -315,13 +315,14 @@ work-reports/2026-09-19-1346-a1b2c3d/
                  and last one `Level:` line with the level, its source, the design session's runner and the review
                  counts, the head and those lines written by flow.sh record
   changes.diff   the diff the pull request shows, git diff origin/<base>...HEAD, written by flow.sh record
-  run.json       every value an entry hands on: the start commit, the entry, the base, the head, the level and its
-                 source, the issue, the pull request, the mode (who the run asks: ask, normal, express or
-                 driven) and the decisions (issue or pr, null in mode ask and for a pull request run),
-                 written once by flow.sh begin, and
-                 designSession, the design session's runner and on agy its conversation, written by
-                 flow.sh design-session, and phases, when each phase of the run started and ended, written by
-                 flow.sh begin, design-session, prompt, seats, round and record
+  run.json       every value an entry hands on, written once by flow.sh begin: the start commit, the entry, the
+                 base, the level and its source, and the mode (who the run asks), then on a run from an issue
+                 the issue and the decisions (issue or pr, null in mode ask), and on a run from a pull request
+                 the pull request and its head. The mode is ask, normal, express or driven on a run from an
+                 issue, and normal or express on one from a pull request. A run from an issue also holds
+                 designSession, the design session's runner and on agy its conversation, null until
+                 flow.sh design-session writes it. Every run holds phases, when each phase of the run
+                 started and ended, written by flow.sh begin, design-session, prompt, seats, round and record
   design.md      the design, written by the design session of a run from an issue;
                  issue.sh design posts it on the run's issue, and refuses a design with no `## Files` line, a
                  `## Files` line that names no part, and a `## Design review` line other than

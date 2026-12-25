@@ -46,9 +46,12 @@ import {
   AGENTS,
   LEVEL_SEATS,
   SEATS,
+  isSeat,
+  levelSeats,
   parseRecordLine,
   recordLine,
   withFallback,
+  type Level,
   type ModelEffort,
   type Seat,
 } from "./pure/agent-table.ts";
@@ -65,6 +68,13 @@ import {
   withRunDecisions,
   type FiledIssue,
 } from "./pure/decisions-file.ts";
+import {
+  PROMPT_KINDS,
+  promptCall,
+  type PromptCall,
+  type PromptKind,
+  type ScopedCall,
+} from "./pure/prompt-kinds.ts";
 import { render } from "./pure/prompt-template.ts";
 import {
   isoSeconds,
@@ -73,6 +83,7 @@ import {
   transitionPhase,
   type ClosedPhase,
   type PhaseEvent,
+  type PhaseStep,
 } from "./pure/phases.ts";
 import { mergeAfterChecks, readMerge } from "./pr-merge.ts";
 import { field } from "./pure/json.ts";
@@ -84,6 +95,7 @@ import {
   fields,
   isScope,
   lintReasons,
+  noSuchScope,
   nothingToJudge,
   MENTIONS_FILE,
   openSummary,
@@ -96,9 +108,12 @@ import {
   runArgs,
   scopeState,
   section,
+  taskNumber,
   type Block,
   type ReviewDir,
   type RunArgs,
+  type Scope,
+  type ScopeState,
 } from "./pure/review-file.ts";
 import {
   emptyJudgement,
@@ -117,7 +132,10 @@ import {
   HEAD_LINE,
   prHead,
   statusFields,
+  type Delivery,
   type DesignSession,
+  type IssueRun,
+  type RunFields,
   type RunFiles,
   type RunRecord,
 } from "./pure/run-record.ts";
@@ -137,17 +155,18 @@ flow.sh begin <WT> --entry <entry> --base <branch> --level <level> --source <sou
               [--pr <n> --head <branch>] [--issue <n>] --mode <mode> [--decisions <issue|pr>]
   Make the run's work directory under <WT>/work-reports/ with review/ and seats/, take HEAD as the start, and
   name it <stamp>-<start>, with -2 and on when the work-reports/ of a worktree of the clone, the main one
-  included, already holds that name, under the clone lock. Write the start, every flag and the phases (a
+  included, already holds that name, under the clone lock. Write the start, the entry's fields and the phases (a
   run from an issue opens design) to run.json. issue takes --issue, --mode ask, normal,
   express or driven, and --decisions in every mode but ask; pr takes --pr, --head and --mode normal or express.
-  mode is who the run asks; driven is an express run whose issue.sh take printed driven true. decisions is null
-  in mode ask and for pr.
-  ok    {"status":"ok","start","workdir",<every flag>,"mode","decisions","phases"}
+  mode is who the run asks; driven is an express run whose issue.sh take printed driven true.
+  The entry's fields are "entry","base","level","source" and then
+  issue: "issue","mode","decisions" (null in mode ask),"designSession" (null until flow.sh design-session)
+  pr:    "pr","head","mode"
+  ok    {"status":"ok","start","workdir",<the entry's fields>,"phases"}
   stop  unknown, not-ignored (work-reports/ is not ignored), begun (the worktree already holds a run)
 flow.sh status <WT>
-  ok    {"status":"ok","start","entry","base","head","level","source","issue","pr",
-        "mode","decisions","designSession","phases","workdir","branch","agents","seats","progress","dirty",
-        "merging","tasks","next","files","scope"}; progress is the commits since the start; dirty is true when
+  ok    {"status":"ok","start",<the entry's fields, as begin prints them>,"phases","workdir","branch",
+        "agents","seats","progress","dirty","merging","tasks","next","files","scope"}; progress is the commits since the start; dirty is true when
         git status shows a change, merging when MERGE_HEAD exists; tasks is the names of the ### <k>. headings
         under ## Tasks in plan.md, null when plan.md is missing or does not lint; next is the step to run, one of
         design, design-file, plan-file, design-review, open-questions, detail, bring-base-in, merge-task,
@@ -165,7 +184,7 @@ flow.sh status <WT>
   stop  no-run
 flow.sh design-session <WT> <runner> [<conversationId>]
   Record which runner the design session is on, agy with its conversationId or claude; a later call replaces
-  an earlier one. It closes the design phase.
+  an earlier one. It closes the design phase. A run from a pull request has no design session and exits 1.
   ok    {"status":"ok","designSession"}
   stop  no-run
 flow.sh lint <file>
@@ -251,7 +270,7 @@ flow.sh decisions <WT> <pr>
   with --decisions pr files no issue and creates no label: it puts the section ## Run decisions, one
   ### <title> per entry with its Area: line and its four parts as #### headings, into the body of #<pr> the
   same way, in place of the section up to the next # or ## heading or Phase: or Level: line, then writes
-  decisions.json as []. None. calls no gh. A run whose decisions is null exits 1 before any gh call.
+  decisions.json as []. None. calls no gh. A run in mode ask or from a pull request exits 1 before any gh call.
   ok    {"status":"ok","filed":[{"title","number","url"}...],"reported":[<title>...],"body"}, filed with
         earlier runs included, reported the titles a pr run put in the body, [] with --decisions issue; body is
         written, unchanged, or none when nothing is filed or reported and gh is not called
@@ -379,10 +398,10 @@ const normPath = (path: string): string => {
   return normal.length > 1 && normal.endsWith("/") ? normal.slice(0, -1) : normal;
 };
 
-const seatPath = (wt: string, seat: string): string =>
+const seatPath = (wt: string, seat: Seat): string =>
   join(dirname(wt), `review-${basename(wt)}-${seat}`);
 
-const lockPath = (wt: string, where: string, seat: string): string => {
+const lockPath = (wt: string, where: string, seat: Seat): string => {
   const common = git(where, ["rev-parse", "--git-common-dir"]).trim();
   return join(
     isAbsolute(common) ? common : join(where, common),
@@ -440,7 +459,7 @@ const snapshot = (wt: string): string => {
   return git(wt, ["commit-tree", tree, "-p", head, "-m", "review snapshot"], { env: ident }).trim();
 };
 
-const prepare = (wt: string, seat: string, snap: string): string => {
+const prepare = (wt: string, seat: Seat, snap: string): string => {
   const path = seatPath(wt, seat);
   let known = worktreesByPath(wt).get(realPath(path));
   if (known === true) {
@@ -459,13 +478,8 @@ const prepare = (wt: string, seat: string, snap: string): string => {
   return path;
 };
 
-const SEAT_NAMES: readonly string[] = SEATS;
-
-const runProbe = (wt: string, seat: string, given: string): StatusObject => {
+const runProbe = (wt: string, seat: Seat, given: string): StatusObject => {
   const probe = realPath(given);
-  if (!SEAT_NAMES.includes(seat)) {
-    throw new Failure(`no such seat: ${seat}`);
-  }
   try {
     requireLiveWt(wt);
     const reports = `${realPath(join(wt, "work-reports"))}/`;
@@ -534,7 +548,7 @@ export const closeSeats = (wt: string): readonly string[] => {
 const runsIn = (root: string): readonly string[] =>
   stampedIn(root).filter((name) => isFile(join(root, name, "run.json")));
 
-const begin = (wt: string, fields: Omit<RunRecord, "start" | "phases">): StatusObject => {
+const begin = (wt: string, fields: RunFields): StatusObject => {
   requireLiveWt(wt);
   const ignored = run(["git", "-C", wt, "check-ignore", "-q", "work-reports/"]);
   if (ignored.code === 1) {
@@ -587,6 +601,13 @@ const currentRun = (wt: string): { readonly workdir: string; readonly record: Ru
     throw new Failure(`${path} holds no run.json of this plugin version`);
   }
   return { workdir, record };
+};
+
+const requireIssueRun = (runRecord: RunRecord, what: string): IssueRun => {
+  if (runRecord.entry !== "issue") {
+    throw new Failure(`${what} needs a run begun with --entry issue`);
+  }
+  return runRecord;
 };
 
 const updatePhases = (workdir: string, runRecord: RunRecord, event: PhaseEvent): RunRecord => {
@@ -712,10 +733,18 @@ const workdirReview = (workdir: string): ReviewDir =>
     ...mdFiles(join(workdir, "drafts"), "drafts"),
   ]);
 
-const requireScope = (scope: string): void => {
-  if (!isScope(scope)) {
-    throw new Failure(`no such scope: ${scope}`);
+const requireScope = (word: string): Scope => {
+  if (!isScope(word)) {
+    throw new Failure(noSuchScope(word));
   }
+  return word;
+};
+
+const requireSeat = (word: string): Seat => {
+  if (!isSeat(word)) {
+    throw new Failure(`no such seat: ${word}`);
+  }
+  return word;
 };
 
 const status = (wt: string): StatusObject => {
@@ -724,7 +753,7 @@ const status = (wt: string): StatusObject => {
   const { branch, progress, dirty, merging } = gitFacts(wt, record.start);
   const files = runFiles(workdir);
   const tasks = files.plan === null ? null : planTasks(readFileSync(files.plan, "utf8"));
-  const pushed = pushedTo(wt, branch ?? record.head);
+  const pushed = pushedTo(wt, branch ?? (record.entry === "pr" ? record.head : null));
   const step = nextStep(record, { branch, progress, dirty, merging, pushed, tasks, files, review });
   return {
     status: "ok",
@@ -734,7 +763,8 @@ const status = (wt: string): StatusObject => {
 };
 
 const designSession = (wt: string, session: DesignSession): StatusObject => {
-  const { workdir, record: runRecord } = currentRun(wt);
+  const { workdir, record: begunRecord } = currentRun(wt);
+  const runRecord = requireIssueRun(begunRecord, "design-session");
   const phases = transitionPhase(
     runRecord.phases,
     { kind: "design-session" },
@@ -787,13 +817,9 @@ const rerun = (args: RunArgs): StatusObject => runProbe(normPath(args.wt), args.
 
 const TITLE_NUMBER = new RegExp(`^### (?:${DIGIT}+\\. )?`, "u");
 
-const levelSeats = (level: string): readonly Seat[] =>
-  SEATS.filter((seat) => LEVEL_SEATS[level]?.[seat] !== undefined);
-
-const fallbackSeats = (level: string, flags: readonly string[]): ReadonlySet<Seat> => {
-  const named = flags.filter((_, i) => i % 2 === 1);
+const fallbackSeats = (level: Level, named: readonly Seat[]): ReadonlySet<Seat> => {
   const allowed = levelSeats(level).filter((seat) => {
-    const pair = LEVEL_SEATS[level]?.[seat];
+    const pair = LEVEL_SEATS[level][seat];
     return pair !== undefined && withFallback(pair[0], pair[1]).fallback !== null;
   });
   const found = allowed.filter((seat) => named.includes(seat));
@@ -808,7 +834,7 @@ const fallbackSeats = (level: string, flags: readonly string[]): ReadonlySet<Sea
 const judgeEmpty = (
   wt: string,
   workdir: string,
-  scope: string,
+  scope: Scope,
   r: number,
   seats: string,
 ): StatusObject => {
@@ -824,17 +850,16 @@ const judgeEmpty = (
   }
 };
 
-const verify = (wt: string, scope: string, flags: readonly string[]): StatusObject => {
-  requireScope(scope);
+const verify = (wt: string, scope: Scope, named: readonly Seat[]): StatusObject => {
   const { workdir, record } = currentRun(wt);
-  const fallbacks = fallbackSeats(record.level, flags);
+  const fallbacks = fallbackSeats(record.level, named);
   const dir = workdirReview(workdir);
   const state = scopeState(dir, scope);
   const r = state.round;
   const earlier: Record<string, unknown>[] = [];
   const added: Record<string, unknown>[] = [];
   const dropped: Record<string, unknown>[] = [];
-  const dropouts: string[] = [];
+  const dropouts: Seat[] = [];
   const earlierLines: string[] = [];
   const newBlocks: string[] = [];
   const droppedLines: string[] = [];
@@ -902,7 +927,7 @@ const verify = (wt: string, scope: string, flags: readonly string[]): StatusObje
   mkdirSync(dirname(draft), { recursive: true });
   writeFileSync(draft, draftText(scope, r, earlierLines, newBlocks, droppedLines));
   const judged = nothingToJudge(workdirReview(workdir), scope, r, levelSeats(record.level))
-    ? judgeEmpty(wt, workdir, scope, r, seatsLine(LEVEL_SEATS[record.level] ?? {}, fallbacks))
+    ? judgeEmpty(wt, workdir, scope, r, seatsLine(LEVEL_SEATS[record.level], fallbacks))
     : null;
   return { status: "ok", scope, round: r, draft, dropouts, earlier, new: added, dropped, judged };
 };
@@ -914,8 +939,7 @@ const judgementStop = (path: string, { line, why, id, fix }: JudgementFault): St
     fix,
   });
 
-const round = (wt: string, scope: string, judgementPath: string): StatusObject => {
-  requireScope(scope);
+const round = (wt: string, scope: Scope, judgementPath: string): StatusObject => {
   const { workdir, record: runRecord } = currentRun(wt);
   if (!isFile(judgementPath)) {
     throw new Failure(`no such file: ${judgementPath}`);
@@ -948,59 +972,35 @@ const round = (wt: string, scope: string, judgementPath: string): StatusObject =
   writeFileSync(path, roundText(scope, r, draft, judgement, verdict));
   updatePhases(workdir, runRecord, { kind: "round", scope, round: r });
   const after = scopeState(workdirReview(workdir), scope);
-  const next = verdict === "approve" ? "commit" : after.cap ? null : "respond";
+  const next = verdict === "approve" ? "commit" : "respond";
   return {
     status: "ok",
     round: path,
     verdict,
     open: after.open.map((finding) => finding.id),
     cap: after.cap,
-    prompt: next === null ? null : writePrompt(wt, next, scope, undefined),
+    prompt: after.cap ? null : writePrompt(wt, { kind: next, scope }),
   };
 };
 
-const agentOf = (kind: string): string | null => {
-  switch (kind) {
-    case "work":
-    case "report":
-    case "commit":
-      return "workflow-worker";
-    case "design":
-    case "detail":
-      return "workflow-design";
-    case "design-review":
-      return "workflow-design-reviewer";
-    case "seat":
-    case "decisions":
-      return "workflow-reviewer";
-    default:
-      return null;
+const pairOf = (call: PromptCall, level: Level): ModelEffort | null => {
+  const { agent } = PROMPT_KINDS[call.kind];
+  if (agent === null) {
+    return null;
   }
-};
-
-const pairOf = (
-  agent: string,
-  kind: string,
-  seat: Seat | undefined,
-  level: string,
-): ModelEffort => {
-  if (kind !== "seat" && kind !== "decisions") {
-    const pair = AGENTS[agent]?.[level];
-    if (pair === undefined) {
-      throw new Failure(`level ${level} runs no ${agent}`);
-    }
-    return pair;
+  if (agent !== "workflow-reviewer") {
+    return AGENTS[agent][level];
   }
-  const named = kind === "decisions" ? "a" : seat;
-  const pair = named === undefined ? undefined : LEVEL_SEATS[level]?.[named];
+  const seat = "seat" in call ? call.seat : "a";
+  const pair = LEVEL_SEATS[level][seat];
   if (pair === undefined) {
-    throw new Failure(`level ${level} runs no seat ${named ?? ""}`);
+    throw new Failure(`level ${level} runs no seat ${seat}`);
   }
   return pair;
 };
 
 type PromptEntry = {
-  readonly kind: string;
+  readonly kind: PromptKind;
   readonly path: string;
   readonly agent: string | null;
   readonly model: string | null;
@@ -1008,23 +1008,11 @@ type PromptEntry = {
   readonly fallback: { readonly model: string; readonly effort: string } | null;
 };
 
-const SCRATCH_OF: Readonly<Record<string, string>> = {
-  design: "design",
-  detail: "design",
-  work: "work",
-};
-
-const TASK = /^task-([1-9][0-9]*)$/u;
-
-const taskNumber = (scope: string | undefined): number | null => {
-  const k = TASK.exec(scope ?? "")?.[1];
-  return k === undefined ? null : Number(k);
-};
-
-const requireDecisionsStep = (record: Readonly<RunRecord>): void => {
-  if (record.decisions === null) {
+const requireDelivery = (runRecord: RunRecord): Delivery => {
+  if (runRecord.entry !== "issue" || runRecord.decisions === null) {
     throw new Failure("decisions needs a run begun with --decisions issue or pr");
   }
+  return runRecord.decisions;
 };
 
 type IssueView = {
@@ -1032,7 +1020,7 @@ type IssueView = {
   readonly comments: readonly { readonly body: string }[];
 };
 
-const readCutStance = (wt: string, record: Readonly<RunRecord>): CutStance => {
+const readCutStance = (wt: string, record: IssueRun): CutStance => {
   const n = String(record.issue);
   const read = run(["gh", "issue", "view", n, "--json", "labels,comments"], { cwd: wt });
   if (read.code !== 0) {
@@ -1046,35 +1034,33 @@ const readCutStance = (wt: string, record: Readonly<RunRecord>): CutStance => {
   });
 };
 
-const writePrompt = (
-  wt: string,
-  kind: string,
-  scope: string | undefined,
-  seat: Seat | undefined,
-): PromptEntry => {
-  if (scope !== undefined) {
-    requireScope(scope);
+const scopedTurn = (
+  workdir: string,
+  call: ScopedCall,
+): { readonly state: ScopeState; readonly step: PhaseStep } => {
+  const { afterRound, phase } = PROMPT_KINDS[call.kind];
+  const state = scopeState(workdirReview(workdir), call.scope);
+  if (afterRound && state.round === 1) {
+    throw new Failure(`${call.kind} ${call.scope} has no round file to name before round 1`);
   }
+  return { state, step: phase(call.scope, state.round) };
+};
+
+const writePrompt = (wt: string, call: PromptCall): PromptEntry => {
   const { workdir, record } = currentRun(wt);
-  const k = taskNumber(scope);
-  if (kind === "detail" && (k === null || k < 2)) {
-    throw new Failure(`detail needs task-<k> with k of 2 or more: ${scope ?? "none"}`);
+  const { kind } = call;
+  const { needs, agent, scratch } = PROMPT_KINDS[kind];
+  if (needs === "decisions") {
+    requireDelivery(record);
   }
-  if (kind === "design" && record.entry !== "issue") {
-    throw new Failure("design needs a run begun with --entry issue");
-  }
-  if (kind === "design-review" && record.entry !== "issue") {
-    throw new Failure("design-review needs a run begun with --entry issue");
-  }
-  if (kind === "decisions") {
-    requireDecisionsStep(record);
-  }
-  const state = scope === undefined ? null : scopeState(workdirReview(workdir), scope);
-  if (state !== null && state.round === 1 && (kind === "again" || kind === "respond")) {
-    throw new Failure(`${kind} ${scope ?? ""} has no round file to name before round 1`);
-  }
-  const agent = agentOf(kind);
-  const pair = agent === null ? null : pairOf(agent, kind, seat, record.level);
+  const issueRun = needs === "issue run" ? requireIssueRun(record, kind) : null;
+  const stance = kind === "design" && issueRun !== null ? readCutStance(wt, issueRun) : null;
+  const { state, step } =
+    "scope" in call
+      ? scopedTurn(workdir, call)
+      : { state: null, step: PROMPT_KINDS[call.kind].phase };
+  const k = state === null ? null : taskNumber(state.scope);
+  const pair = pairOf(call, record.level);
   const [model, effort] = pair ?? [null, null];
   const fallback = pair === null ? null : withFallback(pair[0], pair[1]).fallback;
   const { main, branch, progress, dirty } = gitFacts(wt, record.start);
@@ -1089,9 +1075,9 @@ const writePrompt = (
     ["head", git(wt, ["rev-parse", "HEAD"]).trim()],
     ["progress", progress.length === 0 ? "none" : progress.join("\n")],
   ];
-  if (scope !== undefined && state !== null) {
+  if (state !== null) {
     values.push(
-      ["scope", scope],
+      ["scope", state.scope],
       ["round", String(state.round)],
       ["last", String(state.round - 1)],
     );
@@ -1109,8 +1095,8 @@ const writePrompt = (
       holds.push("final");
     }
   }
-  if (seat !== undefined) {
-    values.push(["seat", seat]);
+  if ("seat" in call) {
+    values.push(["seat", call.seat]);
   }
   if (record.entry === "issue") {
     values.push(["n", String(record.issue)]);
@@ -1121,13 +1107,10 @@ const writePrompt = (
   if (record.mode === "ask") {
     holds.push("ask");
   }
-  if (kind === "design") {
-    const stance = readCutStance(wt, record);
-    holds.push(...(stance === "may" ? ["cut"] : stance === "after" ? ["after"] : []));
-  }
+  holds.push(...(stance === "may" ? ["cut"] : stance === "after" ? ["after"] : []));
   holds.push(files.notApproved === null ? "approved" : "capped");
-  if (scope !== undefined && state !== null) {
-    holds.push(scope, state.round === 1 ? "first" : "restart");
+  if (state !== null) {
+    holds.push(state.scope, state.round === 1 ? "first" : "restart");
   }
   if (dirty) {
     holds.push("dirty");
@@ -1143,27 +1126,19 @@ const writePrompt = (
   const path = join(
     workdir,
     "prompts",
-    `${[kind, ...[scope, seat].filter((w): w is string => w !== undefined && w !== "")].join("-")}.md`,
+    `${[kind, ...("scope" in call ? [call.scope] : []), ...("seat" in call ? [call.seat] : [])].join("-")}.md`,
   );
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, `${render(parts.join("\n\n"), values, holds)}\n`);
-  const scratch = SCRATCH_OF[kind];
-  if (scratch !== undefined) {
+  if (scratch !== null) {
     mkdirSync(join(workdir, "scratch", scratch), { recursive: true });
   }
-  updatePhases(workdir, record, {
-    kind: "prompt",
-    promptKind: kind,
-    scope: scope ?? null,
-    round: state?.round ?? null,
-  });
+  updatePhases(workdir, record, { kind: "prompt", step });
   return { kind, path, agent, model, effort, fallback };
 };
 
-const TREE_KINDS: readonly string[] = ["design", "design-review"];
-
-const prompt = (wt: string, kind: string, scope: string | undefined): StatusObject => {
-  const { path, agent, model, effort, fallback } = writePrompt(wt, kind, scope, undefined);
+const prompt = (wt: string, call: PromptCall): StatusObject => {
+  const { path, agent, model, effort, fallback } = writePrompt(wt, call);
   return {
     status: "ok",
     path,
@@ -1171,12 +1146,13 @@ const prompt = (wt: string, kind: string, scope: string | undefined): StatusObje
     model,
     effort,
     fallback,
-    ...(TREE_KINDS.includes(kind) ? { tree: splitLines(git(wt, ["status", "--porcelain"])) } : {}),
+    ...(PROMPT_KINDS[call.kind].tree
+      ? { tree: splitLines(git(wt, ["status", "--porcelain"])) }
+      : {}),
   };
 };
 
-const seatPrompts = (wt: string, scope: string): StatusObject => {
-  requireScope(scope);
+const seatPrompts = (wt: string, scope: Scope): StatusObject => {
   const { workdir, record } = currentRun(wt);
   const state = scopeState(workdirReview(workdir), scope);
   const { progress, dirty, merging } = gitFacts(wt, record.start);
@@ -1199,7 +1175,7 @@ const seatPrompts = (wt: string, scope: string): StatusObject => {
   }
   const prompts = levelSeats(record.level)
     .filter((seat) => !state.seatFiles.includes(seat))
-    .map((seat) => ({ ...writePrompt(wt, "seat", scope, seat), seat }));
+    .map((seat) => ({ ...writePrompt(wt, { kind: "seat", scope, seat }), seat }));
   return { status: "ok", scope, round: state.round, prompts };
 };
 
@@ -1220,7 +1196,7 @@ const record = (wt: string): StatusObject => {
   const line = recordLine({
     level: runRecord.level,
     source: runRecord.source,
-    designRunner: runRecord.designSession?.runner ?? "none",
+    designRunner: (runRecord.entry === "issue" ? runRecord.designSession?.runner : null) ?? "none",
     tasks: counts.tasks,
     rounds: counts.rounds,
     findings: counts.findings,
@@ -1253,7 +1229,7 @@ const record = (wt: string): StatusObject => {
 
 const decisions = (wt: string, pr: number): StatusObject => {
   const { workdir, record } = currentRun(wt);
-  requireDecisionsStep(record);
+  const delivery = requireDelivery(record);
   const path = join(workdir, DECISIONS);
   const kept = join(workdir, DECISIONS_RECORD);
   if (!isFile(path)) {
@@ -1267,7 +1243,7 @@ const decisions = (wt: string, pr: number): StatusObject => {
       { reasons },
     );
   }
-  if (record.decisions === "pr") {
+  if (delivery === "pr") {
     const body =
       entries.length === 0
         ? "none"
@@ -1384,10 +1360,7 @@ const rewriteBody = (
 
 const mergeRun = (wt: string, m: number, flags: Readonly<Record<string, string>>): StatusObject => {
   const start = performance.now();
-  const { record } = currentRun(wt);
-  if (record.entry !== "issue") {
-    throw new Failure("merge needs a run begun with --entry issue");
-  }
+  const record = requireIssueRun(currentRun(wt).record, "merge");
   const { main, branch } = gitFacts(wt, record.start);
   const read = readMerge(main, m, record.base);
   const head = field(read.pr, "headRefName");
@@ -1426,10 +1399,8 @@ const firstHeading = (path: string | null): string | null => {
 
 const impossible = (wt: string, flags: ImpossibleFlags): StatusObject => {
   requireLiveWt(wt);
-  const { workdir, record: runRecord } = currentRun(wt);
-  if (runRecord.entry !== "issue") {
-    throw new Failure("impossible needs a run begun with --entry issue");
-  }
+  const { workdir, record: begunRecord } = currentRun(wt);
+  const runRecord = requireIssueRun(begunRecord, "impossible");
   const main = worktreeList(wt)[0]?.path ?? wt;
   const heading = firstHeading(runFiles(workdir).design);
   const runner = runRecord.designSession?.runner ?? "none";
@@ -1482,30 +1453,14 @@ const checked = (args: readonly string[]): void => {
         return (
           count >= 3 &&
           count % 2 === 1 &&
-          args
-            .slice(3)
-            .every((word, i) => (i % 2 === 0 ? word === "--fallback" : SEAT_NAMES.includes(word)))
+          args.slice(3).every((word, i) => (i % 2 === 0 ? word === "--fallback" : isSeat(word)))
         );
       case "seats":
         return count === 3;
       case "round":
         return count === 4;
       case "prompt":
-        switch (third) {
-          case "report":
-          case "design":
-          case "design-review":
-          case "decisions":
-            return count === 3;
-          case "work":
-          case "again":
-          case "respond":
-          case "commit":
-          case "detail":
-            return count === 4;
-          default:
-            return false;
-        }
+        return count === 3 || count === 4;
       case "decisions":
         return count === 3 && PR_NUMBER.test(third ?? "");
       case "merge":
@@ -1532,7 +1487,7 @@ const dispatch = (args: readonly string[]): StatusObject => {
   const path = normPath(given);
   switch (sub) {
     case "run":
-      return runProbe(path, third ?? "", fourth ?? "");
+      return runProbe(path, requireSeat(third ?? ""), fourth ?? "");
     case "begin": {
       const fields = beginFlags(args.slice(2));
       if (typeof fields === "string") {
@@ -1556,15 +1511,23 @@ const dispatch = (args: readonly string[]): StatusObject => {
     case "mentions":
       return mentions(path);
     case "verify":
-      return verify(path, third ?? "", args.slice(3));
+      return verify(path, requireScope(third ?? ""), args.slice(3).filter(isSeat));
     case "seats":
-      return seatPrompts(path, third ?? "");
+      return seatPrompts(path, requireScope(third ?? ""));
     case "round":
-      return round(path, third ?? "", fourth ?? "");
+      return round(path, requireScope(third ?? ""), fourth ?? "");
     case "record":
       return record(path);
-    case "prompt":
-      return prompt(path, third ?? "", fourth);
+    case "prompt": {
+      const call = promptCall(args.slice(2));
+      if (call === null) {
+        throw new UsageError("");
+      }
+      if (typeof call === "string") {
+        throw new Failure(call);
+      }
+      return prompt(path, call);
+    }
     case "impossible": {
       const flags = impossibleFlags(args.slice(2));
       if (typeof flags === "string") {

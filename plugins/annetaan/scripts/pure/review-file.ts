@@ -1,5 +1,5 @@
 import { DIGIT, splitLines, squeeze } from "./text.ts";
-import { SEATS } from "./agent-table.ts";
+import { isSeat, SEATS, type Seat } from "./agent-table.ts";
 import type { Mention } from "./mentions.ts";
 
 export type ReviewDir = Readonly<Record<string, string>>;
@@ -13,18 +13,22 @@ export type Section = {
   readonly loose: readonly string[];
 };
 
+export type TaskScope = `task-${number}`;
+
+export type Scope = TaskScope | "merge";
+
 export type ReviewKind = {
   readonly kind: string;
-  readonly scope: string;
+  readonly scope: Scope;
   readonly round: number | null;
-  readonly seat: string | null;
+  readonly seat: Seat | null;
 };
 
 export type ParsedReview = {
   readonly kind: string | null;
-  readonly scope: string | null;
+  readonly scope: Scope | null;
   readonly round: number | null;
-  readonly seat: string | null;
+  readonly seat: Seat | null;
   readonly title: string | null;
   readonly seats: readonly string[];
   readonly answers: readonly Block[];
@@ -41,19 +45,19 @@ export type Finding = {
 };
 
 export type ScopeState = {
-  readonly scope: string;
+  readonly scope: Scope;
   readonly round: number;
   readonly cap: boolean;
   readonly verdict: string | null;
   readonly open: readonly Finding[];
-  readonly seatFiles: readonly string[];
+  readonly seatFiles: readonly Seat[];
   readonly evidence: boolean;
 };
 
 export type RunArgs = {
   readonly script: string;
   readonly wt: string;
-  readonly seat: string;
+  readonly seat: Seat;
   readonly probe: string;
 };
 
@@ -190,9 +194,13 @@ const REASONS: readonly Exclude<LintCode, "name">[] = [
   "number",
   "reason",
 ];
-const SEAT_NAMES: readonly string[] = SEATS;
 
-export const isScope = (text: string): boolean => SCOPE_NAME.test(text);
+export const isScope = (text: string): text is Scope => SCOPE_NAME.test(text);
+
+export const noSuchScope = (word: string): string => `no such scope: ${word}`;
+
+export const taskNumber = (scope: Scope): number | null =>
+  scope === "merge" ? null : Number(scope.slice("task-".length));
 
 const baseName = (key: string): string => key.slice(key.lastIndexOf("/") + 1);
 
@@ -211,7 +219,10 @@ export const reviewKind = (name: string): ReviewKind | null => {
   const round = ROUND_NAME.exec(name);
   if (round !== null) {
     const [, scope = "", number, tail] = round;
-    const seat = tail !== undefined && SEAT_NAMES.includes(tail) ? tail : null;
+    if (!isScope(scope)) {
+      return null;
+    }
+    const seat = tail !== undefined && isSeat(tail) ? tail : null;
     return {
       kind: seat !== null ? "seat" : (tail ?? "round"),
       scope,
@@ -219,11 +230,8 @@ export const reviewKind = (name: string): ReviewKind | null => {
       seat,
     };
   }
-  const evidence = FIRST_EVIDENCE_NAME.exec(name);
-  if (evidence !== null) {
-    return { kind: "evidence", scope: evidence[1] ?? "", round: null, seat: null };
-  }
-  return null;
+  const scope = FIRST_EVIDENCE_NAME.exec(name)?.[1] ?? "";
+  return isScope(scope) ? { kind: "evidence", scope, round: null, seat: null } : null;
 };
 
 type Line = { readonly text: string; readonly fenced: boolean };
@@ -342,7 +350,7 @@ const reviewNames = (dir: ReviewDir): readonly string[] =>
     .filter((key) => key.startsWith("review/"))
     .map(baseName);
 
-export const scopesIn = (dir: ReviewDir): ReadonlySet<string> =>
+export const scopesIn = (dir: ReviewDir): ReadonlySet<Scope> =>
   new Set(
     reviewNames(dir).flatMap((name) => {
       const kind = reviewKind(name);
@@ -350,7 +358,7 @@ export const scopesIn = (dir: ReviewDir): ReadonlySet<string> =>
     }),
   );
 
-export const scopeState = (dir: ReviewDir, scope: string): ScopeState => {
+export const scopeState = (dir: ReviewDir, scope: Scope): ScopeState => {
   const rounds = reviewNames(dir)
     .map(reviewKind)
     .filter((kind) => kind !== null && kind.kind === "round" && kind.scope === scope)
@@ -381,9 +389,7 @@ export const scopeState = (dir: ReviewDir, scope: string): ScopeState => {
       }).length,
       reply: answers.get(id) ?? null,
     })),
-    seatFiles: SEAT_NAMES.filter((seat) =>
-      has(dir, `review/${scope}-round-${last + 1}-${seat}.md`),
-    ),
+    seatFiles: SEATS.filter((seat) => has(dir, `review/${scope}-round-${last + 1}-${seat}.md`)),
     evidence:
       last === 0
         ? has(dir, `review/${scope}-evidence.md`)
@@ -393,9 +399,9 @@ export const scopeState = (dir: ReviewDir, scope: string): ScopeState => {
 
 export const nothingToJudge = (
   dir: ReviewDir,
-  scope: string,
+  scope: Scope,
   r: number,
-  seats: readonly string[],
+  seats: readonly Seat[],
 ): boolean => {
   const draft = parseReview(dir, `drafts/${scope}-round-${r}.md`);
   const seatFiles = seats.map((seat) => `review/${scope}-round-${r}-${seat}.md`);
@@ -413,7 +419,7 @@ export const nothingToJudge = (
   );
 };
 
-export const raisedBlock = (dir: ReviewDir, scope: string, id: string): Block => {
+export const raisedBlock = (dir: ReviewDir, scope: Scope, id: string): Block => {
   const [j = 0, n = 0] = id.slice(1).split(".").map(Number);
   const raiser = parseReview(dir, `review/${scope}-round-${j}.md`);
   return section(raiser, "New findings").blocks[n - 1] ?? [];
@@ -446,7 +452,7 @@ export const runArgs = (line: string): RunArgs | null => {
     script.endsWith("/flow.sh") &&
     sub === "run" &&
     wt.startsWith("/") &&
-    SEAT_NAMES.includes(seat) &&
+    isSeat(seat) &&
     probe.startsWith(`${wt.replace(/\/+$/u, "")}/work-reports/`)
   ) {
     return { script, wt, seat, probe };
@@ -638,7 +644,7 @@ export const printed = (result: ProbeResult): string => {
   return `exit ${result.exit}${lastLine === undefined ? "" : `, ${codeSpan(lastLine)}`}`;
 };
 
-export const droppedLine = (seat: string, why: string, numbers: readonly number[]): string => {
+export const droppedLine = (seat: Seat, why: string, numbers: readonly number[]): string => {
   const what =
     why === "exit-0"
       ? "the command exited 0, so the failure did not show"
@@ -647,7 +653,7 @@ export const droppedLine = (seat: string, why: string, numbers: readonly number[
 };
 
 export const draftText = (
-  scope: string,
+  scope: Scope,
   r: number,
   earlierLines: readonly string[],
   newBlocks: readonly string[],

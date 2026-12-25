@@ -15,12 +15,18 @@ import {
   type PhaseEntry,
   type PhaseEvent,
 } from "../plugins/annetaan/scripts/pure/phases.ts";
+import { PROMPT_KINDS, type PromptCall } from "../plugins/annetaan/scripts/pure/prompt-kinds.ts";
 import { MIN_SAMPLE_RUNS } from "../plugins/annetaan/scripts/pure/samples.ts";
 
 const at = (minute: number): string => `2026-12-03T01:${String(minute).padStart(2, "0")}:00Z`;
 
-const prompt = (promptKind: string, scope: string | null = null, round: number | null = null) =>
-  ({ kind: "prompt", promptKind, scope, round }) as const;
+const prompt = (call: PromptCall, round = 1): PhaseEvent => ({
+  kind: "prompt",
+  step:
+    "scope" in call
+      ? PROMPT_KINDS[call.kind].phase(call.scope, round)
+      : PROMPT_KINDS[call.kind].phase,
+});
 
 const walk = (events: readonly PhaseEvent[], from: readonly PhaseEntry[] = []) =>
   events.reduce<readonly PhaseEntry[]>(
@@ -55,15 +61,15 @@ test("a run from an issue walks design, the work, its rounds, a respond and the 
   const phases = walk(
     [
       { kind: "design-session" },
-      prompt("work", "task-1"),
-      prompt("seat", "task-1", 1),
-      prompt("seat", "task-1", 1),
+      prompt({ kind: "work", scope: "task-1" }),
+      prompt({ kind: "seat", scope: "task-1", seat: "a" }, 1),
+      prompt({ kind: "seat", scope: "task-1", seat: "a" }, 1),
       { kind: "round", scope: "task-1", round: 1 },
-      prompt("respond", "task-1", 2),
-      prompt("again", "task-1", 2),
+      prompt({ kind: "respond", scope: "task-1" }, 2),
+      prompt({ kind: "again", scope: "task-1" }, 2),
       { kind: "round", scope: "task-1", round: 2 },
-      prompt("commit", "task-1"),
-      prompt("report"),
+      prompt({ kind: "commit", scope: "task-1" }),
+      prompt({ kind: "report" }),
       { kind: "record" },
       { kind: "record" },
     ],
@@ -81,14 +87,14 @@ test("a run from an issue walks design, the work, its rounds, a respond and the 
 
 test("a plan of two tasks walks task-1 and its round, then task-2 and task-2-round-1, and the detail prompt opens and closes nothing", () => {
   const phases = walk([
-    prompt("work", "task-1"),
-    prompt("seat", "task-1", 1),
+    prompt({ kind: "work", scope: "task-1" }),
+    prompt({ kind: "seat", scope: "task-1", seat: "a" }, 1),
     { kind: "round", scope: "task-1", round: 1 },
-    prompt("commit", "task-1"),
-    prompt("detail", "task-2"),
-    prompt("work", "task-2"),
-    prompt("seat", "task-2", 1),
-    prompt("detail", "task-3"),
+    prompt({ kind: "commit", scope: "task-1" }),
+    prompt({ kind: "detail", scope: "task-2" }),
+    prompt({ kind: "work", scope: "task-2" }),
+    prompt({ kind: "seat", scope: "task-2", seat: "a" }, 1),
+    prompt({ kind: "detail", scope: "task-3" }),
     { kind: "round", scope: "task-2", round: 1 },
   ]);
   assert.deepEqual(shape(phases), [
@@ -111,11 +117,11 @@ test("a plan of two tasks walks task-1 and its round, then task-2 and task-2-rou
 test("a run from an issue with a design review opens design-review on its prompt and closes it on the work prompt", () => {
   const phases = walk(
     [
-      prompt("design"),
+      prompt({ kind: "design" }),
       { kind: "design-session" },
-      prompt("design-review"),
-      prompt("design-review"),
-      prompt("work", "task-1"),
+      prompt({ kind: "design-review" }),
+      prompt({ kind: "design-review" }),
+      prompt({ kind: "work", scope: "task-1" }),
     ],
     transitionPhase([], { kind: "begin", entry: "issue" }, at(0)),
   );
@@ -128,7 +134,7 @@ test("a run from an issue with a design review opens design-review on its prompt
 
 test("prompt design-review closes any phase still open before it opens", () => {
   const given: readonly PhaseEntry[] = [{ phase: "design", start: at(0), end: null }];
-  assert.deepEqual(shape(transitionPhase(given, prompt("design-review"), at(1))), [
+  assert.deepEqual(shape(transitionPhase(given, prompt({ kind: "design-review" }), at(1))), [
     `design ${at(0)}..${at(1)}`,
     `design-review ${at(1)}..`,
   ]);
@@ -139,14 +145,14 @@ test("a run from an issue opens design only on its design prompt", () => {
     assert.deepEqual(transitionPhase([], { kind: "begin", entry }, at(0)), [], entry);
   }
   const phases = walk([
-    prompt("design"),
-    prompt("design"),
+    prompt({ kind: "design" }),
+    prompt({ kind: "design" }),
     { kind: "design-session" },
-    prompt("work", "task-1"),
-    prompt("seat", "task-1", 1),
+    prompt({ kind: "work", scope: "task-1" }),
+    prompt({ kind: "seat", scope: "task-1", seat: "a" }, 1),
     { kind: "round", scope: "task-1", round: 1 },
-    prompt("commit", "task-1"),
-    prompt("decisions"),
+    prompt({ kind: "commit", scope: "task-1" }),
+    prompt({ kind: "decisions" }),
   ]);
   assert.deepEqual(shape(phases), [
     `design ${at(1)}..${at(3)}`,
@@ -157,11 +163,11 @@ test("a run from an issue opens design only on its design prompt", () => {
 
 test("a merge walks its work, its rounds and a respond", () => {
   const phases = walk([
-    prompt("work", "merge"),
-    prompt("seat", "merge", 1),
+    prompt({ kind: "work", scope: "merge" }),
+    prompt({ kind: "seat", scope: "merge", seat: "a" }, 1),
     { kind: "round", scope: "merge", round: 1 },
-    prompt("respond", "merge", 2),
-    prompt("again", "merge", 2),
+    prompt({ kind: "respond", scope: "merge" }, 2),
+    prompt({ kind: "again", scope: "merge" }, 2),
     { kind: "round", scope: "merge", round: 2 },
   ]);
   assert.deepEqual(shape(phases), [
@@ -173,18 +179,8 @@ test("a merge walks its work, its rounds and a respond", () => {
 });
 
 test("record closes the finish alone and leaves an abandoned phase open", () => {
-  const phases = walk([prompt("work", "task-1"), { kind: "record" }]);
+  const phases = walk([prompt({ kind: "work", scope: "task-1" }), { kind: "record" }]);
   assert.deepEqual(shape(phases), [`task-1 ${at(1)}..`]);
-});
-
-test("a prompt without the scope or round it needs changes nothing", () => {
-  const given: readonly PhaseEntry[] = [{ phase: "design", start: at(0), end: null }];
-  for (const kind of ["work", "seat", "again", "respond"]) {
-    assert.equal(transitionPhase(given, prompt(kind), at(1)), given, kind);
-  }
-  for (const kind of ["seat", "again", "respond"]) {
-    assert.equal(transitionPhase(given, prompt(kind, "task-1"), at(1)), given, kind);
-  }
 });
 
 test("phaseLine and parsePhaseLine read each other back, and parsePhaseLine refuses anything else", () => {

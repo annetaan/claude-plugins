@@ -1,4 +1,4 @@
-import { showAgents, showSeats } from "./agent-table.ts";
+import { showAgents, showSeats, type Level, type Source } from "./agent-table.ts";
 import {
   DEFAULT_DECISIONS,
   DEFAULT_RUNNERS,
@@ -11,15 +11,15 @@ import {
   type Settings,
 } from "./settings-file.ts";
 
-const DEFAULT_LEVEL = "standard";
+const DEFAULT_LEVEL: Level = "standard";
 
 export type SettingsRead =
   | { readonly problem: string }
   | { readonly problem: null; readonly ref: string; readonly settings: Settings };
 
 type RunFields = {
-  readonly level: string;
-  readonly source: string;
+  readonly level: Level;
+  readonly source: Source;
   readonly evaluated: string | null;
   readonly reviewBy: string | null;
   readonly runners: Runners;
@@ -80,7 +80,7 @@ const warningOf = (run: RunSettings, today: string): string | null => {
 
 export const showFields = (
   read: SettingsRead,
-  override: string | null,
+  override: Level | null,
   today: string,
 ): SettingsFields => {
   const { run, kept } = read.problem === null ? read.settings : parseSettings(null);

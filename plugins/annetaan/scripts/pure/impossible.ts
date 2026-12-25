@@ -2,8 +2,10 @@ import {
   AGENTS,
   isDesignRunner,
   LEVEL_SEATS,
+  LEVELS,
   SEATS,
   type DesignRunner,
+  type Level,
   type ModelEffort,
 } from "./agent-table.ts";
 import type { Runner } from "./settings-file.ts";
@@ -49,23 +51,11 @@ const isReason = (word: string): word is ImpossibleReason =>
 
 const pairText = ([model, effort]: ModelEffort): string => `${model}/${effort}`;
 
-const agentPair = (agent: string, level: string): string => {
-  const pair = AGENTS[agent]?.[level];
-  if (pair === undefined) {
-    throw new Error(`level ${level} runs no ${agent}`);
-  }
-  return pairText(pair);
-};
-
-export const modelSignature = (level: string, runner: DesignRunner): string => {
-  const seats = LEVEL_SEATS[level];
-  if (seats === undefined) {
-    throw new Error(`no such level: ${level}`);
-  }
-  const design = runner === "claude" ? agentPair("workflow-design", level) : runner;
-  const worker = agentPair("workflow-worker", level);
+export const modelSignature = (level: Level, runner: DesignRunner): string => {
+  const design = runner === "claude" ? pairText(AGENTS["workflow-design"][level]) : runner;
+  const worker = pairText(AGENTS["workflow-worker"][level]);
   const review = SEATS.flatMap((seat) => {
-    const pair = seats[seat];
+    const pair = LEVEL_SEATS[level][seat];
     return pair === undefined ? [] : [pairText(pair)];
   }).join("+");
   return `design=${design}, worker=${worker}, review=${review}`;
@@ -73,7 +63,7 @@ export const modelSignature = (level: string, runner: DesignRunner): string => {
 
 export const currentSignatures = (): ModelSignatures =>
   Object.fromEntries(
-    Object.keys(LEVEL_SEATS).map((level) => [
+    LEVELS.map((level) => [
       level,
       { agy: modelSignature(level, "agy"), claude: modelSignature(level, "claude") },
     ]),

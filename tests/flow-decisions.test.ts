@@ -411,6 +411,26 @@ test("decisions: a run in mode ask exits 1 and calls no gh", () => {
   assert.ok(!existsSync(join(W, "decisions.json")), "decisions on an ask run wrote decisions.json");
 });
 
+test("decisions: a run from a pull request exits 1 and calls no gh", () => {
+  decided();
+  setup();
+  const flags = "--entry pr --base main --pr 7 --head feat/x --mode normal";
+  const W = begun(...flags.split(" "), "--level", "standard", "--source", "default");
+  decisionsFile(join(W, "decisions.md"));
+  const result = spawnSync("bash", [script, "decisions", wt, "7"], {
+    cwd: main,
+    env: { ...env, PATH: fakePath },
+    encoding: "utf8",
+  });
+  assert.equal(result.status, 1);
+  assert.equal(
+    lines(result.stderr).at(-1),
+    "flow: decisions needs a run begun with --decisions issue or pr",
+  );
+  assert.equal(ghLog(), "", "decisions on a pr run called gh");
+  assert.ok(!existsSync(join(W, "decisions.json")), "decisions on a pr run wrote decisions.json");
+});
+
 test("decisions: a non-number pr exits 1 with usage", () => {
   refused("decisions", wt, "abc");
   refused("decisions", wt, "0");
