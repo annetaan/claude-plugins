@@ -1,4 +1,4 @@
-import { LEVEL_SEATS } from "./agent-table.ts";
+import { isLevel, type Level } from "./agent-table.ts";
 import { splitLines } from "./text.ts";
 
 export const SETTINGS_PATH = ".claude/annetaan-settings.md";
@@ -33,7 +33,7 @@ export type RunSettings =
   | { readonly kind: "invalid"; readonly why: string }
   | {
       readonly kind: "valid";
-      readonly level: string;
+      readonly level: Level;
       readonly evaluated: string;
       readonly reviewBy: string;
       readonly runners: Runners;
@@ -155,7 +155,7 @@ const invalid = (why: string): RunSettings => ({ kind: "invalid", why });
 const runOf = (entries: Entries): RunSettings => {
   const fields = new Map(entries.map((entry) => [entry.key, entry.value]));
   const level = fields.get("level") ?? "";
-  if (!Object.hasOwn(LEVEL_SEATS, level)) {
+  if (!isLevel(level)) {
     return invalid("level is not standard or high");
   }
   const evaluated = fields.get("evaluated") ?? "";

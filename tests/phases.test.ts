@@ -15,11 +15,12 @@ import {
   type PhaseEntry,
   type PhaseEvent,
 } from "../plugins/annetaan/scripts/pure/phases.ts";
+import type { Scope } from "../plugins/annetaan/scripts/pure/review-file.ts";
 import { MIN_SAMPLE_RUNS } from "../plugins/annetaan/scripts/pure/samples.ts";
 
 const at = (minute: number): string => `2026-12-03T01:${String(minute).padStart(2, "0")}:00Z`;
 
-const prompt = (promptKind: string, scope: string | null = null, round: number | null = null) =>
+const prompt = (promptKind: string, scope: Scope | null = null, round: number | null = null) =>
   ({ kind: "prompt", promptKind, scope, round }) as const;
 
 const walk = (events: readonly PhaseEvent[], from: readonly PhaseEntry[] = []) =>

@@ -1,6 +1,22 @@
-import { LEVEL_SEATS, showAgents, showSeats } from "./agent-table.ts";
+import {
+  isLevel,
+  isSource,
+  levelSeats,
+  showAgents,
+  showSeats,
+  type Level,
+  type Seat,
+  type Source,
+} from "./agent-table.ts";
 import type { PhaseEntry } from "./phases.ts";
-import { scopesIn, scopeState, type ReviewDir, type ScopeState } from "./review-file.ts";
+import {
+  scopesIn,
+  scopeState,
+  type ReviewDir,
+  type Scope,
+  type ScopeState,
+  type TaskScope,
+} from "./review-file.ts";
 import { isDecisions, type Decisions, type Runner } from "./settings-file.ts";
 import { DIGIT } from "./text.ts";
 
@@ -23,8 +39,8 @@ export type RunRecord = {
   readonly entry: Entry;
   readonly base: string;
   readonly head: string | null;
-  readonly level: string;
-  readonly source: string;
+  readonly level: Level;
+  readonly source: Source;
   readonly issue: number | null;
   readonly pr: number | null;
   readonly mode: RunMode;
@@ -63,9 +79,7 @@ export type NextStep =
   | "decisions"
   | "done";
 
-export type RunScope = `task-${number}` | "merge";
-
-export type Step = { readonly next: NextStep; readonly scope: RunScope | null };
+export type Step = { readonly next: NextStep; readonly scope: Scope | null };
 
 export type RunFacts = {
   readonly workdir: string;
@@ -88,8 +102,6 @@ export type RunState = {
   readonly files: Readonly<RunFiles>;
   readonly review: ReviewDir;
 };
-
-const SOURCES: readonly string[] = ["file", "override", "default"];
 
 const POSITIVE = /^[1-9][0-9]*$/u;
 
@@ -163,11 +175,11 @@ export const beginFlags = (
     return "begin needs --base a branch";
   }
   const level = given.get("--level") ?? "";
-  if (!Object.hasOwn(LEVEL_SEATS, level)) {
+  if (!isLevel(level)) {
     return "begin needs --level standard or high";
   }
   const source = given.get("--source") ?? "";
-  if (!SOURCES.includes(source)) {
+  if (!isSource(source)) {
     return "begin needs --source file, override or default";
   }
   for (const flag of NUMBER_FLAGS) {
@@ -302,7 +314,9 @@ export const parseRecord = (text: string): RunRecord | null => {
     typeof base !== "string" ||
     !textOrNull(head) ||
     typeof level !== "string" ||
+    !isLevel(level) ||
     typeof source !== "string" ||
+    !isSource(source) ||
     !numberOrNull(issue) ||
     !numberOrNull(pr) ||
     typeof mode !== "string" ||
@@ -347,17 +361,15 @@ export const statusFields = (record: RunRecord, facts: RunFacts) => ({
   scope: facts.step.scope,
 });
 
-const approves = (review: ReviewDir, scope: RunScope): boolean =>
+const approves = (review: ReviewDir, scope: Scope): boolean =>
   scopeState(review, scope).verdict === "approve";
 
-const taskScope = (k: number): RunScope => `task-${k}`;
-
-const isTaskScope = (scope: string): scope is RunScope => /^task-[1-9][0-9]*$/u.test(scope);
+const taskScope = (k: number): TaskScope => `task-${k}`;
 
 const hasDetail = (files: Readonly<RunFiles>, k: number): boolean =>
   files.details.some((path) => path.endsWith(`detail/task-${k}.md`));
 
-const roundStep = (state: Readonly<ScopeState>, seats: readonly string[]): NextStep => {
+const roundStep = (state: Readonly<ScopeState>, seats: readonly Seat[]): NextStep => {
   const { verdict, open, cap, seatFiles, evidence } = state;
   if (verdict === "approve") {
     return "commit";
@@ -372,15 +384,11 @@ const roundStep = (state: Readonly<ScopeState>, seats: readonly string[]): NextS
   return verdict === null && seatFiles.length === 0 && !evidence ? "implement" : "seats";
 };
 
-const inScope = (
-  record: Readonly<RunRecord>,
-  state: Readonly<RunState>,
-  scope: RunScope,
-): Step => ({
+const inScope = (record: Readonly<RunRecord>, state: Readonly<RunState>, scope: Scope): Step => ({
   next:
     scope === "merge" && state.files.merge === null
       ? "merge-task"
-      : roundStep(scopeState(state.review, scope), Object.keys(showSeats(record.level))),
+      : roundStep(scopeState(state.review, scope), levelSeats(record.level)),
   scope,
 });
 
@@ -436,7 +444,7 @@ export const nextStep = (record: Readonly<RunRecord>, state: Readonly<RunState>)
     return inScope(record, state, "merge");
   }
   const approved = [...scopesIn(review)].filter(
-    (scope) => isTaskScope(scope) && approves(review, scope),
+    (scope) => scope !== "merge" && approves(review, scope),
   ).length;
   const done = Math.min(approved, progress.length);
   const count = tasks?.length ?? 0;

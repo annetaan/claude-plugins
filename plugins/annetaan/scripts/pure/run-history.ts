@@ -4,13 +4,15 @@ import type { LaterFix, PrSignal } from "./reverts.ts";
 import { readDesignReview } from "./design-review.ts";
 import {
   DESIGN_RUNNERS,
-  LEVEL_SEATS,
+  LEVELS,
   parseRecordLine,
   type DesignRunner,
+  type Level,
   type RecordFields,
+  type Source,
 } from "./agent-table.ts";
 
-const SOURCE_ORDER = ["file", "default", "override"];
+const SOURCE_ORDER: readonly Source[] = ["file", "default", "override"];
 
 const SCALE = 100;
 
@@ -73,8 +75,8 @@ export type DesignRunnerGroup = {
 };
 
 export type Group = {
-  readonly level: string;
-  readonly source: string;
+  readonly level: Level;
+  readonly source: Source;
   readonly runs: number;
   readonly tasks: number;
   readonly rounds: number;
@@ -110,7 +112,7 @@ export type History = {
 };
 
 const rank = (group: Pick<Group, "level" | "source">): readonly [number, number] => [
-  Object.keys(LEVEL_SEATS).indexOf(group.level),
+  LEVELS.indexOf(group.level),
   SOURCE_ORDER.indexOf(group.source),
 ];
 

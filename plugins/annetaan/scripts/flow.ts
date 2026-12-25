@@ -46,9 +46,13 @@ import {
   AGENTS,
   LEVEL_SEATS,
   SEATS,
+  isSeat,
+  levelSeats,
   parseRecordLine,
   recordLine,
   withFallback,
+  type AgentName,
+  type Level,
   type ModelEffort,
   type Seat,
 } from "./pure/agent-table.ts";
@@ -99,6 +103,7 @@ import {
   type Block,
   type ReviewDir,
   type RunArgs,
+  type Scope,
 } from "./pure/review-file.ts";
 import {
   emptyJudgement,
@@ -379,10 +384,10 @@ const normPath = (path: string): string => {
   return normal.length > 1 && normal.endsWith("/") ? normal.slice(0, -1) : normal;
 };
 
-const seatPath = (wt: string, seat: string): string =>
+const seatPath = (wt: string, seat: Seat): string =>
   join(dirname(wt), `review-${basename(wt)}-${seat}`);
 
-const lockPath = (wt: string, where: string, seat: string): string => {
+const lockPath = (wt: string, where: string, seat: Seat): string => {
   const common = git(where, ["rev-parse", "--git-common-dir"]).trim();
   return join(
     isAbsolute(common) ? common : join(where, common),
@@ -440,7 +445,7 @@ const snapshot = (wt: string): string => {
   return git(wt, ["commit-tree", tree, "-p", head, "-m", "review snapshot"], { env: ident }).trim();
 };
 
-const prepare = (wt: string, seat: string, snap: string): string => {
+const prepare = (wt: string, seat: Seat, snap: string): string => {
   const path = seatPath(wt, seat);
   let known = worktreesByPath(wt).get(realPath(path));
   if (known === true) {
@@ -459,13 +464,8 @@ const prepare = (wt: string, seat: string, snap: string): string => {
   return path;
 };
 
-const SEAT_NAMES: readonly string[] = SEATS;
-
-const runProbe = (wt: string, seat: string, given: string): StatusObject => {
+const runProbe = (wt: string, seat: Seat, given: string): StatusObject => {
   const probe = realPath(given);
-  if (!SEAT_NAMES.includes(seat)) {
-    throw new Failure(`no such seat: ${seat}`);
-  }
   try {
     requireLiveWt(wt);
     const reports = `${realPath(join(wt, "work-reports"))}/`;
@@ -712,10 +712,18 @@ const workdirReview = (workdir: string): ReviewDir =>
     ...mdFiles(join(workdir, "drafts"), "drafts"),
   ]);
 
-const requireScope = (scope: string): void => {
-  if (!isScope(scope)) {
-    throw new Failure(`no such scope: ${scope}`);
+const requireScope = (word: string): Scope => {
+  if (!isScope(word)) {
+    throw new Failure(`no such scope: ${word}`);
   }
+  return word;
+};
+
+const requireSeat = (word: string): Seat => {
+  if (!isSeat(word)) {
+    throw new Failure(`no such seat: ${word}`);
+  }
+  return word;
 };
 
 const status = (wt: string): StatusObject => {
@@ -787,13 +795,9 @@ const rerun = (args: RunArgs): StatusObject => runProbe(normPath(args.wt), args.
 
 const TITLE_NUMBER = new RegExp(`^### (?:${DIGIT}+\\. )?`, "u");
 
-const levelSeats = (level: string): readonly Seat[] =>
-  SEATS.filter((seat) => LEVEL_SEATS[level]?.[seat] !== undefined);
-
-const fallbackSeats = (level: string, flags: readonly string[]): ReadonlySet<Seat> => {
-  const named = flags.filter((_, i) => i % 2 === 1);
+const fallbackSeats = (level: Level, named: readonly Seat[]): ReadonlySet<Seat> => {
   const allowed = levelSeats(level).filter((seat) => {
-    const pair = LEVEL_SEATS[level]?.[seat];
+    const pair = LEVEL_SEATS[level][seat];
     return pair !== undefined && withFallback(pair[0], pair[1]).fallback !== null;
   });
   const found = allowed.filter((seat) => named.includes(seat));
@@ -808,7 +812,7 @@ const fallbackSeats = (level: string, flags: readonly string[]): ReadonlySet<Sea
 const judgeEmpty = (
   wt: string,
   workdir: string,
-  scope: string,
+  scope: Scope,
   r: number,
   seats: string,
 ): StatusObject => {
@@ -824,17 +828,16 @@ const judgeEmpty = (
   }
 };
 
-const verify = (wt: string, scope: string, flags: readonly string[]): StatusObject => {
-  requireScope(scope);
+const verify = (wt: string, scope: Scope, named: readonly Seat[]): StatusObject => {
   const { workdir, record } = currentRun(wt);
-  const fallbacks = fallbackSeats(record.level, flags);
+  const fallbacks = fallbackSeats(record.level, named);
   const dir = workdirReview(workdir);
   const state = scopeState(dir, scope);
   const r = state.round;
   const earlier: Record<string, unknown>[] = [];
   const added: Record<string, unknown>[] = [];
   const dropped: Record<string, unknown>[] = [];
-  const dropouts: string[] = [];
+  const dropouts: Seat[] = [];
   const earlierLines: string[] = [];
   const newBlocks: string[] = [];
   const droppedLines: string[] = [];
@@ -902,7 +905,7 @@ const verify = (wt: string, scope: string, flags: readonly string[]): StatusObje
   mkdirSync(dirname(draft), { recursive: true });
   writeFileSync(draft, draftText(scope, r, earlierLines, newBlocks, droppedLines));
   const judged = nothingToJudge(workdirReview(workdir), scope, r, levelSeats(record.level))
-    ? judgeEmpty(wt, workdir, scope, r, seatsLine(LEVEL_SEATS[record.level] ?? {}, fallbacks))
+    ? judgeEmpty(wt, workdir, scope, r, seatsLine(LEVEL_SEATS[record.level], fallbacks))
     : null;
   return { status: "ok", scope, round: r, draft, dropouts, earlier, new: added, dropped, judged };
 };
@@ -914,8 +917,7 @@ const judgementStop = (path: string, { line, why, id, fix }: JudgementFault): St
     fix,
   });
 
-const round = (wt: string, scope: string, judgementPath: string): StatusObject => {
-  requireScope(scope);
+const round = (wt: string, scope: Scope, judgementPath: string): StatusObject => {
   const { workdir, record: runRecord } = currentRun(wt);
   if (!isFile(judgementPath)) {
     throw new Failure(`no such file: ${judgementPath}`);
@@ -959,7 +961,7 @@ const round = (wt: string, scope: string, judgementPath: string): StatusObject =
   };
 };
 
-const agentOf = (kind: string): string | null => {
+const agentOf = (kind: string): AgentName | "workflow-reviewer" | null => {
   switch (kind) {
     case "work":
     case "report":
@@ -979,20 +981,16 @@ const agentOf = (kind: string): string | null => {
 };
 
 const pairOf = (
-  agent: string,
+  agent: AgentName | "workflow-reviewer",
   kind: string,
   seat: Seat | undefined,
-  level: string,
+  level: Level,
 ): ModelEffort => {
-  if (kind !== "seat" && kind !== "decisions") {
-    const pair = AGENTS[agent]?.[level];
-    if (pair === undefined) {
-      throw new Failure(`level ${level} runs no ${agent}`);
-    }
-    return pair;
+  if (agent !== "workflow-reviewer") {
+    return AGENTS[agent][level];
   }
   const named = kind === "decisions" ? "a" : seat;
-  const pair = named === undefined ? undefined : LEVEL_SEATS[level]?.[named];
+  const pair = named === undefined ? undefined : LEVEL_SEATS[level][named];
   if (pair === undefined) {
     throw new Failure(`level ${level} runs no seat ${named ?? ""}`);
   }
@@ -1016,7 +1014,7 @@ const SCRATCH_OF: Readonly<Record<string, string>> = {
 
 const TASK = /^task-([1-9][0-9]*)$/u;
 
-const taskNumber = (scope: string | undefined): number | null => {
+const taskNumber = (scope: Scope | undefined): number | null => {
   const k = TASK.exec(scope ?? "")?.[1];
   return k === undefined ? null : Number(k);
 };
@@ -1049,12 +1047,9 @@ const readCutStance = (wt: string, record: Readonly<RunRecord>): CutStance => {
 const writePrompt = (
   wt: string,
   kind: string,
-  scope: string | undefined,
+  scope: Scope | undefined,
   seat: Seat | undefined,
 ): PromptEntry => {
-  if (scope !== undefined) {
-    requireScope(scope);
-  }
   const { workdir, record } = currentRun(wt);
   const k = taskNumber(scope);
   if (kind === "detail" && (k === null || k < 2)) {
@@ -1143,7 +1138,7 @@ const writePrompt = (
   const path = join(
     workdir,
     "prompts",
-    `${[kind, ...[scope, seat].filter((w): w is string => w !== undefined && w !== "")].join("-")}.md`,
+    `${[kind, ...[scope, seat].filter((w) => w !== undefined)].join("-")}.md`,
   );
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, `${render(parts.join("\n\n"), values, holds)}\n`);
@@ -1162,7 +1157,7 @@ const writePrompt = (
 
 const TREE_KINDS: readonly string[] = ["design", "design-review"];
 
-const prompt = (wt: string, kind: string, scope: string | undefined): StatusObject => {
+const prompt = (wt: string, kind: string, scope: Scope | undefined): StatusObject => {
   const { path, agent, model, effort, fallback } = writePrompt(wt, kind, scope, undefined);
   return {
     status: "ok",
@@ -1175,8 +1170,7 @@ const prompt = (wt: string, kind: string, scope: string | undefined): StatusObje
   };
 };
 
-const seatPrompts = (wt: string, scope: string): StatusObject => {
-  requireScope(scope);
+const seatPrompts = (wt: string, scope: Scope): StatusObject => {
   const { workdir, record } = currentRun(wt);
   const state = scopeState(workdirReview(workdir), scope);
   const { progress, dirty, merging } = gitFacts(wt, record.start);
@@ -1482,9 +1476,7 @@ const checked = (args: readonly string[]): void => {
         return (
           count >= 3 &&
           count % 2 === 1 &&
-          args
-            .slice(3)
-            .every((word, i) => (i % 2 === 0 ? word === "--fallback" : SEAT_NAMES.includes(word)))
+          args.slice(3).every((word, i) => (i % 2 === 0 ? word === "--fallback" : isSeat(word)))
         );
       case "seats":
         return count === 3;
@@ -1532,7 +1524,7 @@ const dispatch = (args: readonly string[]): StatusObject => {
   const path = normPath(given);
   switch (sub) {
     case "run":
-      return runProbe(path, third ?? "", fourth ?? "");
+      return runProbe(path, requireSeat(third ?? ""), fourth ?? "");
     case "begin": {
       const fields = beginFlags(args.slice(2));
       if (typeof fields === "string") {
@@ -1556,15 +1548,15 @@ const dispatch = (args: readonly string[]): StatusObject => {
     case "mentions":
       return mentions(path);
     case "verify":
-      return verify(path, third ?? "", args.slice(3));
+      return verify(path, requireScope(third ?? ""), args.slice(3).filter(isSeat));
     case "seats":
-      return seatPrompts(path, third ?? "");
+      return seatPrompts(path, requireScope(third ?? ""));
     case "round":
-      return round(path, third ?? "", fourth ?? "");
+      return round(path, requireScope(third ?? ""), fourth ?? "");
     case "record":
       return record(path);
     case "prompt":
-      return prompt(path, third ?? "", fourth);
+      return prompt(path, third ?? "", fourth === undefined ? undefined : requireScope(fourth));
     case "impossible": {
       const flags = impossibleFlags(args.slice(2));
       if (typeof flags === "string") {

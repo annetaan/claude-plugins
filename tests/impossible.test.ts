@@ -72,10 +72,6 @@ test("modelSignature names the design runner, the worker and the seats in seat o
   );
 });
 
-test("modelSignature throws on a level the table does not have", () => {
-  assert.throws(() => modelSignature("2", "agy"), /no such level: 2/);
-});
-
 test("currentSignatures holds every level under agy and claude", () => {
   assert.deepEqual(currentSignatures(), {
     standard: {

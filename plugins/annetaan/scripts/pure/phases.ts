@@ -1,4 +1,5 @@
 import type { Entry } from "./run-record.ts";
+import type { Scope } from "./review-file.ts";
 import { median, sampleNote } from "./samples.ts";
 
 export type PhaseEntry = {
@@ -21,10 +22,10 @@ export type PhaseEvent =
   | {
       readonly kind: "prompt";
       readonly promptKind: string;
-      readonly scope: string | null;
+      readonly scope: Scope | null;
       readonly round: number | null;
     }
-  | { readonly kind: "round"; readonly scope: string; readonly round: number }
+  | { readonly kind: "round"; readonly scope: Scope; readonly round: number }
   | { readonly kind: "record" };
 
 export type PhaseSummary = {
@@ -73,7 +74,7 @@ export const closeOpenPhases = (
 const promptPhase = (
   phases: readonly PhaseEntry[],
   kind: string,
-  scope: string | null,
+  scope: Scope | null,
   round: number | null,
   now: string,
 ): readonly PhaseEntry[] => {

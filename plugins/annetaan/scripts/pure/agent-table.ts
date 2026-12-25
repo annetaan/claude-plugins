@@ -1,17 +1,46 @@
 import { DIGIT } from "./text.ts";
 
+export const LEVELS = ["standard", "high"] as const;
+
+export type Level = (typeof LEVELS)[number];
+
+export const isLevel = (word: string): word is Level =>
+  (LEVELS as readonly string[]).includes(word);
+
+export const SOURCES = ["file", "override", "default"] as const;
+
+export type Source = (typeof SOURCES)[number];
+
+export const isSource = (word: string): word is Source =>
+  (SOURCES as readonly string[]).includes(word);
+
 export const SEATS = ["a", "b"] as const;
 
 export type Seat = (typeof SEATS)[number];
 
+export const isSeat = (word: string): word is Seat => (SEATS as readonly string[]).includes(word);
+
+export type AgentName =
+  | "workflow-design"
+  | "workflow-design-reviewer"
+  | "issue-planner"
+  | "workflow-worker";
+
 export type ModelEffort = readonly [string, string];
 
-export const LEVEL_SEATS: Readonly<Record<string, Readonly<Partial<Record<Seat, ModelEffort>>>>> = {
+export const LEVEL_SEATS: Readonly<
+  Record<Level, { readonly a: ModelEffort; readonly b?: ModelEffort }>
+> = {
   standard: { a: ["opus", "high"] },
   high: { a: ["opus", "high"], b: ["fable", "medium"] },
 };
 
-export const AGENTS: Readonly<Record<string, Readonly<Record<string, ModelEffort>>>> = {
+export const levelSeats = (level: Level): readonly Seat[] =>
+  SEATS.filter((seat) => LEVEL_SEATS[level][seat] !== undefined);
+
+type LevelPairs = Readonly<Record<Level, ModelEffort>>;
+
+export const AGENTS: Readonly<Record<AgentName, LevelPairs>> = {
   "workflow-design": { standard: ["opus", "medium"], high: ["fable", "medium"] },
   "workflow-design-reviewer": { standard: ["opus", "medium"], high: ["fable", "medium"] },
   "issue-planner": { standard: ["opus", "medium"], high: ["fable", "medium"] },
@@ -32,18 +61,18 @@ export const withFallback = (model: string, effort: string): AgentSetting => ({
   fallback: model === "fable" ? { model: "opus", effort } : null,
 });
 
-export const showAgents = (level: string): Readonly<Record<string, AgentSetting>> =>
+export const showAgents = (level: Level): Readonly<Record<string, AgentSetting>> =>
   Object.fromEntries(
-    Object.keys(AGENTS).flatMap((name) => {
-      const found = AGENTS[name]?.[level];
-      return found === undefined ? [] : [[name, withFallback(found[0], found[1])]];
-    }),
+    Object.entries(AGENTS).map(([name, pairs]: readonly [string, LevelPairs]) => [
+      name,
+      withFallback(...pairs[level]),
+    ]),
   );
 
-export const showSeats = (level: string): Readonly<Partial<Record<Seat, AgentSetting>>> =>
+export const showSeats = (level: Level): Readonly<Partial<Record<Seat, AgentSetting>>> =>
   Object.fromEntries(
     SEATS.flatMap((seat) => {
-      const found = LEVEL_SEATS[level]?.[seat];
+      const found = LEVEL_SEATS[level][seat];
       return found === undefined ? [] : [[seat, withFallback(found[0], found[1])]];
     }),
   );
@@ -56,8 +85,8 @@ export const isDesignRunner = (word: string): word is DesignRunner =>
   (DESIGN_RUNNERS as readonly string[]).includes(word);
 
 export type RecordFields = {
-  readonly level: string;
-  readonly source: string;
+  readonly level: Level;
+  readonly source: Source;
   readonly designRunner: DesignRunner;
   readonly tasks: number;
   readonly rounds: number;
@@ -65,7 +94,7 @@ export type RecordFields = {
 };
 
 const RECORD = new RegExp(
-  `^Level: (${Object.keys(LEVEL_SEATS).join("|")}) \\((file|override|default)\\) · design (${DESIGN_RUNNERS.join("|")}) · tasks (${DIGIT}+) · rounds (${DIGIT}+) · findings (${DIGIT}+)$`,
+  `^Level: (${LEVELS.join("|")}) \\((${SOURCES.join("|")})\\) · design (${DESIGN_RUNNERS.join("|")}) · tasks (${DIGIT}+) · rounds (${DIGIT}+) · findings (${DIGIT}+)$`,
   "u",
 );
 
@@ -75,7 +104,7 @@ export const parseRecordLine = (line: string): RecordFields | null => {
     return null;
   }
   const [, level = "", source = "", designRunner = "", tasks, rounds, findings] = found;
-  if (!isDesignRunner(designRunner)) {
+  if (!isLevel(level) || !isSource(source) || !isDesignRunner(designRunner)) {
     return null;
   }
   return {

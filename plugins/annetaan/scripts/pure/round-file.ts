@@ -12,6 +12,7 @@ import {
   type Block,
   type ParsedReview,
   type ReviewDir,
+  type Scope,
 } from "./review-file.ts";
 
 export type KeepEntry = {
@@ -331,7 +332,7 @@ export const seatsLine = (
 export const emptyJudgement = (seats: string): string =>
   `${seats}\n\n${HEADINGS.map((heading) => `## ${heading}\n\nNone.\n`).join("\n")}`;
 
-export const evidenceWanted = (dir: ReviewDir, scope: string, r: number): string | null => {
+export const evidenceWanted = (dir: ReviewDir, scope: Scope, r: number): string | null => {
   for (let j = r - 1; j > 0; j -= 1) {
     const reply = `review/${scope}-round-${j}-reply.md`;
     if (
@@ -389,7 +390,7 @@ const body = (parts: readonly string[], joiner: string): string =>
   parts.length === 0 ? "None." : parts.join(joiner);
 
 export const roundText = (
-  scope: string,
+  scope: Scope,
   r: number,
   draft: ParsedReview,
   judgement: Judgement,
