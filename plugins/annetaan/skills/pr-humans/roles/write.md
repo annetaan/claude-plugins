@@ -23,8 +23,7 @@ The prompt gives you `<DIR>` and the language to write in.
   draft. Never write them.
 - `<DIR>/reports.json`: the `log.md` of each workflow run that names the pull request. Read the ones listed. A
   `log.md` tells what the run asked the user and what the user answered.
-- `<DIR>/previous.md`: there only when this account recorded this pull request before. It is that record without the
-  marker line.
+- `<DIR>/previous.md`: there only when this account recorded this pull request before. It is that record.
 
 Read them all before you write. When a file is large, read it in parts.
 
@@ -34,8 +33,8 @@ The human's GitHub account is also the account Claude Code acts through: Claude 
 and commits under the same login. **A login alone never shows that a person did something by hand.** These do:
 
 - a `turn` in a session: a person typed it, invoked it, answered it or refused it.
-- a commit in `humanCommits`: it has no `Co-Authored-By: Claude` trailer and is no merge commit. The user agreed to
-  count such a commit as a person's.
+- a commit in `humanCommits`: it has no `Co-Authored-By: Claude` trailer and is no merge commit. Count it
+  as a person's.
 - a `checkboxEvents` entry with `onlyBoxes: true`: nothing but box states changed in that edit, which is a tick in
   the GitHub page. No skill edits a body that way. With `onlyBoxes: false` the box changed in a rewrite,
   usually by a session working in an answer a person gave, so the tick is an inference unless a session shows the
@@ -51,7 +50,7 @@ pr-link for this pull request (found only by `on-branch`, `names-pr` or `names-i
 
 ## The three parts
 
-Write these three parts, in this order, and nothing else. The user chose them. Merging and closing are not recorded.
+Write these three parts, in this order, and nothing else. Merging and closing are not recorded.
 
 1. **Origin**: who asked for this work and how. A person's first message or the command that started the session,
    the issue or roadmap entry it came from.
@@ -109,7 +108,6 @@ The comment is public. Anyone who can read the repository reads it.
 ## The form
 
 ```
-<!-- annetaan:pr-humans -->
 ## How people took part
 
 **Origin**
@@ -125,7 +123,7 @@ The comment is public. Anyone who can read the repository reads it.
 <sub>Sources: GitHub records, 1 conversation log (2026-11-16), 1 work report. Recorded by pr-humans on 2026-11-16.</sub>
 ```
 
-Translate the heading, the part names and the footer into the language you were given. Keep the marker line exactly, and put it first even when `previous.md` has none.
+Translate the heading, the part names and the footer into the language you were given.
 At most five lines a part. Fold many small answers into one line ("answered the four planning questions: …").
 The footer lists only the kinds of sources you actually used and their counts, and today's date.
 

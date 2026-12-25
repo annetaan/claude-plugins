@@ -22,7 +22,6 @@ export type PullRequestRow = {
   readonly state: string;
   readonly url: string;
   readonly recordedBy: "me" | "other" | null;
-  readonly recorded: boolean;
 };
 
 const NUMBER = /^#?([0-9]+)$/u;
@@ -64,17 +63,13 @@ export const targetsOf = ({ numbers, search, all, unrecorded }: Targets): Read<T
       };
 };
 
-export const recordRow = (node: PullRequestNode, me: string | null): PullRequestRow => {
-  const by = recordedBy(node.comments.nodes, me);
-  return {
-    number: node.number,
-    title: node.title,
-    state: node.state,
-    url: node.url,
-    recordedBy: by,
-    recorded: by === "me",
-  };
-};
+export const recordRow = (node: PullRequestNode, me: string | null): PullRequestRow => ({
+  number: node.number,
+  title: node.title,
+  state: node.state,
+  url: node.url,
+  recordedBy: recordedBy(node.comments.nodes, me),
+});
 
 export const chooseTargets = (
   numbers: readonly number[],

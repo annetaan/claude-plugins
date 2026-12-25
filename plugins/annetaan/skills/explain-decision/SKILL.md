@@ -19,15 +19,18 @@ returns when the selection takes no more issues.
 
 ## Paths: `$EXPLAIN`
 
-**`$EXPLAIN` below means `${CLAUDE_SKILL_DIR}`**, the absolute path of this skill's directory. It is not a shell
-variable. Replace it with the real absolute path in every command.
+**`$EXPLAIN` below means `${CLAUDE_SKILL_DIR}`**, the absolute path of this skill's directory. `<plugin>` is
+`$EXPLAIN/../..`, the plugin's directory. Neither is a shell variable: replace each with the real absolute path, with the
+`..` collapsed.
 
 The script is `$EXPLAIN/scripts/explain.sh`, written `explain.sh` below. Run it from the user's clone, as it is, with
 no interpreter in front, one command per Bash call. Every subcommand prints one JSON object with `"status"`.
 `explain.sh --help` gives every field. Exit 1 is a usage error or an unexpected failure: quote the message and stop.
 
-**Language**: talk to the user in the user's language. **A URL you give the user stands on a line of its own**, with
-nothing touching either end.
+**Language**: talk to the user in the user's language.
+
+**A URL you give the user stands between spaces**, as **Issues in a report** in `<plugin>/shared/between-skills.md`
+says.
 
 ## 1. Check
 

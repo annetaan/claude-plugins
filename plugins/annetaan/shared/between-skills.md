@@ -83,6 +83,7 @@ Every comment a skill's main session posts starts with a bold marker, then the t
 | `**[plan-issues]**` | `workflow`, on an issue that a run a drive started cut: one comment starting with `**[plan-issues]** Cut` that lists the planned issues, which `issue.sh cut` posts and rewrites in place |
 | `**[stopped]**` | any skill that carries an issue, `workflow` in an express run, through `issue.sh stopped`: why the run stops without a merge, or what it asks. The return comment of a drive links the latest one of the run |
 | `**[explain-decision]**` | `explain-decision`, one comment with a picture per open `decision` issue, whose last line `annetaan <plugin version> / explain-decision <version>` names the plugin version and the version of the explanations; one of a newer version replaces it, and the user who runs the skill then has their own older ones deleted |
+| `**[pr-humans]**` | `pr-humans`, on a pull request: how people took part in it, as one comment that `pr-humans.sh post` posts and rewrites in place |
 
 A comment whose first line starts with another bold `**[<name>]**` marker is from a skill of another plugin, such as
 drive-issues. **One with no marker is from a human**, and a skill reads it as one.

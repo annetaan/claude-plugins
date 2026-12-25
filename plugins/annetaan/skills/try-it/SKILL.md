@@ -11,13 +11,17 @@ one is. **You build nothing yourself**, and nothing built here is committed or b
 
 ## Paths: `$TRY`
 
-**`$TRY` below means `${CLAUDE_SKILL_DIR}`**, the absolute path of this skill's directory. It is not a shell variable.
-Replace it with the real absolute path in each builder's prompt.
+**`$TRY` below means `${CLAUDE_SKILL_DIR}`**, the absolute path of this skill's directory. `<plugin>` is `$TRY/../..`, the
+plugin's directory. Neither is a shell variable: replace each with the real absolute path, with the `..` collapsed, also
+in each builder's prompt.
 
 **Language**: talk to the user in the user's language.
 
-**A path or a URL you give the user stands bare on a line of its own**, with nothing touching either end, so that a
-terminal opens it in one click.
+**A path or a command you give the user stands bare on a line of its own**, with nothing touching either end, so that a
+terminal opens the path in one click.
+
+**A URL you give the user stands between spaces**, as **Issues in a report** in `<plugin>/shared/between-skills.md`
+says.
 
 ## The question
 
@@ -43,7 +47,7 @@ The options are the question's options in the order it gives them, `<k>` from 1.
 Start one `annetaan:try-it-builder` per option, all in one message. The prompt:
 
 ```
-Role instructions: $TRY/roles/build.md (read it first)
+Read $TRY/roles/build.md first and follow the role it describes.
 Question: <dir>/question.md
 Option: <k>
 Directory: <dir>/<k>
@@ -67,9 +71,8 @@ Show every option, in order:
 - **`<dir>` entry**: ask the question with one `AskUserQuestion`, its options as the question gives them, the
   `(recommended)` one marked. Then print `Picked: <answer>`, an answer under Other passed on as the user wrote it.
   The calling flow goes on from that line.
-- **Issue entry**: ask nothing. Print the issue's `url` bare on a line of its own, say that the user ticks the box of
-  the option they want under the decision's heading there, and that `/annetaan:workflow #<n>` goes on from the tick.
-  Write nothing to GitHub.
+- **Issue entry**: ask nothing. Print the issue's `url`, say that the user ticks the box of the option they want
+  under the decision's heading there, and that `/annetaan:workflow #<n>` goes on from the tick. Write nothing to GitHub.
 
 ## Rules
 
