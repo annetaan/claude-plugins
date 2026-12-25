@@ -1,7 +1,7 @@
 pre-commit:
   jobs:
-    - name: tests (ci tier)
-      run: bash tests/run.sh ci
+    - name: tests (commit)
+      run: bash tests/run.sh commit
 
 pre-push:
   jobs:
