@@ -9,7 +9,7 @@ import {
 } from "./role-words-model.ts";
 
 const PLUGIN = "plugins/annetaan";
-const USAGE = "usage: bash tests/role-words.sh [--json|--check] [<root>]";
+const USAGE = "usage: bash tools/role-words.sh [--json|--check] [<root>]";
 const MODES: ReadonlySet<string> = new Set(["--json", "--check"]);
 
 const args = process.argv.slice(2);

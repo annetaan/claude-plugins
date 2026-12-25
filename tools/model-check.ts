@@ -9,7 +9,7 @@ const MAX_SAMPLES = 22_000;
 const ROOT = join(import.meta.dirname, "..");
 const QUINT = join(ROOT, "node_modules/.bin/quint");
 
-const USAGE = "usage: bash tests/model-check.sh [--seed=<0x...>] [<model.qnt>]";
+const USAGE = "usage: bash tools/model-check.sh [--seed=<0x...>] [<model.qnt>]";
 
 const quint = (
   model: string,

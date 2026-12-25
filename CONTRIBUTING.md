@@ -13,13 +13,15 @@ oxfmt and the tests in parallel. With no argument it runs the `ci` and `full` ti
 the replay, each when the branch changes what it reads. `bash tests/run.sh ci` runs the quick tier, plus the model check
 under the same condition. `bash tests/run.sh pr` runs what `ci` runs, plus the replay under its condition.
 `bash tests/run.sh full` runs what no argument runs but never the model check or the replay, and `bash tests/run.sh all`
-runs every test but those two. Every `tests/*.test.ts` and check script needs an entry in `tests/tiers.ts`, or the run
-fails and names it. `pnpm exec oxfmt` formats the `.ts` files. The tests run through
-`plugins/annetaan/scripts/ts.sh --test`, which gives each test 600 s under Bun (`bun test --timeout 600000`). A test
-file sets no timeout of its own.
+runs every test but those two. Every `tests/*.test.ts` needs an entry in `tests/tiers.ts`, or the run fails and names
+it. `pnpm exec oxfmt` formats the `.ts` files. The tests run through `plugins/annetaan/scripts/ts.sh --test`, which
+gives each test 600 s under Bun (`bun test --timeout 600000`). A test file sets no timeout of its own.
 
-The model check, `bash tests/model-check.sh`, searches the Quint models (`*.qnt`), and the replay,
-`bash tests/drive-replay.sh`, compares the traces of one with the code. The README of the `drive-issues` plugin says
+`tools/` holds the scripts a person or the runner starts with arguments, and the modules only those use. No test stands
+in it. A script the runner starts is a line of `COMMANDS` in `tests/tiers.ts`.
+
+The model check, `bash tools/model-check.sh`, searches the Quint models (`*.qnt`), and the replay,
+`bash tools/drive-replay.sh`, compares the traces of one with the code. The README of the `drive-issues` plugin says
 what each reads ([The model and the replay](plugins/drive-issues/README.md#the-model-and-the-replay)). The first search
 downloads Quint's evaluator into `~/.quint`.
 

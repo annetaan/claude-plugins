@@ -1,8 +1,19 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { join, posix } from "node:path";
-import { TIERS, modeOf, select, touchedBy, type Mode, type Tier, type Touched } from "./tiers.ts";
+import { join } from "node:path";
+import {
+  COMMANDS,
+  TIERS,
+  modeOf,
+  readBy,
+  select,
+  sourcesOf,
+  touchedBy,
+  type Mode,
+  type Tier,
+  type Touched,
+} from "./tiers.ts";
 
 const ROOT = join(import.meta.dirname, "..");
 
@@ -12,15 +23,25 @@ const keysOf = (tiers: readonly Tier[]): readonly string[] =>
     .filter(([, tier]) => tiers.includes(tier))
     .map(([name]) => name)
     .toSorted();
+const commandsOf = (tiers: readonly Tier[]): readonly string[] =>
+  COMMANDS.filter(({ tier }) => tiers.includes(tier)).map(({ name }) => name);
 const MODES: readonly Mode[] = ["ci", "pr", "default", "full", "all"];
 const NONE: Touched = { verify: false, model: false, replay: false };
 const EACH: Touched = { verify: true, model: true, replay: true };
 
-const filesOf = (mode: Mode, touched: Touched): readonly string[] => {
-  const selection = select(ALL, mode, touched);
-  assert.equal(selection.kind, "run");
-  return selection.kind === "run" ? selection.files : [];
+const read = (path: string): string | null => {
+  try {
+    return readFileSync(join(ROOT, path), "utf8");
+  } catch {
+    return null;
+  }
 };
+
+const SOURCES = sourcesOf(
+  ALL.map((name) => `tests/${name}`),
+  read,
+);
+const touchedByOne = (path: string): Touched => touchedBy([path], SOURCES);
 
 test("each mode runs its own tiers, and the verify, model and replay tiers only as its row says", () => {
   const rows: readonly (readonly [Mode, Touched, readonly Tier[]])[] = [
@@ -44,16 +65,32 @@ test("each mode runs its own tiers, and the verify, model and replay tiers only 
     ["all", EACH, ["ci", "full", "verify"]],
   ];
   for (const [mode, touched, tiers] of rows) {
-    assert.deepEqual(filesOf(mode, touched), keysOf(tiers), `${mode} ${JSON.stringify(touched)}`);
+    const selection = select(ALL, mode, touched);
+    const row = `${mode} ${JSON.stringify(touched)}`;
+    assert.ok(selection.kind === "run", row);
+    assert.deepEqual(selection.tests, keysOf(tiers), row);
+    assert.deepEqual(
+      selection.commands.map(({ name }) => name),
+      commandsOf(tiers),
+      row,
+    );
   }
 });
 
 test("the model tier holds the model check and its test", () => {
-  assert.deepEqual(keysOf(["model"]), ["model-check.sh", "model-check.test.ts"]);
+  assert.deepEqual(commandsOf(["model"]), ["model-check"]);
+  assert.deepEqual(keysOf(["model"]), ["model-check.test.ts"]);
 });
 
 test("the replay tier holds the replay alone", () => {
-  assert.deepEqual(keysOf(["replay"]), ["drive-replay.sh"]);
+  assert.deepEqual(commandsOf(["replay"]), ["drive-replay"]);
+  assert.deepEqual(keysOf(["replay"]), []);
+});
+
+test("each command starts a file of the repository or of its dev dependencies", () => {
+  for (const { name, script } of COMMANDS) {
+    assert.ok(script.startsWith("node_modules/.bin/") || read(script) !== null, name);
+  }
 });
 
 test("a file with no entry is unlisted in every mode", () => {
@@ -86,15 +123,15 @@ test("touchedBy gives verify for the lock, clock, fetch and worktree scripts of 
     "plugins/annetaan/scripts/worktrees.ts",
     "plugins/drive-issues/skills/settings/scripts/worktree.ts",
   ]) {
-    assert.deepEqual(touchedBy([path]), { ...NONE, verify: true }, path);
+    assert.deepEqual(touchedByOne(path), { ...NONE, verify: true }, path);
   }
   for (const path of [
     "plugins/annetaan/scripts/flow.ts",
     "plugins/drive-issues/scripts/pure/worktree-list.ts",
   ]) {
-    assert.deepEqual(touchedBy([path]), NONE, path);
+    assert.deepEqual(touchedByOne(path), NONE, path);
   }
-  assert.deepEqual(touchedBy([]), NONE);
+  assert.deepEqual(touchedBy([], SOURCES), NONE);
 });
 
 test("touchedBy gives model for what the model check reads, and replay too for what both read", () => {
@@ -103,59 +140,66 @@ test("touchedBy gives model for what the model check reads, and replay too for w
     "pnpm-lock.yaml",
     ".github/actions/quint-evaluator/action.yml",
   ]) {
-    assert.deepEqual(touchedBy([path]), { ...NONE, model: true, replay: true }, path);
+    assert.deepEqual(touchedByOne(path), { ...NONE, model: true, replay: true }, path);
   }
-  assert.deepEqual(touchedBy(["tests/model-check.ts"]), { ...NONE, model: true });
+  for (const path of [
+    "tools/model-check.sh",
+    "tools/model-check.ts",
+    "tools/model-verdict.ts",
+    "tests/model-check.test.ts",
+  ]) {
+    assert.deepEqual(touchedByOne(path), { ...NONE, model: true }, path);
+  }
   for (const path of [
     "package.json",
     "tests/run.ts",
     "plugins/drive-issues/skills/drive/model/README.md",
   ]) {
-    assert.deepEqual(touchedBy([path]), NONE, path);
+    assert.deepEqual(touchedByOne(path), NONE, path);
   }
 });
 
-const IMPORT = /^(?:import|export) (?!type )[^;]*?from "(\.[^"]+)";/gmu;
-
-const valueImportsOf = (path: string): readonly string[] =>
-  [...readFileSync(join(ROOT, path), "utf8").matchAll(IMPORT)].map(([, target]) =>
-    posix.join(posix.dirname(path), target ?? ""),
-  );
-
-const closureOf = (entries: readonly string[]): readonly string[] => {
-  const reached = new Set(entries);
-  for (const path of reached) {
-    for (const target of valueImportsOf(path)) {
-      reached.add(target);
-    }
-  }
-  return [...reached].toSorted();
-};
-
-test("touchedBy gives replay for each file the replay runs", () => {
-  const reached = closureOf(["tests/drive-replay.ts"]);
-  for (const name of ["claim", "dashboard", "give-back", "pick", "standing"]) {
-    assert.ok(reached.includes(`plugins/drive-issues/skills/drive/scripts/pure/${name}.ts`), name);
-  }
-  assert.deepEqual(
-    reached.filter((path) => !touchedBy([path]).replay),
-    [],
-  );
-  assert.deepEqual(touchedBy(["tests/drive-replay.sh"]), { ...NONE, replay: true });
-  assert.deepEqual(touchedBy(["plugins/drive-issues/skills/drive/scripts/pure/report.ts"]), {
-    ...NONE,
-    replay: true,
-  });
-});
-
-test("touchedBy gives no replay for a plugin script the replay does not run", () => {
+test("touchedBy gives replay for each file the replay loads and for no other", () => {
   for (const path of [
+    "tools/drive-replay.sh",
+    "tools/drive-replay.ts",
+    "tools/drive-replay-state.ts",
+    ...["claim", "dashboard", "give-back", "pick", "standing"].map(
+      (name) => `plugins/drive-issues/skills/drive/scripts/pure/${name}.ts`,
+    ),
+    ...SOURCES.replay,
+  ]) {
+    assert.deepEqual(touchedByOne(path), { ...NONE, replay: true }, path);
+  }
+  for (const path of [
+    "plugins/drive-issues/skills/drive/scripts/pure/report.ts",
     "plugins/drive-issues/scripts/pure/pmset.ts",
     "plugins/drive-issues/skills/drive/scripts/drive.ts",
     "tests/drive-pick.test.ts",
   ]) {
-    assert.deepEqual(touchedBy([path]), NONE, path);
+    assert.deepEqual(touchedByOne(path), NONE, path);
   }
+});
+
+test("readBy follows the relative imports that load code, and stops at a file it cannot read", () => {
+  const texts: ReadonlyMap<string, string> = new Map([
+    [
+      "a/entry.ts",
+      [
+        'import { join } from "node:path";',
+        'import {\n  one,\n  two,\n} from "../b/one.ts";',
+        'import type { Shape } from "./shape.ts";',
+        'export { gone } from "./gone.ts";',
+      ].join("\n"),
+    ],
+    ["b/one.ts", 'import { deep } from "./deep.ts";\nimport { entry } from "../a/entry.ts";'],
+    ["b/deep.ts", "export const deep = 1;"],
+    ["a/shape.ts", 'import { never } from "./never.ts";'],
+  ]);
+  assert.deepEqual(
+    readBy(["a/entry.ts"], (path) => texts.get(path) ?? null),
+    ["a/entry.ts", "a/gone.ts", "b/deep.ts", "b/one.ts"],
+  );
 });
 
 test("modeOf takes nothing, ci, pr, full or all, and refuses the rest", () => {

@@ -1,3 +1,5 @@
+import { posix } from "node:path";
+
 export type Tier = "ci" | "full" | "verify" | "model" | "replay";
 export type Mode = "ci" | "pr" | "default" | "full" | "all";
 export type Touched = {
@@ -5,13 +7,41 @@ export type Touched = {
   readonly model: boolean;
   readonly replay: boolean;
 };
+export type Command = {
+  readonly name: string;
+  readonly tier: Tier;
+  readonly script: string;
+  readonly args: readonly string[];
+};
+export type Sources = { readonly model: readonly string[]; readonly replay: readonly string[] };
+
+export const COMMANDS: readonly Command[] = [
+  { name: "tsc", tier: "ci", script: "node_modules/.bin/tsc", args: ["-p", "."] },
+  {
+    name: "oxlint",
+    tier: "ci",
+    script: "node_modules/.bin/oxlint",
+    args: ["--type-aware", "--deny-warnings"],
+  },
+  { name: "oxfmt", tier: "ci", script: "node_modules/.bin/oxfmt", args: ["--check"] },
+  { name: "plugin-version", tier: "ci", script: "tools/plugin-version.sh", args: [] },
+  { name: "role-words", tier: "ci", script: "tools/role-words.sh", args: ["--check"] },
+  {
+    name: "comments",
+    tier: "ci",
+    script: "plugins/annetaan/skills/workflow/scripts/comments.sh",
+    args: ["--all"],
+  },
+  { name: "model-check", tier: "model", script: "tools/model-check.sh", args: [] },
+  { name: "drive-replay", tier: "replay", script: "tools/drive-replay.sh", args: [] },
+];
 
 export const TIERS: Readonly<Record<string, Tier>> = {
   "agent-pins.test.ts": "ci",
   "agent-table.test.ts": "ci",
   "agy-agent.test.ts": "full",
   "arguments.test.ts": "ci",
-  "catalogue.sh": "ci",
+  "catalogue.test.ts": "ci",
   "cleanup-steps.test.ts": "ci",
   "cleanup.test.ts": "full",
   "clone-fetch.test.ts": "ci",
@@ -36,7 +66,6 @@ export const TIERS: Readonly<Record<string, Tier>> = {
   "drive-memory.test.ts": "ci",
   "drive-move.test.ts": "ci",
   "drive-pick.test.ts": "ci",
-  "drive-replay.sh": "replay",
   "drive-replay.test.ts": "ci",
   "drive-report.test.ts": "ci",
   "drive.test.ts": "full",
@@ -72,13 +101,11 @@ export const TIERS: Readonly<Record<string, Tier>> = {
   "locks.test.ts": "full",
   "merge-resolve.test.ts": "full",
   "mise-node.test.ts": "ci",
-  "model-check.sh": "model",
   "model-check.test.ts": "model",
   "old-reports.test.ts": "full",
   "phases.test.ts": "ci",
   "plugin-copy.test.ts": "ci",
   "plugin-scripts.test.ts": "ci",
-  "plugin-version.sh": "ci",
   "plugin-version.test.ts": "full",
   "pmset.test.ts": "ci",
   "pr-checks.test.ts": "ci",
@@ -95,13 +122,11 @@ export const TIERS: Readonly<Record<string, Tier>> = {
   "references.test.ts": "ci",
   "remote-launcher.test.ts": "ci",
   "reports.test.ts": "ci",
-  "repository-comments.sh": "ci",
   "reverts.test.ts": "ci",
   "review-file.test.ts": "ci",
   "roadmap-file.test.ts": "ci",
   "room-script.test.ts": "full",
   "room.test.ts": "ci",
-  "role-words.sh": "ci",
   "role-words.test.ts": "ci",
   "round-file.test.ts": "ci",
   "run-history.test.ts": "ci",
@@ -130,29 +155,12 @@ const VERIFY =
 
 const QUINT_PREFIX = ".github/actions/quint-evaluator/";
 
-const MODEL_PREFIXES: readonly string[] = ["tests/model-", QUINT_PREFIX];
-
-const REPLAY_PREFIXES: readonly string[] = [
-  QUINT_PREFIX,
-  "tests/drive-replay",
-  "plugins/drive-issues/skills/drive/scripts/pure/",
-  ...[
-    "arguments",
-    "dashboards",
-    "deps-dashboard",
-    "deps-graph",
-    "drive-comments",
-    "json",
-    "room",
-    "skill-labels",
-    "stale",
-    "text",
-    "version",
-  ].map((name) => `plugins/drive-issues/scripts/pure/${name}.ts`),
-];
-
 export type Selection =
-  | { readonly kind: "run"; readonly files: readonly string[] }
+  | {
+      readonly kind: "run";
+      readonly commands: readonly Command[];
+      readonly tests: readonly string[];
+    }
   | {
       readonly kind: "stray";
       readonly unlisted: readonly string[];
@@ -188,22 +196,55 @@ export const select = (found: readonly string[], mode: Mode, touched: Touched): 
     ...ALWAYS[mode],
     ...WHEN_TOUCHED[mode].filter((tier) => touched[tier]),
   ];
-  const files = Object.entries(TIERS)
-    .filter(([, tier]) => taken.includes(tier))
-    .map(([name]) => name)
-    .toSorted();
-  return { kind: "run", files };
+  return {
+    kind: "run",
+    commands: COMMANDS.filter(({ tier }) => taken.includes(tier)),
+    tests: Object.entries(TIERS)
+      .filter(([, tier]) => taken.includes(tier))
+      .map(([name]) => name)
+      .toSorted(),
+  };
 };
 
-const startsWithAny = (path: string, prefixes: readonly string[]): boolean =>
-  prefixes.some((prefix) => path.startsWith(prefix));
+const IMPORT = /^(?:import|export) (?!type )[^;]*?from "(\.[^"]+)";/gmu;
 
-const isQuint = (path: string): boolean => path.endsWith(".qnt") || path === "pnpm-lock.yaml";
+export const readBy = (
+  entries: readonly string[],
+  read: (path: string) => string | null,
+): readonly string[] => {
+  const reached = new Set(entries);
+  for (const path of reached) {
+    for (const [, target] of (read(path) ?? "").matchAll(IMPORT)) {
+      reached.add(posix.join(posix.dirname(path), target ?? ""));
+    }
+  }
+  return [...reached].toSorted();
+};
 
-export const touchedBy = (changed: readonly string[]): Touched => ({
+export const sourcesOf = (
+  tests: readonly string[],
+  read: (path: string) => string | null,
+): Sources => {
+  const sourcesIn = (tier: Tier): readonly string[] =>
+    readBy(
+      [
+        ...COMMANDS.filter((command) => command.tier === tier).flatMap(({ script }) =>
+          script.endsWith(".sh") ? [script, script.replace(/\.sh$/u, ".ts")] : [script],
+        ),
+        ...tests.filter((path) => TIERS[posix.basename(path)] === tier),
+      ],
+      read,
+    );
+  return { model: sourcesIn("model"), replay: sourcesIn("replay") };
+};
+
+const isQuint = (path: string): boolean =>
+  path.endsWith(".qnt") || path === "pnpm-lock.yaml" || path.startsWith(QUINT_PREFIX);
+
+export const touchedBy = (changed: readonly string[], sources: Sources): Touched => ({
   verify: changed.some((path) => VERIFY.test(path)),
-  model: changed.some((path) => isQuint(path) || startsWithAny(path, MODEL_PREFIXES)),
-  replay: changed.some((path) => isQuint(path) || startsWithAny(path, REPLAY_PREFIXES)),
+  model: changed.some((path) => isQuint(path) || sources.model.includes(path)),
+  replay: changed.some((path) => isQuint(path) || sources.replay.includes(path)),
 });
 
 export const modeOf = (args: readonly string[]): Mode | null => {

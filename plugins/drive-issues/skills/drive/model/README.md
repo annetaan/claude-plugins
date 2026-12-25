@@ -2,10 +2,11 @@
 
 `coordination.qnt` is a [Quint](https://quint-lang.org) model of how the drives on several machines share one repository
 through GitHub. Two machines (`a`, `b`, each its drive's login), one person (`p`) and two issues (`1`, `2`) are enough
-to reach every path below. `bash tests/model-check.sh` searches it with Quint's random simulator. `bash tests/run.sh`,
+to reach every path below. `bash tools/model-check.sh` searches it with Quint's random simulator. `bash tests/run.sh`,
 `bash tests/run.sh ci` and `bash tests/run.sh pr` run that search when the branch changes a `.qnt` model,
-`pnpm-lock.yaml`, `tests/model-*` or `.github/actions/quint-evaluator/`. The search is random, so running
-`bash tests/model-check.sh` by hand looks at new traces. [The replay](#the-replay) compares the model with the code.
+`pnpm-lock.yaml`, `.github/actions/quint-evaluator/`, `tools/model-check.sh`, `tools/model-check.ts`,
+`tests/model-check.test.ts` or a file one of them imports. The search is random, so running
+`bash tools/model-check.sh` by hand looks at new traces. [The replay](#the-replay) compares the model with the code.
 Paths here start at the repository root. A file named once with its path goes by its name alone after that.
 
 ## What the model covers
@@ -345,11 +346,11 @@ each, the rest once unless the list below says otherwise. Other choices keep the
 
 ## The replay
 
-`bash tests/drive-replay.sh` lets Quint write traces of the model, gives the state before each decision to the
+`bash tools/drive-replay.sh` lets Quint write traces of the model, gives the state before each decision to the
 function that makes it in the code, and fails when the answers differ. It replays 50 traces from a pinned seed, and one
-trace for each rare path, from a seed pinned for the definition that names it. `tests/drive-replay.ts` holds the
+trace for each rare path, from a seed pinned for the definition that names it. `tools/drive-replay.ts` holds the
 seeds. Each such definition is an observation but `orphanTakeover` (a drive taking a dead login off its own orphan and
-starting it again). That one is a `val`, because some searches of `tests/model-check.sh` never reach it, and an
+starting it again). That one is a `val`, because some searches of `tools/model-check.sh` never reach it, and an
 observation would fail them.
 
 It compares, from the same comments and issues:
@@ -366,18 +367,18 @@ It compares, from the same comments and issues:
 - What the tick queues from it: what happens to each terminal (`wayOf`) and how each claim starts (`claimStep`).
 - What each read inside a claim or a give-back leads to (`claimStep`, `claimWinner` and `giveBackStep`).
 
-`tests/drive-replay-state.ts` holds the only translation from the model's state to the code's types. Heartbeats,
+`tools/drive-replay-state.ts` holds the only translation from the model's state to the code's types. Heartbeats,
 locks and the drive's own count go through the text the code writes and parses. A failure prints the seed, the step, the machine, the decision,
 its input, the model's answer, the code's answer, and a `Replay:` line. Run as printed, it replays that one trace and
 exits 1 while the two still differ. `--seed=<0x...>` with any other seed replays a new trace.
 
 The replay also fails, with the name, when no trace reaches one of the answers `REQUIRED` in
-`tests/drive-replay-decisions.ts` lists. Give the batch another seed, or aim a trace at that answer. When a change to
+`tools/drive-replay-decisions.ts` lists. Give the batch another seed, or aim a trace at that answer. When a change to
 the model moves a rare path to another trace, the replay searches on and prints the seed it found, to pin instead.
 
 `bash tests/run.sh`, before a push, and `bash tests/run.sh pr`, in CI, run it when the branch changes a `.qnt` model,
-`pnpm-lock.yaml`, `.github/actions/quint-evaluator/`, `tests/drive-replay*`,
-`plugins/drive-issues/skills/drive/scripts/pure/` or a file of `plugins/drive-issues/scripts/pure/` the replay imports.
+`pnpm-lock.yaml`, `.github/actions/quint-evaluator/`, `tools/drive-replay.sh`, `tools/drive-replay.ts` or a file that
+one imports, directly or through another.
 The pre-commit hook never runs it.
 
 It leaves out:
@@ -391,7 +392,7 @@ It leaves out:
 
 ## Running it
 
-`bash tests/model-check.sh` searches every tracked `.qnt` model, and `bash tests/model-check.sh <model.qnt>` one
+`bash tools/model-check.sh` searches every tracked `.qnt` model, and `bash tools/model-check.sh <model.qnt>` one
 model. A search fails when an invariant breaks, when an observation is never reached, or when a model declares no
 invariant or no observation. A broken invariant also prints a `Replay:` line, the same script with `--seed=` and
 the model's path. Run as printed, it replays that one trace state by state and exits 1 while it still breaks.

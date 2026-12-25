@@ -96,8 +96,8 @@ const writes = paths.map((path): Write =>
 for (const { path, text } of writes) {
   writeFileSync(join(root, path), text);
 }
-if (run("bash", ["tests/plugin-version.sh", "--bump"]).status !== 0) {
-  fail("tests/plugin-version.sh --bump", "failed");
+if (run("bash", ["tools/plugin-version.sh", "--bump"]).status !== 0) {
+  fail("tools/plugin-version.sh --bump", "failed");
 }
 const written = run("git", ["diff", "--name-only"])
   .stdout.split("\n")

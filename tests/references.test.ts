@@ -14,7 +14,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, posix } from "node:path";
 import { spawnSync } from "node:child_process";
-import { declaredName, openingOf, rootsOf, splitLines, type Line } from "./skill-roots.ts";
+import { declaredName, openingOf, rootsOf, splitLines, type Line } from "../tools/skill-roots.ts";
 
 const root = join(import.meta.dirname, "..");
 

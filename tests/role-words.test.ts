@@ -22,10 +22,10 @@ import {
   wordCount,
   type RoleReport,
   type RoleSpec,
-} from "./role-words-model.ts";
+} from "../tools/role-words-model.ts";
 
 const ROOT = join(import.meta.dirname, "..");
-const SCRIPT = join(import.meta.dirname, "role-words.sh");
+const SCRIPT = join(import.meta.dirname, "../tools/role-words.sh");
 const PLUGIN = "plugins/annetaan";
 const S = `${PLUGIN}/skills`;
 const SH = `${PLUGIN}/shared`;
@@ -586,6 +586,6 @@ test("an unknown or repeated argument prints the usage", () => {
     const result = run(...args);
     assert.equal(result.status, 1);
     assert.equal(result.stdout, "");
-    assert.equal(result.stderr, "usage: bash tests/role-words.sh [--json|--check] [<root>]\n");
+    assert.equal(result.stderr, "usage: bash tools/role-words.sh [--json|--check] [<root>]\n");
   }
 });

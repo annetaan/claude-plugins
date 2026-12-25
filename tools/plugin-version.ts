@@ -48,7 +48,7 @@ const gitOrExit = (args: readonly string[]): string => git(args) ?? process.exit
 
 const args = process.argv.slice(2);
 if (!(args.length === 0 || (args.length === 1 && args[0] === "--bump"))) {
-  fail("usage: bash tests/plugin-version.sh [--bump]");
+  fail("usage: bash tools/plugin-version.sh [--bump]");
 }
 const bump = args.length === 1;
 
@@ -113,7 +113,7 @@ const checkPlugin = (plugin: string): Outcome => {
   if (!bump) {
     return {
       ok: false,
-      line: `FAIL: ${manifest} is ${currentText}, not above ${floorText}; run bash tests/plugin-version.sh --bump`,
+      line: `FAIL: ${manifest} is ${currentText}, not above ${floorText}; run bash tools/plugin-version.sh --bump`,
     };
   }
   const next = `${floor[0]}.${floor[1] + 1}.0`;

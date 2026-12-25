@@ -14,7 +14,7 @@ import { DASHBOARD_LABELS, HOLD_LABELS } from "../plugins/drive-issues/scripts/o
 import { conflictingFiles } from "../plugins/drive-issues/scripts/pure/deps-graph.ts";
 import { LABELS as DRIVE_LABELS } from "../plugins/drive-issues/scripts/pure/labels.ts";
 import { LABELS } from "../plugins/annetaan/scripts/pure/github-issue.ts";
-import { kindOf } from "./settled-kinds.ts";
+import { kindOf } from "../tools/settled-kinds.ts";
 
 const ROOT = join(import.meta.dirname, "..");
 

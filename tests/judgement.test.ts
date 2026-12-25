@@ -2,8 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { ROLES, sectionText } from "./role-words-model.ts";
-import { splitLines } from "./skill-roots.ts";
+import { ROLES, sectionText } from "../tools/role-words-model.ts";
+import { splitLines } from "../tools/skill-roots.ts";
 
 const ROOT = join(import.meta.dirname, "..");
 const JUDGEMENT = "plugins/annetaan/shared/judgement.md";

@@ -54,7 +54,7 @@ const edit = (cwd: string, path: string, change: (text: string) => string): void
 
 const seed = join(tmp, "seed");
 git(tmp, "init", "-q", "-b", "main", seed);
-for (const path of ["plugins", "tests", SETTINGS_PATH]) {
+for (const path of ["plugins", "tools", SETTINGS_PATH]) {
   cpSync(join(ROOT, path), join(seed, path), { recursive: true });
 }
 writeFileSync(join(seed, "notes.txt"), "notes\n");
@@ -117,7 +117,7 @@ const bumped = (cwd: string, path: string, words: string, where: "top" | "bottom
     const at = where === "bottom" ? text.length : text.indexOf("\n") + 1;
     return `${text.slice(0, at)}\n${words}\n${text.slice(at)}`;
   });
-  const bump = ran(cwd, "bash", "tests/plugin-version.sh", "--bump");
+  const bump = ran(cwd, "bash", "tools/plugin-version.sh", "--bump");
   assert.equal(bump.status, 0, bump.stderr);
 };
 
@@ -137,7 +137,7 @@ test("two versions of one plugin.json are settled above theirs", () => {
   assert.equal(git(ours, "diff", "--name-only"), "");
   const version = versionIn(readFileSync(join(ours, MANIFEST), "utf8"));
   assert.ok(above(version, versionAt(ours, "MERGE_HEAD")), version);
-  assert.equal(ran(ours, "bash", "tests/plugin-version.sh").status, 0);
+  assert.equal(ran(ours, "bash", "tools/plugin-version.sh").status, 0);
 });
 
 test("another conflicted path exits 1 and changes nothing", () => {

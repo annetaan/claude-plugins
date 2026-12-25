@@ -32,7 +32,7 @@ const AIMED: Readonly<Record<string, string>> = {
   returnFinished: "0x25c1a10",
 };
 
-const USAGE = `usage: bash tests/drive-replay.sh [--seed=<0x...> [--trace=<1-${BATCH_TRACES}>]]`;
+const USAGE = `usage: bash tools/drive-replay.sh [--seed=<0x...> [--trace=<1-${BATCH_TRACES}>]]`;
 
 const quint = (
   args: readonly string[],

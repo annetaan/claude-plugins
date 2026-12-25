@@ -40,4 +40,4 @@ export const verdictOf = (source: string, coloured: string, code: number): Verdi
 };
 
 export const replayLine = (model: string, seed: string): string =>
-  `Replay: bash tests/model-check.sh --seed=${seed} ${model}`;
+  `Replay: bash tools/model-check.sh --seed=${seed} ${model}`;

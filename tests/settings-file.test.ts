@@ -359,7 +359,7 @@ test("run reads indented lines as runners only under runners:", () => {
 test("this repository's settings file names its merge resolver and stays valid", () => {
   const text = readFileSync(join(ROOT, SETTINGS_PATH), "utf8");
   const { run, mergeResolver } = parseSettings(text);
-  assert.equal(mergeResolver, "plugins/annetaan/scripts/ts.sh tests/merge-resolve.ts");
+  assert.equal(mergeResolver, "plugins/annetaan/scripts/ts.sh tools/merge-resolve.ts");
   assert.ok(run.kind === "valid", JSON.stringify(run));
   assert.deepEqual([run.level, run.express], ["standard", true]);
 });

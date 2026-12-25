@@ -548,11 +548,11 @@ good, take its account off the issue yourself: deleting its comment does not fre
 ## The model and the replay
 
 `skills/drive/model/coordination.qnt` is a Quint model of how the drives on several machines share one repository.
-Its [README](skills/drive/model/README.md) says what it covers. In a clone of this repository, `bash tests/model-check.sh`
+Its [README](skills/drive/model/README.md) says what it covers. In a clone of this repository, `bash tools/model-check.sh`
 searches it, and a broken invariant prints a `Replay:` command that shows the trace.
 
-`bash tests/drive-replay.sh` gives the states of the model's traces to the functions `drive.ts` decides with, and
+`bash tools/drive-replay.sh` gives the states of the model's traces to the functions `drive.ts` decides with, and
 fails when one decides otherwise than the model. It reads the models, `pnpm-lock.yaml`,
-`.github/actions/quint-evaluator/`, its own files (`tests/drive-replay*`), `skills/drive/scripts/pure/` and the files
-of `scripts/pure/` those import. A mismatch prints a `Replay:` command that runs its trace again. The model's
+`.github/actions/quint-evaluator/`, `tools/drive-replay.ts` and every file that one imports, directly or through
+another. A mismatch prints a `Replay:` command that runs its trace again. The model's
 [README](skills/drive/model/README.md#the-replay) says what it compares.

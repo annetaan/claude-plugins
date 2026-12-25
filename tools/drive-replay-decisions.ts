@@ -650,7 +650,7 @@ const whereOf = ({ seed, trace }: Source): string =>
   trace === null ? `seed ${seed}` : `seed ${seed}, trace ${trace}`;
 
 const replayLine = ({ seed, trace }: Source): string =>
-  `Replay: bash tests/drive-replay.sh --seed=${seed}${trace === null ? "" : ` --trace=${trace}`}`;
+  `Replay: bash tools/drive-replay.sh --seed=${seed}${trace === null ? "" : ` --trace=${trace}`}`;
 
 const mismatchText = (seen: Seen): string =>
   [

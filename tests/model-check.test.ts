@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { declaredOf, replayLine, verdictOf } from "./model-verdict.ts";
+import { declaredOf, replayLine, verdictOf } from "../tools/model-verdict.ts";
 
 const repository = join(import.meta.dirname, "..");
 
@@ -25,7 +25,7 @@ const checkIn = (
   env: Readonly<Record<string, string>>,
   args: readonly string[],
 ): { readonly code: number; readonly out: string } => {
-  const result = spawnSync("bash", ["tests/model-check.sh", ...args], {
+  const result = spawnSync("bash", ["tools/model-check.sh", ...args], {
     cwd: repository,
     encoding: "utf8",
     env: { ...process.env, ...env },
@@ -40,7 +40,7 @@ test("a broken invariant fails with a replay line, and the replay shows the trac
   const path = model("broken", [...COUNTER, "invariant small = n < 3", "observation two = n == 2"]);
   const searched = check(path);
   assert.equal(searched.code, 1);
-  const replay = /^Replay: bash tests\/model-check\.sh (--seed=0x[0-9a-f]+) (.+)$/mu.exec(
+  const replay = /^Replay: bash tools\/model-check\.sh (--seed=0x[0-9a-f]+) (.+)$/mu.exec(
     searched.out,
   );
   assert.notEqual(replay, null, searched.out);
@@ -153,5 +153,5 @@ test("verdictOf reads Quint's exit and output", () => {
 });
 
 test("replayLine names the seed and the model", () => {
-  assert.equal(replayLine("m.qnt", "0x1f"), "Replay: bash tests/model-check.sh --seed=0x1f m.qnt");
+  assert.equal(replayLine("m.qnt", "0x1f"), "Replay: bash tools/model-check.sh --seed=0x1f m.qnt");
 });

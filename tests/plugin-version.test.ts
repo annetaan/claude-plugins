@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 
 const repository = join(import.meta.dirname, "..");
 const MANIFEST = "plugins/annetaan/.claude-plugin/plugin.json";
-const USAGE = "FAIL: usage: bash tests/plugin-version.sh [--bump]\n";
+const USAGE = "FAIL: usage: bash tools/plugin-version.sh [--bump]\n";
 
 const tmp = mkdtempSync(join(tmpdir(), "plugin-version-"));
 after(() => {
@@ -35,7 +35,7 @@ const git = (cwd: string, ...args: readonly string[]): string => {
 type Ran = { readonly code: number | null; readonly stdout: string; readonly stderr: string };
 
 const check = (cwd: string, ...args: readonly string[]): Ran => {
-  const result = spawnSync("bash", ["tests/plugin-version.sh", ...args], {
+  const result = spawnSync("bash", ["tools/plugin-version.sh", ...args], {
     cwd,
     env,
     encoding: "utf8",
@@ -48,12 +48,12 @@ const manifest = (version: string): string =>
 
 const fixture = (name: string, version: string): string => {
   const work = join(tmp, name);
-  mkdirSync(join(work, "tests"), { recursive: true });
+  mkdirSync(join(work, "tools"), { recursive: true });
   mkdirSync(join(work, "plugins/annetaan/scripts/pure"), { recursive: true });
   mkdirSync(join(work, "plugins/annetaan/.claude-plugin"), { recursive: true });
   for (const path of [
-    "tests/plugin-version.sh",
-    "tests/plugin-version.ts",
+    "tools/plugin-version.sh",
+    "tools/plugin-version.ts",
     "plugins/annetaan/scripts/ts.sh",
     "plugins/annetaan/scripts/pure/version.ts",
     "package.json",
@@ -93,7 +93,7 @@ test("compares versions by number, so 0.10.0 is above 0.9.0", () => {
   assert.deepEqual(check(work), {
     code: 1,
     stdout: "",
-    stderr: `FAIL: ${MANIFEST} is 0.9.0, not above 0.9.0; run bash tests/plugin-version.sh --bump\n`,
+    stderr: `FAIL: ${MANIFEST} is 0.9.0, not above 0.9.0; run bash tools/plugin-version.sh --bump\n`,
   });
   assert.deepEqual(check(work, "--bump"), {
     code: 0,
@@ -122,7 +122,7 @@ test("takes the higher of the merge base and the default branch as the floor", (
   assert.deepEqual(check(work), {
     code: 1,
     stdout: "",
-    stderr: `FAIL: ${MANIFEST} is 0.10.0, not above 0.11.0; run bash tests/plugin-version.sh --bump\n`,
+    stderr: `FAIL: ${MANIFEST} is 0.10.0, not above 0.11.0; run bash tools/plugin-version.sh --bump\n`,
   });
   assert.deepEqual(check(work, "--bump"), {
     code: 0,
@@ -185,7 +185,7 @@ test("checks every plugin, and fails only the one that changed", () => {
   assert.deepEqual(check(work), {
     code: 1,
     stdout: "ok: nothing under plugins/annetaan differs from origin/main\n",
-    stderr: `FAIL: ${OTHER} is 0.9.0, not above 0.9.0; run bash tests/plugin-version.sh --bump\n`,
+    stderr: `FAIL: ${OTHER} is 0.9.0, not above 0.9.0; run bash tools/plugin-version.sh --bump\n`,
   });
 });
 
