@@ -29,6 +29,13 @@ const git = (cwd: string, ...args: readonly string[]): string => {
   return result.stdout;
 };
 
+const listedFiles = (tree: string, ...paths: readonly string[]): readonly string[] =>
+  git(tree, "ls-files", "--cached", "--others", "--exclude-standard", "--", ...paths)
+    .split("\n")
+    .filter(
+      (p) => p !== "" && statSync(join(tree, p), { throwIfNoEntry: false })?.isFile() === true,
+    );
+
 const NAME = "[A-Za-z_][A-Za-z0-9_]*";
 const PATH = "[A-Za-z0-9._/-]";
 const W = "\\p{L}\\p{N}_";
@@ -72,19 +79,7 @@ const check = (tree: string, plugin: string): readonly string[] => {
   const SHARED = `${plugin}/shared`;
   const SKILL_FILE = new RegExp(`^${SKILLS}/[^/]+/SKILL\\.md$`);
   const OWN = new RegExp(`^${SKILLS}/([^/]+)/`);
-  const tracked = git(
-    tree,
-    "ls-files",
-    "--cached",
-    "--others",
-    "--exclude-standard",
-    "--",
-    "plugins",
-  )
-    .split("\n")
-    .filter(
-      (p) => p !== "" && statSync(join(tree, p), { throwIfNoEntry: false })?.isFile() === true,
-    );
+  const tracked = listedFiles(tree, "plugins");
   const listed = tracked.filter((p) => p.startsWith(`${plugin}/`));
   const files = new Set(tracked);
   const present = new Set(tracked);
@@ -230,7 +225,7 @@ const check = (tree: string, plugin: string): readonly string[] => {
         if (!PATH_ONLY.test(s)) {
           continue;
         }
-        if (s.startsWith("shared/")) {
+        if (s.startsWith("shared/") || s.startsWith("skills/")) {
           if (!exists(posix.join(plugin, s))) {
             find(i, `${s} does not exist`);
           }
@@ -343,6 +338,96 @@ test("the plugin's references", () => {
     .map((entry) => entry.name)
     .toSorted()
     .flatMap((name) => check(root, `plugins/${name}`));
+  assert.deepEqual(findings, [], findings.join("\n"));
+});
+
+type MigrationSection = {
+  readonly file: string;
+  readonly heading: string;
+  readonly names: ReadonlySet<string>;
+};
+
+const MIGRATION_SECTIONS: readonly MigrationSection[] = [
+  {
+    file: "plugins/drive-issues/README.md",
+    heading: "Coming from `/annetaan:ex-drive`",
+    names: new Set(["annetaan:ex-drive", "annetaan:ex-deps"]),
+  },
+  {
+    file: "plugins/annetaan/README.md",
+    heading: "The drive moved to drive-issues",
+    names: new Set(["annetaan:ex-drive", "annetaan:ex-deps"]),
+  },
+];
+
+const sectionLines = (lines: readonly Line[], heading: string): ReadonlySet<number> => {
+  const headings = lines.flatMap(({ i, line, fenced }) => {
+    const match = fenced ? null : /^(#{1,6})\s+(.*?)\s*#*\s*$/.exec(line);
+    return match === null ? [] : [{ i, level: group(match, 1).length, text: group(match, 2) }];
+  });
+  const start = headings.find(({ text }) => text === heading);
+  if (start === undefined) {
+    return new Set();
+  }
+  const end = headings.find(({ i, level }) => i > start.i && level <= start.level);
+  return new Set(
+    lines.map(({ i }) => i).filter((i) => i >= start.i && (end === undefined || i < end.i)),
+  );
+};
+
+const nameFindings = (tree: string): readonly string[] => {
+  const files = listedFiles(tree, "plugins", "README.md", ".claude-plugin/marketplace.json");
+  const namesIn = (path: RegExp): ReadonlySet<string> =>
+    new Set(
+      files.flatMap((p) => {
+        const match = path.exec(p);
+        return match === null ? [] : [`${group(match, 1)}:${group(match, 2)}`];
+      }),
+    );
+  const skills = namesIn(/^plugins\/([^/]+)\/skills\/([^/]+)\/SKILL\.md$/);
+  const agents = namesIn(/^plugins\/([^/]+)\/agents\/([^/]+)\.md$/);
+  const plugins = new Set(
+    files.flatMap((p) => {
+      const match = /^plugins\/([^/]+)\//.exec(p);
+      return match === null ? [] : [group(match, 1)];
+    }),
+  );
+  const reference = new RegExp(
+    `(/?)(?<![${W}-])(${[...plugins].join("|")}):([A-Za-z0-9][A-Za-z0-9_-]*)`,
+    "gu",
+  );
+
+  return files
+    .filter((p) => /\.(?:md|json)$/.test(p))
+    .toSorted()
+    .flatMap((p) => {
+      const lines = splitLines(readFileSync(join(tree, p), "utf8"));
+      const migrations = MIGRATION_SECTIONS.filter(({ file }) => file === p).map(
+        ({ heading, names }) => ({ names, within: sectionLines(lines, heading) }),
+      );
+      return lines.flatMap(({ i, line, fenced }) =>
+        fenced
+          ? []
+          : [...line.matchAll(reference)].flatMap((m) => {
+              const slash = group(m, 1);
+              const plugin = group(m, 2);
+              const name = `${plugin}:${group(m, 3)}`;
+              if (
+                skills.has(name) ||
+                (slash === "" && agents.has(name)) ||
+                migrations.some(({ names, within }) => within.has(i) && names.has(name))
+              ) {
+                return [];
+              }
+              const kinds = slash === "" ? "skill or agent" : "skill";
+              return [`${p}:${i}: ${slash}${name} is no ${kinds} of ${plugin}`];
+            }),
+      );
+    });
+};
+
+test("the names of skills and agents", () => {
+  const findings = nameFindings(root);
   assert.deepEqual(findings, [], findings.join("\n"));
 });
 
@@ -490,6 +575,7 @@ write(join(S, "one/SKILL.md"), [
   "[手順](notes.md#café-の手順)",
   "Roles are under $ONE/roles/.",
   "Read `<plugin>/shared/common.md`, then **Rules** in `shared/common.md`.",
+  "Read `skills/two/guide.md`.",
 ]);
 write(join(good, "plugins/annetaan/shared/common.md"), ["# Common", "", "## Rules"]);
 write(join(S, "one/notes.md"), ["# Notes", "", "## A", "", "## The `run` step", "## Café の手順"]);
@@ -535,11 +621,95 @@ write(join(S, "workflow/prompts/design.md"), ["Design: <WORKDIR>/design.md"]);
 write(join(S, "workflow/roles/design.md"), ["# The design session"]);
 write(join(good, ".gitignore"), ["build/"]);
 write(join(S, "one/build/notes.md"), ["See `missing.md`, **Nope** in `gone.md`."]);
+write(join(good, "plugins/annetaan/agents/helper.md"), ["# Helper"]);
+write(join(good, "plugins/annetaan/README.md"), [
+  "# annetaan",
+  "",
+  "Run `/annetaan:one`, then annetaan:two, which spawns `annetaan:helper`.",
+  "",
+  "## The drive moved to drive-issues",
+  "",
+  "`/annetaan:ex-drive` and `/annetaan:ex-deps` are now `/drive-issues:drive`.",
+  "",
+  "## Agents",
+]);
+write(join(good, "plugins/annetaan/.claude-plugin/plugin.json"), [
+  "{",
+  '  "description": "Runs /annetaan:one."',
+  "}",
+]);
+write(join(good, "plugins/drive-issues/skills/drive/SKILL.md"), ["# Drive"]);
+write(join(good, "plugins/drive-issues/README.md"), [
+  "# drive-issues",
+  "",
+  "## Coming from `/annetaan:ex-drive`",
+  "",
+  "Stop `/annetaan:ex-drive`.",
+  "",
+  "### The old deps",
+  "",
+  "`annetaan:ex-deps` is gone.",
+  "",
+  "## Credits",
+]);
+write(join(good, "README.md"), ["# Plugins", "", "Start with `/annetaan:one`."]);
 git(good, "init", "-q");
 
 test("good", () => {
   const findings = check(good, "plugins/annetaan");
   assert.deepEqual(findings, [], findings.join("\n"));
+});
+
+test("the names of skills and agents in good", () => {
+  const findings = nameFindings(good);
+  assert.deepEqual(findings, [], findings.join("\n"));
+});
+
+test("a name of no skill or agent is a finding", () => {
+  const copy = join(tmp, "names");
+  cpSync(good, copy, { recursive: true });
+  write(join(copy, "plugins/annetaan/skills/one/names.md"), [
+    "Run `/annetaan:none`.",
+    "Spawn annetaan:nobody.",
+    "Run `/annetaan:helper`.",
+    "Any agent is `annetaan:<name>`.",
+    "```",
+    "/annetaan:fenced",
+    "```",
+  ]);
+  write(join(copy, "plugins/annetaan/.claude-plugin/plugin.json"), [
+    "{",
+    '  "description": "Runs /annetaan:gone."',
+    "}",
+  ]);
+  write(join(copy, "README.md"), ["# Plugins", "", "Start with `/drive-issues:none`."]);
+  assert.deepEqual(nameFindings(copy), [
+    "README.md:3: /drive-issues:none is no skill of drive-issues",
+    "plugins/annetaan/.claude-plugin/plugin.json:2: /annetaan:gone is no skill of annetaan",
+    "plugins/annetaan/skills/one/names.md:1: /annetaan:none is no skill of annetaan",
+    "plugins/annetaan/skills/one/names.md:2: annetaan:nobody is no skill or agent of annetaan",
+    "plugins/annetaan/skills/one/names.md:3: /annetaan:helper is no skill of annetaan",
+  ]);
+});
+
+test("an old name outside its migration section is a finding", () => {
+  const copy = join(tmp, "migration");
+  cpSync(good, copy, { recursive: true });
+  write(join(copy, "plugins/drive-issues/README.md"), [
+    "# drive-issues",
+    "",
+    "## Coming from `/annetaan:ex-drive`",
+    "",
+    "Stop `/annetaan:ex-drive`, then run `/drive-issues:none`.",
+    "",
+    "## Credits",
+    "",
+    "Run `/annetaan:ex-drive`.",
+  ]);
+  assert.deepEqual(nameFindings(copy), [
+    "plugins/drive-issues/README.md:5: /drive-issues:none is no skill of drive-issues",
+    "plugins/drive-issues/README.md:9: /annetaan:ex-drive is no skill of annetaan",
+  ]);
 });
 
 const broken = (name: string, file: string, line: string, expect: string): void => {
@@ -634,6 +804,7 @@ broken(
   "Read `<plugin>/shared/none.md`.",
   "<plugin>/shared/none.md does not exist",
 );
+broken("skills-path", "one/SKILL.md", "Read `skills/none`.", "skills/none does not exist");
 broken("shared", "one/SKILL.md", "Read `shared/none.md`.", "shared/none.md does not exist");
 broken(
   "shared-section",
