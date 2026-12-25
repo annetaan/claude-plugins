@@ -11,7 +11,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import {
   callsPath,
   fakes,
@@ -86,7 +86,7 @@ const usual: FakeState = {
   gh: "2.101.0",
   auth: true,
   repo: true,
-  height: "900",
+  heights: [],
   chromeExit: 0,
   cuts: "nothing",
   issues: [],
@@ -521,12 +521,96 @@ test("cut off or missing output of Chrome fails the issue, whatever Chrome exits
   }
 });
 
-test("a page with no height an image can hold is posted on no issue", () => {
-  for (const height of ["NaN", "0", "8001"]) {
-    setup({ issues: [decision(1)], height });
-    const [failed] = printed(["run"])["failed"] as readonly { readonly message: string }[];
-    assert.match(failed?.message ?? "", /no height an image can hold/u, height);
-    assert.ok(!steps().some((one) => one.startsWith("post")), height);
+const callsOf = (name: string): readonly Call[] => calls().filter((call) => call.name === name);
+
+const drawnSizes = (): readonly (string | undefined)[] =>
+  callsOf("chrome")
+    .filter((call) => call.args.some((arg) => arg.startsWith("--screenshot=")))
+    .map((call) => call.args.find((arg) => arg.startsWith("--window-size=")));
+
+test("a page that is not measurable fails the issue after one session and is posted nowhere", () => {
+  for (const height of ["NaN", "0"]) {
+    setup({ issues: [decision(1)], heights: [height] });
+    assert.deepEqual(failures(), ["the page has no measurable height"], height);
+    assert.deepEqual(steps(), ["Title 1"], height);
+    assert.deepEqual(drawnSizes(), [], height);
+  }
+});
+
+test("a too tall page that fits after one or two shortenings is posted with the answer of the last session", () => {
+  for (const tall of [["9120"], ["9120", "8001"]]) {
+    setup({ issues: [decision(1)], heights: [...tall, "7000"] });
+    const got = printed(["run"]);
+    const shorter = tall.map(() => ", shorter").join("");
+    assert.deepEqual(got["failed"], []);
+    assert.deepEqual(got["explained"], [
+      {
+        number: 1,
+        title: "Title 1",
+        url: "https://github.com/o/r/issues/1",
+        verdict: "look",
+        line: `Because of Title 1${shorter}`,
+        replaced: false,
+      },
+    ]);
+    const [first, ...shortenings] = callsOf("claude");
+    assert.equal(first?.files["explanation.html"], undefined);
+    assert.equal(shortenings.length, tall.length);
+    for (const [n, session] of shortenings.entries()) {
+      assert.ok(session.input.includes(`It is ${tall[n]} pixels tall`), session.input);
+      assert.equal(session.cwd, first?.cwd);
+      assert.equal(
+        session.files["explanation.html"],
+        `<!DOCTYPE html><title>t</title><p>Title 1${", shorter".repeat(n)}`,
+      );
+      assert.deepEqual(session.args, first?.args);
+    }
+    assert.deepEqual(drawnSizes(), ["--window-size=480,7000"]);
+    assert.equal(steps().filter((one) => one.startsWith("post")).length, 1);
+    const [posted] = (JSON.parse(readFileSync(stateFile, "utf8")) as FakeState).issues;
+    assert.match(posted?.comments[0]?.body ?? "", new RegExp(`Please look: .*${shorter}\\n`, "u"));
+  }
+});
+
+test("a page that never fits fails its issue after two shortenings, the run goes on, and a second run starts again", () => {
+  setup({ issues: [decision(1), decision(2)], heights: ["9120", "8500", "8001", "900"] });
+  const got = printed(["run"]);
+  assert.deepEqual(numbers(got), [2]);
+  assert.deepEqual(got["failed"], [
+    {
+      number: 1,
+      title: "Title 1",
+      url: "https://github.com/o/r/issues/1",
+      message:
+        "the page is still 8001 pixels tall after 2 shortenings, and an image holds at most 8000",
+    },
+  ]);
+  assert.deepEqual(steps(), [
+    "Title 1",
+    "Title 1",
+    "Title 1",
+    "Title 2",
+    "post https://github.com/o/r/issues/2",
+  ]);
+  assert.deepEqual(drawnSizes(), ["--window-size=480,900"]);
+  writeFileSync(callsFile, "");
+  assert.deepEqual(numbers(printed(["run"])), [1]);
+  assert.equal(callsOf("claude")[0]?.files["explanation.html"], undefined);
+  assert.deepEqual(steps(), ["Title 1", "post https://github.com/o/r/issues/1"]);
+});
+
+test("Chrome keeps its files outside the directory the sessions work in", () => {
+  setup({ issues: [decision(1)], heights: ["9120", "900"] });
+  printed(["run"]);
+  const sessions = callsOf("claude").map((call) => basename(call.cwd));
+  const profiles = callsOf("chrome").map(
+    (call) => call.args.find((arg) => arg.startsWith("--user-data-dir=")) ?? "",
+  );
+  assert.equal(sessions.length, 2);
+  assert.equal(profiles.length, 3);
+  for (const profile of profiles) {
+    assert.match(profile, /explain-decision-/u);
+    assert.ok(!sessions.some((session) => profile.split("/").includes(session)), profile);
   }
 });
 

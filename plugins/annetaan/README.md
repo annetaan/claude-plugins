@@ -431,6 +431,9 @@ What it takes:
 | `limit=<n>`, or `limit=<n> old` | the oldest `<n>` that wait |
 | `limit=<n> latest` | the newest `<n>` that wait, newest first |
 
+A page that comes out too tall for its image is shortened, up to twice, each time in one more session. When it still
+does not fit, the issue fails.
+
 It explains one issue after another until the selection takes no more, and an issue that failed counts toward
 `limit=<n>`. It decides nothing about when to use your usage. To run it on what your usage windows have left over, start it with [spare-run](#spare-run).
 
