@@ -22,13 +22,15 @@ import { cutComment } from "../plugins/annetaan/scripts/pure/cut.ts";
 import { designComment } from "../plugins/annetaan/scripts/pure/design-review.ts";
 import {
   childRun,
-  DEFAULT_RUNS,
   DRIVE_AGENT,
-  driveLabels,
   driveTerminalOf,
   POLL_SECONDS,
   type Start,
 } from "../plugins/drive-issues/skills/drive/scripts/pure/herdr.ts";
+import {
+  DEFAULT_RUNS,
+  labelsOf,
+} from "../plugins/drive-issues/skills/drive/scripts/pure/memory.ts";
 import {
   attempted,
   renderDepsDashboard,
@@ -273,6 +275,9 @@ const judged = (
 const SPACE = { id: "s1", name: "proj" };
 const CREATED = Date.parse("2026-12-01T00:00:00.000Z");
 
+const openedLabels = (runs: number, keep: number, copy: string): readonly string[] =>
+  labelsOf({ role: "drive", clone: work, runs, keep, plugin: copy });
+
 const drive = (
   more: Readonly<Record<string, string>> = {},
   keep = 10,
@@ -285,9 +290,7 @@ const drive = (
   status_ms: CREATED,
   created_ms: CREATED,
   labels: {
-    ...Object.fromEntries(
-      driveLabels(work, 2, keep, copy).map((l) => l.split(/=(.*)/su).slice(0, 2)),
-    ),
+    ...Object.fromEntries(openedLabels(2, keep, copy).map((l) => l.split(/=(.*)/su).slice(0, 2))),
     ...more,
   },
   argv: [],
@@ -798,7 +801,7 @@ test("start opens the drive tab with drive.sh loop", () => {
     focus: false,
   });
   assert.deepEqual(hcCalls(got.calls, "label"), [
-    ["label", "--json", "t9", ...driveLabels(work, 2, 10, plugin)],
+    ["label", "--json", "t9", ...openedLabels(2, 10, plugin)],
   ]);
 });
 
@@ -878,7 +881,7 @@ test("start takes runs=<n>, then drive-runs, then 2", () => {
     const got = ran(["start", ...words], "t0");
     assert.equal(got.out["status"], "started");
     assert.deepEqual(hcCalls(got.calls, "label"), [
-      ["label", "--json", "t9", ...driveLabels(work, runs, 10, plugin)],
+      ["label", "--json", "t9", ...openedLabels(runs, 10, plugin)],
     ]);
     assert.equal(runsOf(got.out), String(runs));
   };
@@ -962,7 +965,7 @@ test("start takes runs=<n> and keep=<n> in any order", () => {
     setup({ tabs: { main: ["t0"] } });
     const got = ran(["start", ...words], "t0");
     assert.deepEqual(hcCalls(got.calls, "label"), [
-      ["label", "--json", "t9", ...driveLabels(work, 4, 20, plugin)],
+      ["label", "--json", "t9", ...openedLabels(4, 20, plugin)],
     ]);
     assert.deepEqual([runsOf(got.out), keptOf(got.out)], ["4", "20"]);
   }
@@ -2235,9 +2238,9 @@ test("start keep=<n> labels the new drive and prints keep", () => {
   const got = ran(["start", "keep=5"], "t0");
   assert.equal(keptOf(got.out), "5");
   assert.deepEqual(hcCalls(got.calls, "label"), [
-    ["label", "--json", "t9", ...driveLabels(work, 2, 5, plugin)],
+    ["label", "--json", "t9", ...openedLabels(2, 5, plugin)],
   ]);
-  assert.ok(driveLabels(work, 2, 5, plugin).includes("drive-issues.keep=5"));
+  assert.ok(openedLabels(2, 5, plugin).includes("drive-issues.keep=5"));
   setup({ tabs: { main: ["t0"] } });
   const both = ran(["start", "keep=0", "runs=3"], "t0");
   assert.deepEqual([runsOf(both.out), keptOf(both.out)], ["3", "0"]);

@@ -49,7 +49,7 @@ import {
   triesOf,
   type DepsLock,
 } from "../../../scripts/pure/deps-dashboard.ts";
-import { ROLE_LABEL, roleOf, type CoreDetail } from "./pure/drive-terminal.ts";
+import { CLONE_LABEL, ROLE_LABEL, type CoreDetail } from "./pure/drive-terminal.ts";
 import { field, isObject, parseJson } from "../../../scripts/pure/json.ts";
 import {
   problemsOf,
@@ -67,51 +67,41 @@ import { versionOf, versionText, type PluginVersion } from "../../../scripts/pur
 import { ended, entry, Failure, statusLine, stop, UsageError } from "../../../scripts/status.ts";
 import {
   childRun,
-  CLONE_LABEL,
-  DEFAULT_RUNS,
   DRIVE_AGENT,
   DRIVE_TAB,
-  driveLabels,
   driveTerminalOf,
-  HELD_LABEL,
-  heldLineOf,
-  KEEP_LABEL,
-  keepLabelOf,
   localIsoOf,
   loopArgv,
   POLL_SECONDS,
   remoteName,
-  RUNS_LABEL,
-  SHOWN_LABEL,
   shownOf,
   spaceOf,
   topicOf,
-  FAILING_LABEL,
-  FAILING_LIMIT_MS,
-  failingOf,
-  failingStep,
-  DEPS_STARTS_LABEL,
-  depsStartsLine,
-  depsStartsOf,
-  movesLine,
-  movesOf,
-  MOVES_LABEL,
-  PLUGIN_LABEL,
-  STOP_LABEL,
-  stopStateOf,
-  UNSTARTED_LABEL,
-  unstartedLine,
-  unstartedOf,
   WINDOW_SILENT,
   windowSilent,
   waitStep,
   type HcAnswer,
-  type HeldLine,
   type WaitAnswer,
   type WokeBy,
   type AppSpace,
   type DriveTerminal,
 } from "./pure/herdr.ts";
+import {
+  changedFrom,
+  DEFAULT_RUNS,
+  depsStartsIn,
+  FAILING_LIMIT_MS,
+  failingStep,
+  KEEP_LABEL,
+  labelsOf,
+  memoryOf,
+  PLUGIN_LABEL,
+  RUNS_LABEL,
+  STOP_LABEL,
+  type HeldLine,
+  type Memory,
+  type MemoryChange,
+} from "./pure/memory.ts";
 import {
   assignedTo,
   byHand,
@@ -380,6 +370,13 @@ const asTerminal = (address: string): RunOptions => ({
   env: environment({ HC_TERMINAL_ID: address }),
 });
 
+const remember = (address: string, change: MemoryChange, options: RunOptions = {}): void => {
+  const labels = labelsOf(change);
+  if (labels.length > 0) {
+    core(["label", address, ...labels], options);
+  }
+};
+
 type Listed = {
   readonly address: string;
   readonly agent?: string | null;
@@ -465,23 +462,20 @@ const runningReport = (
   asked: ReturnType<typeof askedOf>,
   all: readonly AppSpace[],
 ): string | null => {
-  const isDrive = (detail: CoreDetail): boolean => roleOf(detail) === "drive";
-  const before = core<CoreDetail>(["get", address]);
-  if (!isDrive(before)) {
+  const before = memoryOf(core<CoreDetail>(["get", address]));
+  if (before.role !== "drive") {
     return null;
   }
-  const tookBack = stopStateOf(before) === "asked";
-  const relabels = [
-    ...(asked.runs === null ? [] : [`${RUNS_LABEL}=${asked.runs}`]),
-    ...(asked.keep === null ? [] : [`${KEEP_LABEL}=${asked.keep}`, `${HELD_LABEL}=`]),
-    ...(tookBack ? [`${STOP_LABEL}=`] : []),
-  ];
-  if (relabels.length > 0) {
-    core(["label", address, ...relabels]);
-  }
+  const tookBack = before.stop === "asked";
+  remember(address, {
+    ...(asked.runs === null ? {} : { runs: asked.runs }),
+    ...(asked.keep === null ? {} : { keep: asked.keep, held: null }),
+    ...(tookBack ? { stop: null } : {}),
+  });
   const detail = core<CoreDetail>(["get", address]);
-  if (!isDrive(detail)) {
-    core(["label", address, `${STOP_LABEL}=stopped`]);
+  const memory = memoryOf(detail);
+  if (memory.role !== "drive") {
+    remember(address, { stop: "stopped" });
     return null;
   }
   return startText(
@@ -489,8 +483,8 @@ const runningReport = (
       status: "running",
       terminal: address,
       space: spaceOf(all, address)?.name ?? null,
-      runs: countOf(detail.labels?.[RUNS_LABEL]) ?? DEFAULT_RUNS,
-      keep: keepLabelOf(detail),
+      runs: memory.runs,
+      keep: memory.keep,
       tookBack,
       woken: woken(detail),
     },
@@ -568,7 +562,7 @@ const start = (args: readonly string[]): string => {
       focus: false,
     }),
   ]);
-  core(["label", terminal, ...driveLabels(main, runs, keep, plugin)]);
+  remember(terminal, { role: "drive", clone: main, runs, keep, plugin });
   const status = dead === undefined ? "started" : "restarted";
   return statusLine({
     status,
@@ -596,12 +590,13 @@ const stopDrive = (args: readonly string[]): string => {
   const drives = driveTerminalsOf(main);
   const live = liveIn(drives);
   const detail = live === undefined ? null : core<CoreDetail>(["get", live.address]);
-  if (detail === null || roleOf(detail) !== "drive") {
+  const memory = detail === null ? null : memoryOf(detail);
+  if (detail === null || memory?.role !== "drive") {
     refuseSession(drives);
     return statusLine({ status: "none", report: stopText({ status: "none" }) });
   }
-  if (stopStateOf(detail) !== "asked") {
-    core(["label", detail.address, `${STOP_LABEL}=asked`]);
+  if (memory.stop !== "asked") {
+    remember(detail.address, { stop: "asked" });
   }
   return statusLine({
     status: "stopping",
@@ -1155,7 +1150,7 @@ const ambiguousReturned = (
   return { issue: number, url, labels: pick.labels };
 };
 
-type Drive = { readonly own: CoreDetail; readonly main: string };
+type Drive = { readonly main: string; readonly memory: Memory };
 
 const selfOf = (): string => {
   const self = process.env["HC_TERMINAL_ID"];
@@ -1164,14 +1159,15 @@ const selfOf = (): string => {
 
 const driveOf = (self: string, options: RunOptions = {}): Drive => {
   const own = core<CoreDetail>(["get", self], options);
-  const main = own.labels?.[CLONE_LABEL];
-  if (roleOf(own) !== "drive" && stopStateOf(own) === "stopped") {
+  const memory = memoryOf(own);
+  const { role, clone: main, stop: stopState } = memory;
+  if (role !== "drive" && stopState === "stopped") {
     return halt("stopped", "");
   }
-  if (roleOf(own) !== "drive" || main === undefined) {
+  if (role !== "drive" || main === null) {
     return halt("not-drive", `terminal ${self} is not the drive terminal of a clone`);
   }
-  return own.status?.app === SESSION_AGENT ? halt("session", "") : { own, main };
+  return own.status?.app === SESSION_AGENT ? halt("session", "") : { main, memory };
 };
 
 const heldLineFrom = (
@@ -1192,8 +1188,8 @@ const heldLineFrom = (
 
 const localIsoAt = (ms: number): string => localIsoOf(ms, -new Date(ms).getTimezoneOffset());
 
-const labelledOf = (own: CoreDetail): Labelled | null => {
-  const dir = own.labels?.[PLUGIN_LABEL] ?? "";
+const labelledOf = (memory: Memory): Labelled | null => {
+  const dir = memory.plugin ?? "";
   const version = basename(dir);
   return versionOf(version) === null ? null : { version, dir, there: existsSync(dir) };
 };
@@ -1223,7 +1219,9 @@ const updatedTo = (
 };
 
 const stopAsked = (self: string): boolean =>
-  stopStateOf(core<CoreDetail>(["get", self], nobody())) === "asked";
+  memoryOf(core<CoreDetail>(["get", self], nobody())).stop === "asked";
+
+const NO_MOVES: Moves = { seen: null, update: null, come: [] };
 
 type FailedRound = {
   readonly status: "failed";
@@ -1232,7 +1230,7 @@ type FailedRound = {
   readonly failed: readonly FailedItem[];
 };
 
-const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
+const tick = (self: string, { main, memory }: Drive): GoodReport | FailedRound => {
   const closed: Listing[] = [];
   const superseded: Listing[] = [];
   const cut: Listing[] = [];
@@ -1242,7 +1240,7 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
   const started: Started[] = [];
   const failed: FailedItem[] = [];
   try {
-    const runs = countOf(own.labels?.[RUNS_LABEL]) ?? DEFAULT_RUNS;
+    const { runs } = memory;
     const looked = appResult<Spaces>(["ls"]);
     if ("failed" in looked && !windowSilent(looked.failed)) {
       return halt("herdr", looked.failed);
@@ -1295,11 +1293,11 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
     const depsBody = depsDashboardBody(github.issues);
     const lastRun = lastRunOf(depsBody);
     const known = newestKnown(heartbeats, lock, lastRun);
-    const labelled = labelledOf(own);
+    const labelled = labelledOf(memory);
     const stepFor = (copy: Installed, moves: Moves): Step =>
       stepOf(version, labelled, copy, known, moves, Date.now());
     const installed = installedCopy(plugin, main);
-    const keptMoves = seenIn(installed, version.version, movesOf(own));
+    const keptMoves = seenIn(installed, version.version, memory.moves);
     const due = stepFor(installed, keptMoves);
     const state: TickState = {
       runs,
@@ -1308,7 +1306,7 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
       shown: shownOf(all),
       issues: github.issues,
       tries: triesOf(depsBody),
-      depsStarts: depsStartsOf(own, version),
+      depsStarts: depsStartsIn(memory.depsStarts, version),
       version,
       depsVersion: lastRun?.version ?? null,
       behind: due.kind !== "current",
@@ -1323,7 +1321,7 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
       skills,
       installedSkills: skillsHere,
       readySince: readySinceOf(entries),
-      unstarted: unstartedOf(own),
+      unstarted: memory.unstarted,
       unclosed: new Set(),
       nowMs: now,
     };
@@ -1491,7 +1489,7 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
         ? heartbeat.heldUntil
         : null;
     const canStart = planned.starts.length > 0 || planned.shared.length > 0;
-    const labelHeld = heldLineOf(own);
+    const labelHeld = memory.held;
     const keptHeld =
       !stopping &&
       labelHeld !== null &&
@@ -1502,7 +1500,7 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
     const reads = canStart
       ? keptHeld === null
       : needsReading(offered, planned.round.deps, keptWeekly, keptHeldUntil, now);
-    const room = reads ? roomCheck(keepLabelOf(own)) : null;
+    const room = reads ? roomCheck(memory.keep) : null;
     const readAtMs = Date.now();
     const weekly =
       room !== null && "sevenDay" in room
@@ -1533,14 +1531,10 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
           )
         : { starts: [], left: [], passed: planned.passed };
     const tried = new Set<number>();
-    if (held !== null) {
-      if (held !== keptHeld) {
-        core(["label", self, `${HELD_LABEL}=${JSON.stringify(held)}`]);
-      }
-    } else {
-      if (own.labels?.[HELD_LABEL] !== undefined) {
-        core(["label", self, `${HELD_LABEL}=`]);
-      }
+    if (held === null || held !== keptHeld) {
+      remember(self, changedFrom(memory, { held }));
+    }
+    if (held === null) {
       for (const s of [...planned.starts, ...deal.starts]) {
         if (started.length >= planned.round.free || stopAsked(self)) {
           break;
@@ -1555,8 +1549,8 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
           });
         };
         if (s.kind === "deps") {
-          const counted = depsStartsLine(depsStartCounted(handled, planned.round), version);
-          core(["label", self, `${DEPS_STARTS_LABEL}=${counted}`]);
+          const starts = depsStartCounted(handled, planned.round);
+          remember(self, { depsStarts: { version: versionText(version), starts } });
           run();
           continue;
         }
@@ -1574,17 +1568,13 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
     }
     const claimsFailed = failed.filter(({ step }) => step === "claim");
     const unstarted = stillUnstarted(handled, planned, tried);
-    const unstartedText = unstartedLine(
-      new Map([
-        ...unstarted,
-        ...claimsFailed.flatMap(({ issue, error }) =>
-          issue === null ? [] : [[issue, error] as const],
-        ),
-      ]),
-    );
-    if (unstartedText !== (own.labels?.[UNSTARTED_LABEL] ?? "")) {
-      core(["label", self, `${UNSTARTED_LABEL}=${unstartedText}`]);
-    }
+    const unstartedNow = new Map([
+      ...unstarted,
+      ...claimsFailed.flatMap(({ issue, error }) =>
+        issue === null ? [] : [[issue, error] as const],
+      ),
+    ]);
+    remember(self, changedFrom(memory, { unstarted: unstartedNow }));
     failed.push(
       ...[...unstarted].map(([issue, error]): FailedItem => ({
         step: "claim",
@@ -1621,9 +1611,8 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
       due.kind === "update" && !stopping && installed.kind === "installed"
         ? updatedTo(due.to, main, installed, keptMoves, stepFor)
         : { step: due, moves: keptMoves };
-    const movesText = step.kind === "current" ? "" : movesLine(moves);
-    if (!stopping && movesText !== (own.labels?.[MOVES_LABEL] ?? "")) {
-      core(["label", self, `${MOVES_LABEL}=${movesText}`]);
+    if (!stopping) {
+      remember(self, changedFrom(memory, { moves: step.kind === "current" ? NO_MOVES : moves }));
     }
     const needs = !stopping && step.kind === "held" ? { version: step.needs, why: step.why } : null;
     const versions: Versions = {
@@ -1832,11 +1821,11 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
 
 const failingReport = (
   self: string,
-  own: CoreDetail,
+  memory: Memory,
   { error, events, failed }: FailedRound,
   beganMs: number,
 ): FailingReport => {
-  const { status, failing } = failingStep(failingOf(own), { beganMs, endedMs: Date.now(), error });
+  const { status, failing } = failingStep(memory.failing, { beganMs, endedMs: Date.now(), error });
   const sinceMs = Date.parse(failing.since);
   const report: FailingReport = {
     status: "failing",
@@ -1853,7 +1842,7 @@ const failingReport = (
       reportText(report, "events"),
     );
   }
-  core(["label", self, `${FAILING_LABEL}=${JSON.stringify(failing)}`]);
+  remember(self, { failing });
   return report;
 };
 
@@ -1861,18 +1850,16 @@ const roundReport = (self: string, drive: Drive): Report => {
   const beganMs = Date.now();
   const round = tick(self, drive);
   if (round.status === "failed") {
-    return failingReport(self, drive.own, round, beganMs);
+    return failingReport(self, drive.memory, round, beganMs);
   }
-  if (drive.own.labels?.[FAILING_LABEL] !== undefined) {
-    core(["label", self, `${FAILING_LABEL}=`]);
-  }
+  remember(self, changedFrom(drive.memory, { failing: null }));
   return round;
 };
 
 const NONE_SHOWN = "none";
 
-const tellingOf = (shown: string | undefined, key: string | null): Telling => {
-  if (shown === undefined) {
+const tellingOf = (shown: string | null, key: string | null): Telling => {
+  if (shown === null) {
     return "first";
   }
   if (key === null || shown === key) {
@@ -1881,17 +1868,13 @@ const tellingOf = (shown: string | undefined, key: string | null): Telling => {
   return shown === NONE_SHOWN ? "first" : "full";
 };
 
-const toldLine = (self: string, own: CoreDetail, report: Report): string => {
-  const shown = own.labels?.[SHOWN_LABEL];
+const toldLine = (self: string, { shown }: Memory, report: Report): string => {
   const key = report.status === "failing" || report.movesTo !== null ? null : reportKeyOf(report);
   const now = key ?? shown ?? NONE_SHOWN;
-  const labels = [
-    ...(now === shown ? [] : [`${SHOWN_LABEL}=${now}`]),
-    ...(report.status !== "failing" && report.moved !== null ? [`${PLUGIN_LABEL}=${plugin}`] : []),
-  ];
-  if (labels.length > 0) {
-    core(["label", self, ...labels]);
-  }
+  remember(self, {
+    ...(now === shown ? {} : { shown: now }),
+    ...(report.status !== "failing" && report.moved !== null ? { plugin } : {}),
+  });
   return statusLine({
     status: report.status,
     report: reportText(report, tellingOf(shown, key)),
@@ -1920,9 +1903,9 @@ const nobody = (): RunOptions => ({
   ),
 });
 
-const look = (self: string, own: CoreDetail, heldWakes: boolean): WokeBy => {
+const look = (self: string, memory: Memory, heldWakes: boolean): WokeBy => {
   const began = Date.now();
-  const held = heldWakes ? heldLineOf(own) : null;
+  const held = heldWakes ? memory.held : null;
   const heldIn = held === null ? null : Date.parse(held.until) - began;
   const answers: WaitAnswer[] = [];
   for (;;) {
@@ -1954,19 +1937,19 @@ const comeFailedNow = (self: string, moves: Moves, to: string, why: string): Mov
     why: whyOf(`plugin ${to} did not come up: ${why}`),
     atMs: Date.now(),
   });
-  core(["label", self, `${MOVES_LABEL}=${movesLine(failed)}`], nobody());
+  remember(self, { moves: failed }, nobody());
   return failed;
 };
 
-const newerCopy = (self: string, { own, main }: Drive): Copy | null => {
+const newerCopy = (self: string, { main, memory }: Drive): Copy | null => {
   const copies = candidatesOf(
     { version: ownVersion(plugin).version, dir: plugin },
-    labelledOf(own),
+    labelledOf(memory),
     installedCopy(plugin, main),
-    movesOf(own),
+    memory.moves,
     Date.now(),
   );
-  let moves = movesOf(own);
+  let { moves } = memory;
   for (const copy of copies) {
     const why = copy.dir === plugin ? null : upFailure(copy);
     if (why === null) {
@@ -1982,30 +1965,25 @@ const servedBy = (self: string, { version, dir }: Copy): string => {
   if (isObject(parseJson(result.stdout))) {
     return result.stdout;
   }
-  comeFailedNow(self, movesOf(driveOf(self, nobody()).own), version, saidBy(result));
+  comeFailedNow(self, driveOf(self, nobody()).memory.moves, version, saidBy(result));
   return statusLine({ status: "failing", report: "" });
 };
 
 const lastRound = (self: string, report: Report & { readonly status: "stopped" }): string => {
   if (stopAsked(self)) {
-    core(["label", self, `${STOP_LABEL}=stopped`, `${ROLE_LABEL}=`]);
+    remember(self, { stop: "stopped", role: null });
     throw new Halt("stopped", "", reportText(report, "full"));
   }
-  core([
-    "label",
-    self,
-    `${SHOWN_LABEL}=`,
-    ...(report.moved === null ? [] : [`${PLUGIN_LABEL}=${plugin}`]),
-  ]);
+  remember(self, { shown: null, ...(report.moved === null ? {} : { plugin }) });
   return statusLine({ status: "idle", report: reportText(report, "events") });
 };
 
-const rounds = (self: string, first: CoreDetail): string => {
-  let own = first;
+const rounds = (self: string, first: Memory): string => {
+  let memory = first;
   for (;;) {
-    const fresh = own.labels?.[SHOWN_LABEL] === undefined;
-    const by = fresh ? null : look(self, own, failingOf(own) === null);
-    const news = by === "news" || (by === "held" && heldLineOf(own)?.reason === "usage");
+    const fresh = memory.shown === null;
+    const by = fresh ? null : look(self, memory, memory.failing === null);
+    const news = by === "news" || (by === "held" && memory.held?.reason === "usage");
     const drive = driveOf(self);
     const report = roundReport(self, drive);
     if (report.status === "stopped") {
@@ -2015,14 +1993,14 @@ const rounds = (self: string, first: CoreDetail): string => {
     const changed =
       report.status !== "failing" &&
       !moving &&
-      (news || reportKeyOf(report) !== drive.own.labels?.[SHOWN_LABEL]);
+      (news || reportKeyOf(report) !== drive.memory.shown);
     if (fresh || changed || hasEvents(report)) {
-      return toldLine(self, drive.own, report);
+      return toldLine(self, drive.memory, report);
     }
     if (moving) {
       return statusLine({ status: report.status, report: "" });
     }
-    own = driveOf(self, nobody()).own;
+    memory = driveOf(self, nobody()).memory;
   }
 };
 
@@ -2033,7 +2011,7 @@ const serve = (args: readonly string[]): string => {
   const self = selfOf();
   const drive = driveOf(self, nobody());
   const newer = newerCopy(self, drive);
-  return newer === null ? rounds(self, drive.own) : servedBy(self, newer);
+  return newer === null ? rounds(self, drive.memory) : servedBy(self, newer);
 };
 
 const up = (args: readonly string[]): string => {
@@ -2168,7 +2146,7 @@ const main = (argv: readonly string[]): string => {
       throw error;
     }
     if (command === "serve" && error.reason !== "not-drive" && error.reason !== "session") {
-      run(["hc", "label", "--json", selfOf(), `${FAILING_LABEL}=`, `${SHOWN_LABEL}=`]);
+      run(["hc", "label", "--json", selfOf(), ...labelsOf({ failing: null, shown: null })]);
     }
     const message = stopMessage(error.reason, command, error.detail);
     if (command === "up") {

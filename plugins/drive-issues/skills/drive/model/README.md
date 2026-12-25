@@ -46,8 +46,8 @@ definitions of the model instead.
   drive started again, set it back to 0. A drive starts deps only for an issue that both counts show fewer than
   `DEPS_TRIES` times, and otherwise goes on with the issues that are judged. The round that closes a deps tab starts no
   other one.
-- **The plugin versions** (`isStale` in `pick.ts`, `depsStartsOf` in
-  `plugins/drive-issues/skills/drive/scripts/pure/herdr.ts`): each machine has the plugin version its drive runs
+- **The plugin versions** (`isStale` in `pick.ts`, `depsStartsIn` in
+  `plugins/drive-issues/skills/drive/scripts/pure/memory.ts`): each machine has the plugin version its drive runs
   (`version`) and the plugin version of the deps it starts (`depsVersion`), and each issue the version that wrote its
   record. All of them are drawn at the start. A deps run keeps the version it was started with and writes it into its
   record. Two versions read one text differently. So a drive reads an issue as not judged when its text changed since

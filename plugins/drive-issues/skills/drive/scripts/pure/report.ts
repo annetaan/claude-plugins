@@ -7,13 +7,8 @@ import { SETTINGS_PATH } from "../../../../scripts/pure/drive-settings.ts";
 import { DEPS_TRIES } from "../../../../scripts/pure/deps-dashboard.ts";
 import { waitsForOf, type Needs } from "./dashboard.ts";
 import type { LeftIssue } from "./deal.ts";
-import {
-  DEPS_COMMAND,
-  FAILING_LIMIT_MS,
-  POLL_SECONDS,
-  type DriveTerminal,
-  type Start,
-} from "./herdr.ts";
+import { DEPS_COMMAND, POLL_SECONDS, type DriveTerminal, type Start } from "./herdr.ts";
+import { FAILING_LIMIT_MS } from "./memory.ts";
 import { MOVE_RETRY_MS } from "./move.ts";
 import type { AmbiguousIssue, Holding, MissingSkill, PrRef, StartWait, Wait } from "./pick.ts";
 import type { ReturnOutcome } from "./return-comment.ts";

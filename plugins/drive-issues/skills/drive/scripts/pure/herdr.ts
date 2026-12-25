@@ -1,53 +1,23 @@
 import {
+  CLONE_LABEL,
   ISSUE_LABEL,
   ROLE_LABEL,
   roleOf,
   type AgentState,
   type CoreDetail,
 } from "./drive-terminal.ts";
-import type { StaleIssue } from "../../../../scripts/pure/deps-dashboard.ts";
-import { KEEP_DEFAULT, keepOf, type Percent } from "../../../../scripts/pure/room.ts";
+import { field, parseJson } from "../../../../scripts/pure/json.ts";
 import { countOf } from "../../../../scripts/pure/text.ts";
-import { versionOf, versionText, type PluginVersion } from "../../../../scripts/pure/version.ts";
-import type { Failed, Moves } from "./move.ts";
-import type { HeldWhy } from "./report.ts";
 
 export type Kind = "run" | "deps";
 
-export const CLONE_LABEL = "drive-issues.clone";
-export const RUNS_LABEL = "drive-issues.runs";
-export const KEEP_LABEL = "drive-issues.keep";
-export const HELD_LABEL = "drive-issues.held";
-export const SHOWN_LABEL = "drive-issues.shown";
-export const FAILING_LABEL = "drive-issues.failing";
-export const UNSTARTED_LABEL = "drive-issues.unstarted";
-export const DEPS_STARTS_LABEL = "drive-issues.deps-starts";
-
 export const SKILL_LABEL = "drive-issues.skill";
 
-export const PLUGIN_LABEL = "drive-issues.plugin";
-export const MOVES_LABEL = "drive-issues.moves";
-
-export const STOP_LABEL = "drive-issues.stop";
-
-export type StopState = "asked" | "stopped";
-
-export const stopStateOf = (detail: Pick<CoreDetail, "labels">): StopState | null => {
-  const state = detail.labels?.[STOP_LABEL];
-  return state === "asked" || state === "stopped" ? state : null;
-};
-
 export const WINDOW_SILENT = "the window did not answer";
-
-export const FAILING_LIMIT_MS = 30 * 60_000;
-
-export const FAILING_GAP_MS = 10 * 60_000;
 
 export const DRIVE_TAB = "drive-issues";
 
 export const DRIVE_AGENT = "drive-issues";
-
-export const DEFAULT_RUNS = 2;
 
 export const POLL_SECONDS = 120;
 
@@ -199,159 +169,8 @@ export const waitStep = (
     : { status: "wait", seconds: left };
 };
 
-export type HeldLine = HeldWhy & { readonly keep: number; readonly readAt: string };
-
-const percentOf = (value: unknown): Percent | null =>
-  typeof (value as { readonly usedPercent?: unknown } | null | undefined)?.usedPercent === "number"
-    ? (value as Percent)
-    : null;
-
-const isTime = (value: unknown): value is string =>
-  typeof value === "string" && !Number.isNaN(Date.parse(value));
-
-const objectOf = (text: string): Readonly<Record<string, unknown>> | null => {
-  try {
-    const value: unknown = JSON.parse(text);
-    return typeof value === "object" && value !== null
-      ? (value as Readonly<Record<string, unknown>>)
-      : null;
-  } catch {
-    return null;
-  }
-};
-
-const heldLineOfText = (text: string): HeldLine | null => {
-  const value = objectOf(text);
-  if (value === null) {
-    return null;
-  }
-  const { reason, keep, until, readAt, fiveHour, sevenDay } = value;
-  if (typeof keep !== "number" || !isTime(until) || !isTime(readAt)) {
-    return null;
-  }
-  if (reason === "unread") {
-    return { reason, keep, until, readAt };
-  }
-  const seven = percentOf(sevenDay);
-  const five = percentOf(fiveHour);
-  return reason === "usage" && seven !== null && (fiveHour === null || five !== null)
-    ? { reason, keep, until, readAt, fiveHour: five, sevenDay: seven }
-    : null;
-};
-
-export const windowSilent = (text: string): boolean => objectOf(text)?.["error"] === WINDOW_SILENT;
-
-export type Failing = { readonly since: string; readonly last: string; readonly error: string };
-
-export type FailingStep = { readonly status: "again" | "stop"; readonly failing: Failing };
-
-export const failingOf = (detail: CoreDetail): Failing | null => {
-  const text = detail.labels?.[FAILING_LABEL];
-  const value = text === undefined ? null : objectOf(text);
-  if (value === null) {
-    return null;
-  }
-  const { since, last, error } = value;
-  return isTime(since) && isTime(last) && typeof error === "string" ? { since, last, error } : null;
-};
-
-export const failingStep = (
-  kept: Failing | null,
-  round: { readonly beganMs: number; readonly endedMs: number; readonly error: string },
-): FailingStep => {
-  const last = new Date(round.endedMs).toISOString();
-  const failing =
-    kept !== null && round.beganMs - Date.parse(kept.last) <= FAILING_GAP_MS
-      ? { ...kept, last }
-      : { since: last, last, error: round.error };
-  return {
-    status: round.endedMs - Date.parse(failing.since) >= FAILING_LIMIT_MS ? "stop" : "again",
-    failing,
-  };
-};
-
-export const unstartedOf = (detail: CoreDetail): ReadonlyMap<number, string> =>
-  new Map(
-    Object.entries(objectOf(detail.labels?.[UNSTARTED_LABEL] ?? "{}") ?? {}).flatMap(
-      ([text, error]: readonly [string, unknown]) => {
-        const issue = countOf(text);
-        return issue === null || typeof error !== "string" ? [] : [[issue, error] as const];
-      },
-    ),
-  );
-
-export const unstartedLine = (unstarted: ReadonlyMap<number, string>): string =>
-  unstarted.size === 0 ? "" : JSON.stringify(Object.fromEntries(unstarted));
-
-const KEPT_OF_FINGERPRINT = 12;
-
-export const shortFingerprint = (fingerprint: string): string =>
-  fingerprint.slice(0, KEPT_OF_FINGERPRINT);
-
-export const depsStartsOf = (
-  detail: Pick<CoreDetail, "labels">,
-  own: PluginVersion,
-): ReadonlyMap<number, StaleIssue> => {
-  const kept = objectOf(detail.labels?.[DEPS_STARTS_LABEL] ?? "{}");
-  if (kept?.["version"] !== versionText(own)) {
-    return new Map();
-  }
-  return new Map(
-    Object.entries(kept["texts"] ?? {}).flatMap(([text, entry]: readonly [string, unknown]) => {
-      const number = countOf(text);
-      const { fingerprint, starts } = (entry ?? {}) as Readonly<Record<string, unknown>>;
-      return number === null || typeof fingerprint !== "string" || typeof starts !== "number"
-        ? []
-        : [[number, { number, fingerprint, tries: starts }] as const];
-    }),
-  );
-};
-
-export const depsStartsLine = (
-  starts: ReadonlyMap<number, StaleIssue>,
-  own: PluginVersion,
-): string =>
-  JSON.stringify({
-    version: versionText(own),
-    texts: Object.fromEntries(
-      [...starts.values()].map(({ number, fingerprint, tries }) => [
-        number,
-        { fingerprint, starts: tries },
-      ]),
-    ),
-  });
-
-const failedOf = (value: unknown): readonly Failed[] => {
-  const { to, why, atMs } = (value ?? {}) as Readonly<Record<string, unknown>>;
-  return typeof to === "string" &&
-    versionOf(to) !== null &&
-    typeof why === "string" &&
-    typeof atMs === "number"
-    ? [{ to, why, atMs }]
-    : [];
-};
-
-export const movesOf = (detail: Pick<CoreDetail, "labels">): Moves => {
-  const { seen, update, come } = objectOf(detail.labels?.[MOVES_LABEL] ?? "{}") ?? {};
-  return {
-    seen: typeof seen === "string" && versionOf(seen) !== null ? seen : null,
-    update: failedOf(update)[0] ?? null,
-    come: Array.isArray(come) ? come.flatMap(failedOf) : [],
-  };
-};
-
-export const movesLine = (moves: Moves): string =>
-  moves.seen === null && moves.update === null && moves.come.length === 0
-    ? ""
-    : JSON.stringify(moves);
-
-export const heldLineOf = (detail: CoreDetail): HeldLine | null => {
-  const text = detail.labels?.[HELD_LABEL];
-  return text === undefined ? null : heldLineOfText(text);
-};
-
-export const keepLabelOf = (detail: CoreDetail): number =>
-  keepOf(detail.labels?.[KEEP_LABEL] ?? "") ?? KEEP_DEFAULT;
+export const windowSilent = (text: string): boolean =>
+  field(parseJson(text), "error") === WINDOW_SILENT;
 
 const twoDigits = (n: number): string => String(n).padStart(2, "0");
 
@@ -372,19 +191,6 @@ const promptOf = (start: Start): string =>
   start.kind === "deps" ? DEPS_COMMAND : `/${start.skill} ${start.url}`;
 
 export const loopArgv = (script: string): readonly string[] => [script, "loop"];
-
-export const driveLabels = (
-  main: string,
-  runs: number,
-  keep: number,
-  plugin: string,
-): readonly string[] => [
-  `${ROLE_LABEL}=drive`,
-  `${CLONE_LABEL}=${main}`,
-  `${RUNS_LABEL}=${runs}`,
-  `${KEEP_LABEL}=${keep}`,
-  `${PLUGIN_LABEL}=${plugin}`,
-];
 
 export const childRun = (
   main: string,

@@ -1,25 +1,26 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  DEPS_STARTS_LABEL,
-  depsStartsLine,
-  depsStartsOf,
-  FAILING_GAP_MS,
-  FAILING_LABEL,
-  UNSTARTED_LABEL,
-  unstartedLine,
-  unstartedOf,
-  FAILING_LIMIT_MS,
-  failingOf,
-  failingStep,
   POLL_SECONDS,
-  shortFingerprint,
   WAIT_TURN_SECONDS,
   waitStep,
   type HcAnswer,
   type WaitAnswer,
   type DriveTerminal,
 } from "../plugins/drive-issues/skills/drive/scripts/pure/herdr.ts";
+import {
+  DEPS_STARTS_LABEL,
+  depsStartsIn,
+  depsStartsLine,
+  FAILING_GAP_MS,
+  FAILING_LABEL,
+  FAILING_LIMIT_MS,
+  failingStep,
+  memoryOf,
+  shortFingerprint,
+  UNSTARTED_LABEL,
+  unstartedLine,
+} from "../plugins/drive-issues/skills/drive/scripts/pure/memory.ts";
 import { givenBack } from "../plugins/drive-issues/skills/drive/scripts/pure/claim.ts";
 import type { AgentState } from "../plugins/drive-issues/skills/drive/scripts/pure/drive-terminal.ts";
 import {
@@ -52,7 +53,7 @@ import {
 import type { SkillEntry } from "../plugins/drive-issues/scripts/pure/drive-settings.ts";
 import { resolveSkill } from "../plugins/drive-issues/skills/drive/scripts/pure/skills.ts";
 import type { FileTouch } from "../plugins/drive-issues/scripts/pure/deps-record.ts";
-import type { PluginVersion } from "../plugins/drive-issues/scripts/pure/version.ts";
+import { versionText, type PluginVersion } from "../plugins/drive-issues/scripts/pure/version.ts";
 import { wayOf } from "../plugins/drive-issues/skills/drive/scripts/pure/give-back.ts";
 import {
   reportKeyOf,
@@ -227,10 +228,9 @@ test("failingStep starts anew after a gap over FAILING_GAP_MS, measured to the r
   assert.deepEqual([slow.status, slow.failing.since], ["stop", kept.since]);
 });
 
-test("failingOf reads the label failingStep's value was written to, and null from anything else", () => {
+test("memoryOf reads the failing label failingStep's value was written to, and null from anything else", () => {
   const failing = { since: isoAt(0), last: isoAt(1), error: 'a "b"\nc' };
-  const of = (labels: Readonly<Record<string, string>>) =>
-    failingOf({ address: "t1", created_ms: 1, labels });
+  const of = (labels: Readonly<Record<string, string>>) => memoryOf({ labels }).failing;
   assert.deepEqual(of({ [FAILING_LABEL]: JSON.stringify(failing) }), failing);
   assert.equal(of({}), null);
   for (const text of ["x", "null", "{}", JSON.stringify({ ...failing, last: "soon" })]) {
@@ -397,18 +397,18 @@ const OWN: PluginVersion = { version: "0.2.0", released: true };
 const OLDER: PluginVersion = { version: "0.1.0", released: true };
 
 const startedFor = (starts: number, ...issues: readonly OpenIssue[]): TickState["depsStarts"] =>
-  depsStartsOf(
-    {
+  depsStartsIn(
+    memoryOf({
       labels: {
-        [DEPS_STARTS_LABEL]: depsStartsLine(
-          tried(
+        [DEPS_STARTS_LABEL]: depsStartsLine({
+          version: versionText(OWN),
+          starts: tried(
             starts,
             ...issues.map((i) => ({ ...i, fingerprint: shortFingerprint(i.fingerprint) })),
           ),
-          OWN,
-        ),
+        }),
       },
-    },
+    }).depsStarts,
     OWN,
   );
 
@@ -1492,9 +1492,12 @@ test("a start of deps counts for every issue not judged, and a count stays while
 
 test("the label of the starts is read back, and one that is missing, broken or of another version counts none", () => {
   const starts = tried(2, issue(5), issue(6));
-  const line = depsStartsLine(starts, OWN);
+  const line = depsStartsLine({ version: versionText(OWN), starts });
   const read = (text: string | null, own = OWN) =>
-    depsStartsOf({ labels: text === null ? {} : { [DEPS_STARTS_LABEL]: text } }, own);
+    depsStartsIn(
+      memoryOf({ labels: text === null ? {} : { [DEPS_STARTS_LABEL]: text } }).depsStarts,
+      own,
+    );
   assert.deepEqual(read(line), starts);
   assert.deepEqual(read(line, OLDER), new Map());
   assert.deepEqual(read(line, { ...OWN, released: false }), new Map());
@@ -1883,9 +1886,9 @@ test("an issue whose lost run could not be closed is not picked, and holds its f
   assert.deepEqual(of([1]), [3]);
 });
 
-test("unstartedOf reads what unstartedLine writes, and nothing from other text", () => {
+test("memoryOf reads what unstartedLine writes, and nothing from other text", () => {
   const of = (text: string): ReadonlyMap<number, string> =>
-    unstartedOf({ address: "t1", created_ms: 1, labels: { [UNSTARTED_LABEL]: text } });
+    memoryOf({ labels: { [UNSTARTED_LABEL]: text } }).unstarted;
   assert.deepEqual(of(unstartedLine(failedClaims(5, 12))), failedClaims(5, 12));
   assert.equal(unstartedLine(new Map()), "");
   for (const text of ["", "x", "null", "5", '{"x":"e","7":1}']) {

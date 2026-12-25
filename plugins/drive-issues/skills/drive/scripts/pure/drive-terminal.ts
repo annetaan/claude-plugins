@@ -4,6 +4,7 @@ export type Role = "drive" | "run" | "deps";
 
 export const ROLE_LABEL = "drive-issues.role";
 export const ISSUE_LABEL = "drive-issues.issue";
+export const CLONE_LABEL = "drive-issues.clone";
 
 export type CoreDetail = {
   readonly address: string;
@@ -20,7 +21,7 @@ export type CoreDetail = {
   readonly labels?: Readonly<Record<string, string>>;
 };
 
-export const roleOf = (detail: CoreDetail): Role | null => {
+export const roleOf = (detail: Pick<CoreDetail, "labels">): Role | null => {
   const role = detail.labels?.[ROLE_LABEL];
   return role === "drive" || role === "run" || role === "deps" ? role : null;
 };
