@@ -50,7 +50,7 @@ import {
   triesOf,
   type DepsLock,
 } from "../../../scripts/pure/deps-dashboard.ts";
-import { CLONE_LABEL, ROLE_LABEL, type CoreDetail } from "./pure/drive-terminal.ts";
+import { CLONE_LABEL, otherProgramOf, ROLE_LABEL, type CoreDetail } from "./pure/drive-terminal.ts";
 import { field, isObject, parseJson } from "../../../scripts/pure/json.ts";
 import {
   problemsOf,
@@ -277,8 +277,8 @@ serve   Takes no argument. It has no time limit: it returns once there is someth
         "failing"     the round failed, and the next call tries again. The report is empty when the serve of a newer
                       version printed no JSON object.
 up      {"status":"up","version"}: this copy runs in the terminal of a drive, with this plugin version. It takes no
-        argument, changes nothing and prints no stop: anywhere else, and in a drive opened as a session, it exits 1. The
-        serve of an older version gives it ${UP_LIMIT_MS / 1000} seconds to answer.
+        argument, changes nothing and prints no stop: anywhere else it exits 1. The serve of an older version gives it
+        ${UP_LIMIT_MS / 1000} seconds to answer.
 loop    Takes no argument and prints text, each report and message of serve under the local time. It calls serve again
         and again: at once after a report, and after ${POLL_SECONDS / 60} minutes when serve printed no JSON object. It ends with exit 0
         on the stops stopped and not-drive. On any other stop it waits for a line, typed in the tab or sent by start or
@@ -439,11 +439,10 @@ const driveTerminalsOf = (main: string): readonly Listed[] =>
 const liveIn = (drives: readonly Listed[]): Listed | undefined =>
   drives.find(({ agent }) => agent === DRIVE_AGENT);
 
-const SESSION_AGENT = "claude-code";
-
-const refuseSession = (drives: readonly Listed[]): void => {
-  if (drives.some(({ agent }) => agent === SESSION_AGENT)) {
-    halt("session", "");
+const refuseOccupied = ({ address }: Listed): void => {
+  const program = otherProgramOf(core<CoreDetail>(["get", address]));
+  if (program !== null) {
+    halt("occupied", `${program} in terminal ${address}`);
   }
 };
 
@@ -534,11 +533,13 @@ const start = (args: readonly string[]): string => {
   if (report !== null) {
     return statusLine({ status: "running", report });
   }
-  refuseSession(drives);
+  const dead = drives.find((drive) => drive !== live);
+  if (dead !== undefined) {
+    refuseOccupied(dead);
+  }
   if ("problems" in driveRuns) {
     return halt("settings", problemsOf([driveRuns]).join("; "));
   }
-  const dead = drives.find((drive) => drive !== live);
   if (dead !== undefined) {
     core(["kill", dead.address]);
   }
@@ -590,12 +591,10 @@ const stopDrive = (args: readonly string[]): string => {
   if (main === null) {
     return halt("not-a-clone", "");
   }
-  const drives = driveTerminalsOf(main);
-  const live = liveIn(drives);
+  const live = liveIn(driveTerminalsOf(main));
   const detail = live === undefined ? null : core<CoreDetail>(["get", live.address]);
   const memory = detail === null ? null : memoryOf(detail);
   if (detail === null || memory?.role !== "drive") {
-    refuseSession(drives);
     return statusLine({ status: "none", report: stopText({ status: "none" }) });
   }
   if (memory.stop !== "asked") {
@@ -1161,8 +1160,7 @@ const selfOf = (): string => {
 };
 
 const driveOf = (self: string, options: RunOptions = {}): Drive => {
-  const own = core<CoreDetail>(["get", self], options);
-  const memory = memoryOf(own);
+  const memory = memoryOf(core<CoreDetail>(["get", self], options));
   const { role, clone: main, stop: stopState } = memory;
   if (role !== "drive" && stopState === "stopped") {
     return halt("stopped", "");
@@ -1170,7 +1168,7 @@ const driveOf = (self: string, options: RunOptions = {}): Drive => {
   if (role !== "drive" || main === null) {
     return halt("not-drive", `terminal ${self} is not the drive terminal of a clone`);
   }
-  return own.status?.app === SESSION_AGENT ? halt("session", "") : { main, memory };
+  return { main, memory };
 };
 
 const heldLineFrom = (
@@ -2331,7 +2329,7 @@ const main = (argv: readonly string[]): string => {
     if (!(error instanceof Halt)) {
       throw error;
     }
-    if (command === "serve" && error.reason !== "not-drive" && error.reason !== "session") {
+    if (command === "serve" && error.reason !== "not-drive") {
       run(["hc", "label", "--json", selfOf(), ...labelsOf({ failing: null, shown: null })]);
     }
     const message = stopMessage(error.reason, command, error.detail);

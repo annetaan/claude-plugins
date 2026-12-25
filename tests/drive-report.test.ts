@@ -625,8 +625,8 @@ test("each stop says what it means and what to do after start and after serve, w
         has(text, "/drive-issues:drive starts a new drive.");
         has(text, "Nothing typed in this tab starts a round again, and you can close the tab.");
         hasNot(text, "Fix it");
-      } else if (reason === "session") {
-        has(text, "Once its runs are done, close its tab and run /drive-issues:drive.");
+      } else if (reason === "occupied") {
+        has(text, "End that program or close the tab, then run /drive-issues:drive again.");
         hasNot(text, "Fix it");
       } else if (during === "start") {
         has(text, "Fix it and run /drive-issues:drive again.");

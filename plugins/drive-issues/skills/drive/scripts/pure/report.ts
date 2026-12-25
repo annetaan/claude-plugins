@@ -697,7 +697,7 @@ export type StopReason =
   | "herdr"
   | "failing"
   | "stopped"
-  | "session";
+  | "occupied";
 
 export type Subcommand = "start" | "stop" | "serve" | "up" | "loop";
 
@@ -710,7 +710,8 @@ export const STOP_MEANINGS: Readonly<Record<StopReason, string>> = {
   herdr: "Herdr.app or herdr-core refused a step, or Herdr.app is not running",
   failing: `its rounds have failed for ${FAILING_LIMIT_MS / 60_000} minutes`,
   stopped: "it was asked to stop, and none of its runs is left",
-  session: "a Claude Code session runs in the drive's tab, and the drive is a program",
+  occupied:
+    "another program runs in the tab of a drive that has ended, and a new drive would end it",
 };
 
 const LOOK_AGAIN =
@@ -730,8 +731,8 @@ const remedyOf = (reason: StopReason, during: Subcommand): string => {
       return "Start the drive with /drive-issues:drive: serve runs only in its tab.";
     case "stopped":
       return "/drive-issues:drive starts a new drive. Nothing typed in this tab starts a round again, and you can close the tab.";
-    case "session":
-      return "Once its runs are done, close its tab and run /drive-issues:drive.";
+    case "occupied":
+      return "End that program or close the tab, then run /drive-issues:drive again.";
     case "settings":
       return `/drive-issues:settings sets the file up or mends it in a pull request. ${FIXES[during]}`;
     default:

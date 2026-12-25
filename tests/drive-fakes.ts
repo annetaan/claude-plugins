@@ -15,6 +15,8 @@ export type Terminal = {
   status: { app?: string; state: string; kind?: string; msg?: string } | null;
   status_ms?: number;
   created_ms?: number;
+  pid?: number;
+  foreground?: { name: string; pid: number } | null;
   labels: Record<string, string>;
   argv?: string[];
   screen?: string;

@@ -22,7 +22,10 @@ import {
   unstartedLine,
 } from "../plugins/drive-issues/skills/drive/scripts/pure/memory.ts";
 import { givenBack } from "../plugins/drive-issues/skills/drive/scripts/pure/claim.ts";
-import type { AgentState } from "../plugins/drive-issues/skills/drive/scripts/pure/drive-terminal.ts";
+import {
+  otherProgramOf,
+  type AgentState,
+} from "../plugins/drive-issues/skills/drive/scripts/pure/drive-terminal.ts";
 import {
   candidatesOf,
   cutAtOf,
@@ -2497,4 +2500,11 @@ test("judgedOf and takenByHandOf give what the round holds, also while a stop is
     assert.deepEqual(round.judged, judged);
     assert.deepEqual(round.takenByHand, takenByHand);
   }
+});
+
+test("another program is one in the foreground that is not the terminal's own process", () => {
+  assert.equal(otherProgramOf({ pid: 100, foreground: { name: "vim", pid: 200 } }), "vim");
+  assert.equal(otherProgramOf({ pid: 100, foreground: { name: "zsh", pid: 100 } }), null);
+  assert.equal(otherProgramOf({ pid: 100, foreground: null }), null);
+  assert.equal(otherProgramOf({ pid: 100 }), null);
 });

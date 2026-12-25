@@ -198,7 +198,8 @@ after them: no tab is closed, nothing is handed back, and after 15 minutes the d
 over. Fix what it names, then run `/drive-issues:drive` in any session of the clone, or type something in the drive's tab
 and press Enter. It then looks again and goes on with its runs. `/drive-issues:drive stop` makes it look again too, to
 end. Ctrl+C in its tab, or Ctrl+D while it waits, ends the program: the next `/drive-issues:drive` then ends its runs and
-opens a new drive.
+opens a new drive. While another program runs in that tab, it ends nothing, opens no drive and names the program: end
+that program or close the tab first.
 
 The runs of `annetaan:ex-workflow` need `express: true` and `decisions: issue` or `decisions: pr` in
 `.claude/annetaan-settings.md` ([its settings file](../annetaan/README.md#the-settings-file)). The drive does not read

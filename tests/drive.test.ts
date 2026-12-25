@@ -40,7 +40,7 @@ import {
 } from "../plugins/drive-issues/scripts/pure/deps-dashboard.ts";
 import { pause } from "../plugins/drive-issues/scripts/clock.ts";
 import type { MacSleep } from "../plugins/drive-issues/scripts/pmset.ts";
-import { MOVE_RETRY_MS, whyOf } from "../plugins/drive-issues/skills/drive/scripts/pure/move.ts";
+import { MOVE_RETRY_MS } from "../plugins/drive-issues/skills/drive/scripts/pure/move.ts";
 import {
   heartbeatAt,
   renderHeartbeat,
@@ -133,7 +133,6 @@ answerInProcess(commands.bin, fakes, {
     return result;
   },
 });
-const { saidBy } = await import("../plugins/drive-issues/scripts/command.ts");
 const { room } = await import("../plugins/drive-issues/scripts/room.ts");
 const { addWorktree } = await import("../plugins/annetaan/scripts/worktrees.ts");
 const { drive: runDrive } = await import("../plugins/drive-issues/skills/drive/scripts/drive.ts");
@@ -5356,41 +5355,66 @@ test("start and stop find a drive whose agent is drive", () => {
   assert.deepEqual(hcCalls(again.calls, "kill"), [["kill", "--json", "t1"]]);
 });
 
-const asSession = (terminal: Terminal): Terminal => ({
-  ...terminal,
-  agent: "claude-code",
-  status: { app: "claude-code", state: "working" },
+const PROGRAMS = [
+  { agent: "claude-code", name: "claude", status: { app: "claude-code", state: "working" } },
+  { agent: null, name: "vim", status: null },
+] as const;
+
+test("start ends no tab of an ended drive that runs another program, whichever it is", () => {
+  for (const { agent, name, status } of PROGRAMS) {
+    stoppable({
+      terminals: [
+        { ...drive(), agent, status, pid: 100, foreground: { name, pid: 200 } },
+        child("t3", "run", 6, true, "working"),
+        child("t4", "run", 7, false, null),
+      ],
+    });
+    const { terminals } = fakeState();
+    for (const args of [["start"], ["start", "runs=3", "keep=20"]]) {
+      const got = ran(args, "t0");
+      assert.deepEqual(got.out, {
+        status: "stop",
+        reason: "occupied",
+        message: stopMessage("occupied", "start", `${name} in terminal t1`),
+      });
+      for (const command of ["kill", "rm", "label"]) {
+        assert.deepEqual(hcCalls(got.calls, command), []);
+      }
+      assert.ok(!got.calls.some((call) => call[1] === "do"));
+      assert.deepEqual(fakeState().terminals, terminals);
+    }
+    changed("t1", (t) => ({
+      ...t,
+      agent: null,
+      status: null,
+      foreground: { name: "zsh", pid: 100 },
+    }));
+    const again = ran(["start"], "t0");
+    assert.equal(again.out["status"], "restarted");
+    assert.deepEqual(hcCalls(again.calls, "kill"), [["kill", "--json", "t1"]]);
+  }
 });
 
-test("start and stop leave a drive opened as a session and its runs as they are and say what to do", () => {
+test("start keeps a live drive, whose own program is in the foreground of its tab", () => {
   stoppable({
-    terminals: [
-      asSession(drive()),
-      child("t3", "run", 6, true, "working"),
-      child("t4", "run", 7, false, null),
-    ],
+    terminals: [{ ...drive(), pid: 100, foreground: { name: "node", pid: 200 } }],
   });
-  const { terminals } = fakeState();
-  for (const [args, during] of [
-    [["start"], "start"],
-    [["start", "runs=3", "keep=20"], "start"],
-    [["stop"], "stop"],
-  ] as const) {
-    const got = ran(args, "t0");
-    assert.deepEqual(got.out, {
-      status: "stop",
-      reason: "session",
-      message: stopMessage("session", during, ""),
+  const got = ran(["start"], "t0");
+  assert.equal(got.out["status"], "running");
+  assert.deepEqual(hcCalls(got.calls, "kill"), []);
+});
+
+test("stop finds no drive in a tab that runs another program, and writes nothing", () => {
+  for (const { agent, name, status } of PROGRAMS) {
+    stoppable({
+      terminals: [{ ...drive(), agent, status, pid: 100, foreground: { name, pid: 200 } }],
     });
-    assert.match(
-      String(got.out["message"]),
-      /^Once its runs are done, close its tab and run \/drive-issues:drive\.$/mu,
-    );
-    assert.ok(!got.calls.some((call) => call[1] === "do"));
-    assert.deepEqual(fakeState().terminals, terminals);
+    const before = fakeState();
+    const got = stopDrive();
+    assert.equal(got.out["status"], "none");
+    assert.deepEqual(fakeState(), before);
+    assert.deepEqual(ghLines(got.calls), []);
   }
-  saveFake({ ...fakeState(), terminals: [] });
-  assert.equal(ran(["start"], "t0").out["status"], "started");
 });
 
 test("start and stop wake a drive in error, and send nothing to any other", () => {
@@ -5888,23 +5912,6 @@ test("up answers in a drive's terminal with the version of its copy, and fails a
     assert.equal(got.status, 1);
     assert.equal(got.stdout, "");
   }
-});
-
-test("up and serve refuse a drive opened as a session, and an older version tells the whole reason", () => {
-  oldDriveWith({});
-  changed("t1", asSession);
-  const before = fakeState();
-  const served = ran(["serve"]);
-  assert.deepEqual([served.out["status"], served.out["reason"]], ["stop", "session"]);
-  const refused = called(["up"], "t1");
-  assert.deepEqual([refused.status, refused.stdout], [1, ""]);
-  assert.deepEqual(fakeState(), before);
-  assert.deepEqual(ghLines(served.calls), []);
-  const why =
-    "a Claude Code session runs in the drive's tab, and the drive is a program. Once its runs are done, close its tab and run /drive-issues:drive.";
-  const { stdout, stderr } = refused;
-  const built = `plugin 10.1000.1000 did not come up: ${saidBy({ code: 1, stdout, stderr })}`;
-  assert.equal(whyOf(built), `plugin 10.1000.1000 did not come up: exit 1: drive: ${why}`);
 });
 
 const HOLDING_LINE = /^- \S+\/issues\/(?<by>[0-9]+) holds back (?<count>[0-9]+): (?<held>.+)$/gmu;
