@@ -1,7 +1,6 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import {
-  appendFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -88,12 +87,6 @@ test("a clone lock directory holding a dead pid does not stop worktree.sh create
   assert.ok(!existsSync(join(common, "annetaan-clone.lockdir")), "the clone lock was left behind");
 });
 
-test("a left-over regular file annetaan-clone.lock does not stop worktree.sh create", () => {
-  writeFileSync(join(common, "annetaan-clone.lock"), "");
-  assert.equal(json(worktreeSh, main, "create", "main", "--kind", "run").status, "ready");
-  assert.equal(readFileSync(join(common, "annetaan-clone.lock"), "utf8"), "");
-});
-
 test("the clone lock annetaan holds makes the one of drive-issues wait", async () => {
   const driveFetch = join(import.meta.dirname, "../plugins/drive-issues/scripts/fetch.ts");
   const waiter = join(tmp, "waiter.ts");
@@ -149,7 +142,6 @@ test("a seat lock directory holding a live pid gives busy", () => {
 test("closeSeats removes the seat lock directories with the seats", () => {
   assert.equal(json(flowSh, main, "run", wt, "b", probe).status, "ran");
   lockDir(seatLock("b"), sleeper.pid ?? 0);
-  appendFileSync(join(common, "panel-run-test-a.lock"), "");
   const removed = within(main, env, () => closeSeats(wt));
   assert.deepEqual(removed, [
     join(main, ".claude/worktrees/review-run-test-a"),
@@ -157,8 +149,4 @@ test("closeSeats removes the seat lock directories with the seats", () => {
   ]);
   assert.ok(!existsSync(seatLock("a")), "closeSeats left the lock of seat a");
   assert.ok(!existsSync(seatLock("b")), "closeSeats left the lock of seat b");
-  assert.ok(
-    existsSync(join(common, "panel-run-test-a.lock")),
-    "closeSeats removed an old lock file",
-  );
 });

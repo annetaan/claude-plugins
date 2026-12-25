@@ -520,7 +520,7 @@ The file may also carry a `runners:` block, one indented `<role>: agy` or `<role
 `workflow-design`, `workflow-design-reviewer` and `issue-planner`. `agy` runs that agent on the
 Antigravity CLI `agy` when `agy` can take the run, and on the Claude agent of the level otherwise. `claude` never uses
 `agy`. A role the block leaves out, or every role when there is no file, gets its default: `claude` for
-`workflow-design` and `agy` for the other two. A file with a top-level `runner:` line, one of these
+`workflow-design` and `agy` for the other two. A file with one of these
 roles named twice or a value other than `agy` or `claude` for one of them is ignored with a warning, as a bad level is,
 and the run goes on at `standard` with the default runners. A line for any other role is skipped alone, with a warning
 that names the roles you can use, and the rest of the file counts. `level=<level>` does not change the runners, and

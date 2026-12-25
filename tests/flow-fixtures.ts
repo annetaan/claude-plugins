@@ -62,7 +62,7 @@ export const issueReads = (
 };
 
 export const env = {
-  ...Object.fromEntries(Object.entries(process.env).filter(([key]) => key !== "HC_TERMINAL_ID")),
+  ...process.env,
   PATH: `${issueBin}:${process.env["PATH"] ?? ""}`,
   HOME: home,
   GIT_CONFIG_NOSYSTEM: "1",
