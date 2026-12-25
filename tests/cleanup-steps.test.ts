@@ -131,7 +131,7 @@ test("a detached HEAD that no ref on origin holds loses commits", () => {
 test("targetKind takes run-* and propose-* and nothing else", () => {
   assert.equal(targetKind("run-2026-01-01-0000"), "run");
   assert.equal(targetKind("propose-x-2"), "propose");
-  for (const name of ["review-run-x-a", "task-1", "run-", "run-a/b"]) {
+  for (const name of ["seat-run-x-a", "task-1", "run-", "run-a/b"]) {
     assert.equal(targetKind(name), null);
   }
 });

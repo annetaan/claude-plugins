@@ -326,7 +326,7 @@ Every run from an issue that got past the start message ends here, finished or s
 - **the `.worktreeinclude` pull request URL**, when **Sharing `.worktreeinclude`** opened or updated one, and that `/annetaan:cleanup <its number>` removes its worktree once it is merged or closed
 - **the decisions**, when **The decisions** in `finish.md` ran: under `issue` the URL of each issue in `filed`, under `pr` each title in `reported`, which the pull request body holds under `## Run decisions`, each on a line of its own, or that no decision fell in the five areas, or the stop message it kept
 - **the approved decisions**, in mode `ask`: each `approved by the user: ` reason of the round files under `<WORKDIR>/review/`, one line each, or that none came up. The pull request body carries them under `## Approved decisions`
-- **the worktree `<WT>`**, and that the work report lives under it until cleanup, and the review seat worktrees beside it, `review-<name of WT>-<seat>`, which the same cleanup removes. The probes of the seats are under `<WORKDIR>/seats/`
+- **the worktree `<WT>`**, and that the work report lives under it until cleanup, and the review seat worktrees beside it, `seat-<name of WT>-<seat>`, which the same cleanup removes. The probes of the seats are under `<WORKDIR>/seats/`
 - **the path of the work report** (`<WORKDIR>/log.md`), which opens in an editor with the screenshots inline
 - the review files, under `<WORKDIR>/review/`
 - the screenshot paths, when the change shows on screen

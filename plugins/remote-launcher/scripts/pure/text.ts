@@ -45,6 +45,8 @@ export const squeeze = (text: string): string =>
     .filter((piece) => piece !== "")
     .join(" ");
 
+export const byName = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
 const POSITIVE = /^[1-9][0-9]*$/u;
 
 export const countOf = (text: string | undefined): number | null =>

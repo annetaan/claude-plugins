@@ -25,11 +25,11 @@ import {
   write,
   wt,
 } from "./flow-fixtures.ts";
-import { closeSeats } from "../plugins/annetaan/scripts/flow.ts";
+import { closeSeats } from "../plugins/annetaan/scripts/seats.ts";
 import { within } from "./within.ts";
 
-const a = join(main, ".claude/worktrees/review-run-test-a");
-const b = join(main, ".claude/worktrees/review-run-test-b");
+const a = join(main, ".claude/worktrees/seat-run-test-a");
+const b = join(main, ".claude/worktrees/seat-run-test-b");
 
 const notZero = (...args: readonly string[]): void => {
   assert.notEqual(startFlow(...args).status, 0, `flow.sh ${args.join(" ")} exited 0`);
@@ -202,7 +202,7 @@ const closed = (): readonly string[] => within(main, env, () => closeSeats(wt));
 
 const noSeatRegistered = (): void => {
   assert.ok(
-    !git(main, "worktree", "list", "--porcelain").includes("review-"),
+    !git(main, "worktree", "list", "--porcelain").includes("seat-"),
     "closeSeats left a registered seat",
   );
 };
@@ -245,7 +245,7 @@ test("a trailing slash in <WT> changes nothing, a relative <WT> and a wrong argu
   dirty();
   const p = probe("a", "ok", "true");
   assert.equal(startFlowJson("run", `${wt}/`, "a", p).status, "ok");
-  assert.ok(isDir(a) && !existsSync(join(wt, "review--a")), "a seat landed in the wrong place");
+  assert.ok(isDir(a) && !existsSync(join(wt, "seat--a")), "a seat landed in the wrong place");
   notZero("run", "relative/wt", "a", p);
   notZero("open", wt);
   notZero("run", wt, "a");

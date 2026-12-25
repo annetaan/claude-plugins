@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  byName,
   DIGIT,
   escapeRegExp,
   splitLines,
@@ -43,4 +44,11 @@ test("WORD, DIGIT and wordBoundary treat Japanese as word characters", () => {
 test("escapeRegExp makes every pattern character literal", () => {
   const text = "a.b*c?(d)[e]{f}|g\\h^$/+";
   assert.ok(new RegExp(`^${escapeRegExp(text)}$`, "u").test(text));
+});
+
+test("byName orders by code unit, upper case before lower case", () => {
+  assert.equal(byName("a", "b"), -1);
+  assert.equal(byName("a", "a"), 0);
+  assert.equal(byName("b", "a"), 1);
+  assert.deepEqual(["b", "a", "B", "A"].toSorted(byName), ["A", "B", "a", "b"]);
 });
