@@ -190,7 +190,7 @@ go on to **The branch** in the same turn, without waiting for an answer. The sta
 - the tasks of `<WORKDIR>/plan.md`, one line each with its `Reason:` line, and that each task becomes one commit on the branch, reviewed on its own
 - the name of the new branch, and `base: <base>`
 - the worktree `<WT>`, and that `<MAIN>` is not touched, except for the lines the answers added to `.worktreeinclude`. When **Sharing `.worktreeinclude`** in `worktree.md` opened or updated a pull request, its URL, and that it is the user's to merge
-- that `<WT>` holds the ignored files `.worktreeinclude` names, the ones `ready` copied and the ones the Copy answers copied, and that the worker prepares the rest the tests need, such as dependencies, and records the steps in its evidence file
+- that `<WT>` holds the ignored files `.worktreeinclude` names, the ones `worktree.sh create` copied and the ones the Copy answers copied, and that the worker prepares the rest the tests need, such as dependencies, and records the steps in its evidence file
 - `level <level> (<source>)`, the model and effort it gives the design session, the implementation session and the review seats, how many seats the level runs, and that `level=<level>` on a new run changes it. When `designSession.runner` is `agy`, also that the design session runs on the Antigravity CLI, and when the design reviewer ran on `agy`, that it did, and that the level's model and effort do not apply to either on `agy`
 - the issue's URL, that it carries `doing` (`driving` under a drive) and is assigned to you, and that `Closes #<n>`
   heads the pull request body, which closes it when the pull request merges into the default branch

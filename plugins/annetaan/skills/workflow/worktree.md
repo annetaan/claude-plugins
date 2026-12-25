@@ -40,7 +40,7 @@ A run from an issue works in a git worktree of its own, `.claude/worktrees/run-<
 
    **`.git/info/exclude` carries the ignore; `.gitignore` is never edited.**
 
-   - `ready`: keep `worktree` as `<WT>`, `name` as `<name>` and `base` as `<base>`. Then act on the four lists it carries.
+   - `ok`: keep `worktree` as `<WT>`, `name` as `<name>` and `base` as `<base>`. Then act on the four lists it carries.
      - `ignored` not empty: `create` added these paths to `.git/info/exclude`, because that file had no line for them. Print `ignored <paths>` once, adding that `.git/info/exclude` stays in the clone and commits nothing.
      - `copied` not empty: print `copied <paths>` once.
      - `notIgnored` not empty: say once that `<MAIN>/.worktreeinclude` lists these files but `<WT>` does not ignore them, so they were not copied. A `.gitignore` rule that only `<MAIN>`'s working tree has is the usual cause.
@@ -124,7 +124,7 @@ In a run from an issue whose `flow.sh begin` printed `ok`, take **Recording a st
    <plugin>/scripts/cleanup.sh run <name>
    ```
 
-   - `done`: go on.
+   - `ok`: go on.
    - `stop`, `discard` among them: quote `message`, name `<WT>`, and point to `/annetaan:cleanup`.
 
 The reasons: a feasibility of "no" or "conditional" the user does not pursue, an open question whose answer ends the flow, a design session on `agy` that failed (a non-zero exit of `agy-agent.sh`, a `resume` that did not answer) or changed the tree, the user saying stop, and the two ends that are no stop: the run cut its issue into planned issues, or closed it because nothing was left (`cut.md`, **Nothing left** in `from-issue.md`). Design sessions never change code, so the session never passes `--discard` here. The session never decides on `--force` from git's message text or from `git status`: `run` decides, from the submodules of `<WT>`.

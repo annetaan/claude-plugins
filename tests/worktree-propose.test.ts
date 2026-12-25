@@ -114,7 +114,7 @@ type Created = { readonly name: string; readonly worktree: string };
 
 const create = (main: string, kind: "run" | "propose"): Created => {
   const out = printed(main, "create", "main", "--kind", kind);
-  assert.equal(out.status, "ready", JSON.stringify(out));
+  assert.equal(out.status, "ok", JSON.stringify(out));
   return out as unknown as Created;
 };
 
@@ -227,7 +227,7 @@ test("propose opens a pull request from <prefix>/<stamp>", () => {
   const body = bodyFile(root);
   const branch = `settings/${stampOf(wt.name)}`;
   assert.deepEqual(printed(main, ...proposeArgs(wt.name, "ROADMAP.md", body)), {
-    status: "opened",
+    status: "ok",
     branch,
     number: 42,
     url: pullUrl(42),
@@ -263,7 +263,7 @@ test("propose commits an ignored new file", () => {
   writeFileSync(join(wt.worktree, path), "---\nlevel: high\n---\n");
   writeFileSync(join(answers, "create-url"), `${pullUrl(8)}\n`);
   const out = printed(main, ...proposeArgs(wt.name, path, bodyFile(root)));
-  assert.equal(out.status, "opened", JSON.stringify(out));
+  assert.equal(out.status, "ok", JSON.stringify(out));
   const branch = `settings/${stampOf(wt.name)}`;
   assert.equal(git(origin, "show", `${branch}:${path}`), "---\nlevel: high\n---\n");
   assert.equal(git(origin, "diff", "--name-only", `main..${branch}`).trim(), path);
@@ -278,7 +278,7 @@ test("propose stops unchanged when the file equals origin", () => {
   assert.equal(git(wt.worktree, "branch", "--list", "settings/*"), "");
   assert.equal(git(wt.worktree, "status", "--porcelain"), "");
   assert.deepEqual(ghCalls(), []);
-  assert.equal(cleanup(main, "run", wt.name).status, "done");
+  assert.equal(cleanup(main, "run", wt.name).status, "ok");
 });
 
 test("propose stops exists when a proposal is open", () => {
@@ -351,7 +351,7 @@ test("propose carries on with the pull request gh pr view finds", () => {
     ...proposeArgs(wt.name, "ROADMAP.md", bodyFile(root), "worktreeinclude"),
   );
   assert.deepEqual(out, {
-    status: "opened",
+    status: "ok",
     branch: `worktreeinclude/${stampOf(wt.name)}`,
     number: 31,
     url: pullUrl(31),

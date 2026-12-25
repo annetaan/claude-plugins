@@ -323,7 +323,7 @@ in the repository's commit style, as `git log` shows it.
 It commits the settings file alone on `settings/<stamp>`, pushes it and opens a pull request that is never a draft. Act on
 what it prints:
 
-- `opened`: go on to **Report to the user** with `url`.
+- `ok`: go on to **Report to the user** with `url`.
 - `unchanged`: say that the file is the same as on `<base>`, and take **Ending with nothing changed** in
   `<skills>/workflow/worktree.md`.
 - `exists`: give `url`, say that merging or closing it is the user's job, that the commit is on `branch` in `<WT>` and

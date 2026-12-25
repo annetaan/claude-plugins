@@ -579,7 +579,7 @@ const runCleanup = (name: string, discard: boolean): string => {
   const update = applyUpdate(main, out.update);
   const deleted = deleteReports(main, oldReports(stampedIn(join(main, "work-reports"))));
   return statusLine({
-    status: "done",
+    status: "ok",
     worktree: removal.worktree,
     branch: branch === null ? null : branch.branch,
     update: update.update,

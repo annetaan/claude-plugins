@@ -19,7 +19,7 @@ test("6 parallel creates against a moved origin all print ready on origin's tip"
   created = runs.map((run, i) => {
     assert.equal(run.code, 0, `create ${i + 1} exited non-zero: ${run.stderr} ${run.stdout}`);
     const d = JSON.parse(run.stdout) as Created;
-    assert.equal(d.status, "ready", `create ${i + 1} status: ${run.stdout}`);
+    assert.equal(d.status, "ok", `create ${i + 1} status: ${run.stdout}`);
     assert.equal(d.head, tip, `create ${i + 1} head is not origin's tip: ${run.stdout}`);
     return d;
   });

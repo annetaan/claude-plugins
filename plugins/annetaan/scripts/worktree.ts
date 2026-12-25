@@ -110,7 +110,7 @@ const create = (base: string, kind: Kind): string => {
     });
   }
   return statusLine({
-    status: "ready",
+    status: "ok",
     main,
     worktree: wt,
     name,
@@ -272,7 +272,7 @@ const propose = (name: string, base: string, proposed: ProposeText): string => {
   switch (result.kind) {
     case "opened":
       return statusLine({
-        status: "opened",
+        status: "ok",
         branch: result.branch,
         number: result.number,
         url: result.url,

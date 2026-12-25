@@ -82,7 +82,7 @@ test(`${RUNS} creates of annetaan, ${RUNS} of drive-issues and ${RUNS} settings 
     {
       what: "create of annetaan",
       args: () => [join(scripts, "worktree.sh"), "create", "main", "--kind", "run"],
-      good: (d) => d["status"] === "ready" && d["head"] === tip,
+      good: (d) => d["status"] === "ok" && d["head"] === tip,
     },
     {
       what: "create of drive-issues",

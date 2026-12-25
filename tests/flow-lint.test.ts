@@ -209,7 +209,7 @@ test("flow.sh --help exits 0 and names every subcommand with its output, its sto
       assert.match(help, new RegExp(`^flow\\.sh ${sub} `, "mu"), sub);
     }
     for (const shown of [
-      '{"status":"ran","seat","snapshot","exit","lines","output"}',
+      '{"status":"ok","seat","snapshot","exit","lines","output"}',
       '"reasons":[{"code","fix"}...]',
       'judgement with "line","why","fix"',
       '{"status":"ok","round","verdict","open","cap","prompt"}',

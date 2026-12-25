@@ -341,7 +341,7 @@ const explainAll = (nameWithOwner: string, selection: Selection): string => {
     );
     if (next === undefined) {
       return statusLine({
-        status: "done",
+        status: "ok",
         explained,
         failed,
         deleted: deleted.length,
@@ -425,7 +425,7 @@ AC Power in pmset -g custom, 0 for never.`,
     run: command({
       about: `Explain the open decision issues the selection takes, and delete the explanations of the user that a newer one
 replaced.
-{"status":"done","explained":[{"number","title","url","verdict":"close"|"look","line","replaced"}],
+{"status":"ok","explained":[{"number","title","url","verdict":"close"|"look","line","replaced"}],
 "failed":[{"number","title","url","message"}],"deleted","undeleted":[{"number","url","message"}]}, once the
 selection takes no more. replaced: the issue held an explanation before. deleted: the number of comments
 deleted. undeleted: the comments that could not be deleted, url being the comment's. It prints one line

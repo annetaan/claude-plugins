@@ -83,7 +83,7 @@ const common = join(main, ".git");
 
 test("a clone lock directory holding a dead pid does not stop worktree.sh create", () => {
   lockDir(join(common, "annetaan-clone.lockdir"), deadPid());
-  assert.equal(json(worktreeSh, main, "create", "main", "--kind", "run").status, "ready");
+  assert.equal(json(worktreeSh, main, "create", "main", "--kind", "run").status, "ok");
   assert.ok(!existsSync(join(common, "annetaan-clone.lockdir")), "the clone lock was left behind");
 });
 
@@ -126,7 +126,7 @@ const seatLock = (seat: string): string => join(common, `panel-run-test-${seat}.
 
 test("a seat lock directory holding a dead pid does not stop flow.sh run", () => {
   lockDir(seatLock("a"), deadPid());
-  assert.equal(json(flowSh, main, "run", wt, "a", probe).status, "ran");
+  assert.equal(json(flowSh, main, "run", wt, "a", probe).status, "ok");
   assert.ok(!existsSync(seatLock("a")), "the seat lock was left behind");
 });
 
@@ -140,7 +140,7 @@ test("a seat lock directory holding a live pid gives busy", () => {
 });
 
 test("closeSeats removes the seat lock directories with the seats", () => {
-  assert.equal(json(flowSh, main, "run", wt, "b", probe).status, "ran");
+  assert.equal(json(flowSh, main, "run", wt, "b", probe).status, "ok");
   lockDir(seatLock("b"), sleeper.pid ?? 0);
   const removed = within(main, env, () => closeSeats(wt));
   assert.deepEqual(removed, [

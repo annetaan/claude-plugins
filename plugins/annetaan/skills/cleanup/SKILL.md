@@ -183,7 +183,7 @@ It acts as `check` said, from a fresh read. Act by `status`.
 - **`stop`** with `discard`: work appeared after the list was printed, and `loses` names it. Nothing was removed. Say so, and
   stop.
 - **`stop`** with `open`, `unknown`, `gh` or `fetch-failed`: quote `message` and stop.
-- **`done`**: go to the report.
+- **`ok`**: go to the report.
 
 ## Report to the user
 

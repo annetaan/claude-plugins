@@ -296,7 +296,7 @@ const runProbe = (wt: string, seat: Seat, given: string): StatusObject => {
       const result = run(["bash", "-c", 'exec bash "$1" 2>&1', "probe", script], { cwd: path });
       const lines = splitLines(result.stdout);
       return {
-        status: "ran",
+        status: "ok",
         seat,
         snapshot: snap,
         exit: result.code,
@@ -1163,7 +1163,7 @@ const mergeRun = (wt: string, m: number, wait: number, ceiling: number | null): 
     start,
     drivenIssue: record.mode === "driven" ? record.issue : null,
   });
-  return { status: "merged", pr: m, method };
+  return { status: "ok", pr: m, method };
 };
 
 const firstHeading = (path: string | null): string | null => {
@@ -1239,7 +1239,7 @@ A prompt entry is {"kind","path","agent","model","effort","fallback"}, as prompt
     run: command({
       about: `Snapshot the working tree of <WT>, put the seat's worktree at the snapshot, copy <probe dir>/tree over it and
 run <probe dir>/run.sh there. The seat keeps its ignored files, such as installed dependencies, between runs.
-ok    {"status":"ran","seat","snapshot","exit","lines","output"}, output the last 40 lines
+ok    {"status":"ok","seat","snapshot","exit","lines","output"}, output the last 40 lines
 stop  outside (<probe dir> is not under <WT>/work-reports/), no-script (no run.sh), busy (another run holds
       the seat), unknown (<WT> is no worktree of a clone), snapshot`,
       takes: {
@@ -1453,7 +1453,7 @@ merged and the pull request left open, unless the issue is assigned to your logi
 and no doing. A run from a pull request exits 1.
 conflict is a pull request that conflicts with its base before the checks, or once GitHub refused the merge
 because the base moved while the checks ran.
-ok    {"status":"merged","pr","method"}
+ok    {"status":"ok","pr","method"}
 stop  no-run, not-the-pr (the head is not the branch of <WT> or the base is not the run's), draft, review,
       conflict, no-merge-method, no-checks, checks-unreadable, checks-failed, checks-timeout, not-driven,
       merge-failed`,

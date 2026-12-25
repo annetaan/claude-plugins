@@ -42,7 +42,7 @@ test("run puts the seat at a snapshot holding the changed and the untracked file
   const indexBefore = git(wt, "diff", "--cached");
   const p = probe("a", "list", "cat a c b; ls node_modules 2>&1 || true; git rev-parse HEAD");
   const out = startFlowJson("run", wt, "a", p);
-  assert.equal(out.status, "ran");
+  assert.equal(out.status, "ok");
   assert.equal(out.seat, "a");
   assert.equal(out.exit, 0);
   const snap: string = out.snapshot;
@@ -151,7 +151,7 @@ test("run during a merge in progress leaves MERGE_HEAD in place", () => {
     "a",
     probe("a", "merge", "git diff --name-only --diff-filter=U; head -1 a"),
   );
-  assert.equal(out.status, "ran");
+  assert.equal(out.status, "ok");
   assert.ok(existsSync(join(main, ".git/worktrees/run-test/MERGE_HEAD")), "run removed MERGE_HEAD");
   assert.notEqual(git(wt, "diff", "--name-only", "--diff-filter=U"), "");
 });
@@ -165,7 +165,7 @@ test("run stops with outside, no-script, busy and unknown, and a run that ended 
   assert.equal(startFlowJson("run", wt, "a", join(wt, "work-reports-x")).reason, "outside");
   mkdirSync(join(report, "seats/a/empty"), { recursive: true });
   assert.equal(startFlowJson("run", wt, "a", join(report, "seats/a/empty")).reason, "no-script");
-  assert.equal(startFlowJson("run", wt, "a", p).status, "ran");
+  assert.equal(startFlowJson("run", wt, "a", p).status, "ok");
   const marker = join(tmp, "held");
   const slow = runAsync("run", wt, "a", probe("a", "slow", `touch '${marker}'; sleep 3`));
   for (let poll = 0; poll < 20; poll += 1) {
@@ -175,12 +175,12 @@ test("run stops with outside, no-script, busy and unknown, and a run that ended 
     await setTimeout(200);
   }
   assert.equal(startFlowJson("run", wt, "a", p).reason, "busy");
-  assert.equal(startFlowJson("run", wt, "b", p).status, "ran");
+  assert.equal(startFlowJson("run", wt, "b", p).status, "ok");
   const held = await slow;
   assert.equal(held.code, 0, held.stderr);
-  assert.equal(JSON.parse(held.stdout).status, "ran");
+  assert.equal(JSON.parse(held.stdout).status, "ok");
   assert.equal(startFlowJson("run", wt, "a", probe("a", "fails", "exit 7")).exit, 7);
-  assert.equal(startFlowJson("run", wt, "a", p).status, "ran");
+  assert.equal(startFlowJson("run", wt, "a", p).status, "ok");
   assert.equal(startFlowJson("run", tmp, "a", p).reason, "unknown");
   notZero("run", wt, "c", p);
 });
@@ -244,7 +244,7 @@ test("a trailing slash in <WT> changes nothing, a relative <WT> and a wrong argu
   setup();
   dirty();
   const p = probe("a", "ok", "true");
-  assert.equal(startFlowJson("run", `${wt}/`, "a", p).status, "ran");
+  assert.equal(startFlowJson("run", `${wt}/`, "a", p).status, "ok");
   assert.ok(isDir(a) && !existsSync(join(wt, "review--a")), "a seat landed in the wrong place");
   notZero("run", "relative/wt", "a", p);
   notZero("open", wt);
@@ -264,7 +264,7 @@ test("a finding end to end: a probe that fails, the same line again, a change in
   assert.equal(startFlowJson("run", wt, "a", p).exit, 0);
 });
 
-test("two runs of one seat started together give one ran and one busy", async () => {
+test("two runs of one seat started together give one ok and one busy", async () => {
   setup();
   dirty();
   const slow = probe("a", "slow", "sleep 1");
@@ -277,7 +277,7 @@ test("two runs of one seat started together give one ran and one busy", async ()
     return `${d.status}:${d.reason ?? ""}`;
   });
   assert.ok(
-    ["ran: stop:busy", "stop:busy ran:"].includes(statuses.join(" ")),
+    ["ok: stop:busy", "stop:busy ok:"].includes(statuses.join(" ")),
     `two runs of one seat at once gave: ${statuses.join(" ")}`,
   );
 });

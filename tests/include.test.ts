@@ -108,7 +108,7 @@ const setup = (): void => {
 
 const create = (): Out => {
   const out = printed(bash(main, worktreeSh, "create", "main", "--kind", "run"));
-  assert.equal(out.status, "ready", JSON.stringify(out));
+  assert.equal(out.status, "ok", JSON.stringify(out));
   return out;
 };
 
@@ -226,7 +226,7 @@ test("a second create after remember prints no unlisted file and copies the reme
 
 test("cleanup removes a worktree holding copied files without --discard", () => {
   const c = printed(bash(main, cleanupSh, "run", second.name));
-  assert.equal(c.status, "done", JSON.stringify(c));
+  assert.equal(c.status, "ok", JSON.stringify(c));
   assert.ok(!existsSync(second.worktree), `${second.worktree} still there`);
 });
 

@@ -37,7 +37,7 @@ with `level=<level>` among them when the user gives one.
    <plugin>/scripts/flow.sh merge <WT> <m>
    ```
 
-   - **`merged`**: go to step 4.
+   - **`ok`**: go to step 4.
    - **`stop` with `conflict`, with 3 tries made**: quote its message, say that 3 tries still ended in a conflict, that
      the pull request stays open and that `<WT>` stays, and end. `/annetaan:cleanup <m>` removes `<WT>` once the pull
      request is merged or closed.
@@ -45,7 +45,7 @@ with `level=<level>` among them when the user gives one.
      count back after a context summary, and take **A conflict try** below.
    - **Any other `stop`, or a non-zero exit**: quote its message, say that the pull request stays open and that `<WT>`
      stays, and end. `/annetaan:cleanup <m>` removes `<WT>` once the pull request is merged or closed.
-4. **`merged`: clean up.**
+4. **Clean up after the merge.**
 
    ```bash
    <plugin>/scripts/cleanup.sh check "<name>"

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { dirty, flow, printed, probe, runAsync, setup, wt } from "./flow-fixtures.ts";
 
-test("two runs of one seat started together give one ran and one busy, eight times", async () => {
+test("two runs of one seat started together give one ok and one busy, eight times", async () => {
   setup();
   dirty();
   const slow = probe("a", "slow", "sleep 1");
@@ -19,7 +19,7 @@ test("two runs of one seat started together give one ran and one busy, eight tim
       return `${d.status}:${d.reason ?? ""}`;
     });
     assert.ok(
-      ["ran: stop:busy", "stop:busy ran:"].includes(statuses.join(" ")),
+      ["ok: stop:busy", "stop:busy ok:"].includes(statuses.join(" ")),
       `trial ${trial}: two runs of one seat at once gave: ${statuses.join(" ")}`,
     );
   }
