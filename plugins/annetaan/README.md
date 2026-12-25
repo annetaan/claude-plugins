@@ -546,14 +546,10 @@ review-by: 2027-02-21
 Each workflow run ends its pull request body with a `Level:` line: the level it ran at, its source, the runner of its
 design session, and how many review rounds and findings it had, after one `Phase:` line per phase with its start and end.
 When `/annetaan:settings` researches the level, it proposes one from those lines and the code.
-`settings.sh history <dir> [--since <YYYY-MM-DD>]`, run from the plugin's `scripts/`, prints what it reads in one JSON
-object: the `Level:` lines grouped by level and source, the revert and 14-day fix rates per design runner in
-`designRunners`, and per run the taken and rejected answers in the `## Design review` section of its issue's
-`**[workflow]** Design` comment, with the rejected ones a fix pull request changed a path of within 14 days as
-`missed`, the time per phase, the revert rate and the rate of fix pull
-requests that change the same lines within 14 days, each with a sample-size note at ten or fewer,
-and `impossible`: the entries of the clone's `IMPOSSIBLE.md`, the runs that stopped with no pull request, each with
-the `Model:` it ran on, beside the `Model:` each level gives under `agy` and under `claude` now.
+It also reads which of those pull requests were reverted or soon fixed, how their designs answered the design review, and
+the runs that stopped with no pull request.
+`settings.sh history <dir> [--since <YYYY-MM-DD>]`, run from the plugin's `scripts/`, prints all of this but the
+code as one JSON object, and `settings.sh --help` gives its fields.
 Without `--since` it starts at the settings file's `evaluated` date.
 
 | Agent | standard | high |
