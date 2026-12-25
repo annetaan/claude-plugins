@@ -9,7 +9,7 @@ import {
 } from "../../../../scripts/pure/deps-graph.ts";
 import type { FileTouch } from "../../../../scripts/pure/deps-record.ts";
 import type { SkillEntry } from "../../../../scripts/pure/drive-settings.ts";
-import { needsLabel } from "../../../../scripts/pure/skill-labels.ts";
+import { isJudged, isStale } from "../../../../scripts/pure/stale.ts";
 import { versionText, type PluginVersion } from "../../../../scripts/pure/version.ts";
 import { assignedTo, byHand, sameLogin } from "./claim.ts";
 import type { Member, RunStart } from "./deal.ts";
@@ -164,12 +164,6 @@ export type Wait =
 
 const byNumber = (a: { readonly number: number }, b: { readonly number: number }): number =>
   a.number - b.number;
-
-const isJudged = ({ record, fingerprint }: OpenIssue): boolean =>
-  record?.fingerprint === fingerprint;
-
-export const isStale = (issue: OpenIssue, skills: readonly SkillEntry[]): boolean =>
-  issue.inSet && (!isJudged(issue) || needsLabel(issue.labels, skills));
 
 export const outcomeOf = (
   t: DriveTerminal,

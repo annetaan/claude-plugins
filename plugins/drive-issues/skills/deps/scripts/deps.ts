@@ -51,11 +51,13 @@ import {
 } from "../../../scripts/pure/deps-graph.ts";
 import { type DepsRecord, renderRecord } from "../../../scripts/pure/deps-record.ts";
 import {
-  problemsOf,
   SETTINGS_PATH,
   type SkillEntry,
+  type UsableSettings,
+  usableOf,
 } from "../../../scripts/pure/drive-settings.ts";
 import { needsLabel } from "../../../scripts/pure/skill-labels.ts";
+import { isStale } from "../../../scripts/pure/stale.ts";
 import type { PluginVersion } from "../../../scripts/pure/version.ts";
 import { Failure, UsageError, entry, statusLine, stop } from "../../../scripts/status.ts";
 import {
@@ -250,26 +252,22 @@ const lockKept = (
   return at;
 };
 
-type Settings = {
-  readonly excludeLabels: readonly string[];
-  readonly settledFiles: readonly string[];
-  readonly skills: readonly SkillEntry[];
-};
-
 type Read = {
   readonly set: readonly Issue[];
   readonly stale: readonly Issue[];
 };
 
-const issuesRead = (full: string, { excludeLabels, skills }: Settings, dashboard: number): Read => {
+const issuesRead = (
+  full: string,
+  { excludeLabels, skills }: UsableSettings,
+  dashboard: number,
+): Read => {
   const github = readGithub(full, excludeLabels);
   if (!github.askExists) {
     labelEnsured("ask", ...LABELS.ask);
   }
   const set = github.issues.filter((issue) => issue.inSet);
-  const stale = set.filter(
-    (issue) => issue.record?.fingerprint !== issue.fingerprint || needsLabel(issue.labels, skills),
-  );
+  const stale = set.filter((issue) => isStale(issue, skills));
   if (stale.length > 0) {
     const body = bodyOf(dashboard);
     bodyEdited(full, dashboard, withStale(body, attempted(stale, triesOf(body))));
@@ -487,12 +485,18 @@ const leftOf = (
   skills: readonly SkillEntry[],
 ): readonly Left[] =>
   issues
-    .filter(
-      (issue) =>
-        issue.inSet &&
-        (merged.get(issue.number)?.fingerprint !== issue.fingerprint ||
-          (needsLabel(issue.labels, skills) &&
-            !labelled.some(({ number }) => number === issue.number))),
+    .filter((issue) =>
+      isStale(
+        {
+          ...issue,
+          record: merged.get(issue.number) ?? null,
+          labels: [
+            ...issue.labels,
+            ...labelled.flatMap(({ number, label }) => (number === issue.number ? [label] : [])),
+          ],
+        },
+        skills,
+      ),
     )
     .map(({ number, fingerprint }) => ({
       number,
@@ -509,7 +513,7 @@ const worked = (
   full: string,
   runner: Runner,
   sha: string,
-  settings: Settings,
+  settings: UsableSettings,
   lock: Lock,
 ): string => {
   const { number: dashboard, url } = lock.dashboard;
@@ -571,16 +575,11 @@ const worked = (
 const depsRun = (): string => {
   const top = topLevel();
   const { sha } = originDefault(top);
-  const { excludeLabels, settledFiles, skills } = settingsAt(top, sha);
-  if ("problems" in excludeLabels || "problems" in settledFiles || "problems" in skills) {
-    const problems = problemsOf([excludeLabels, settledFiles, skills]);
-    return stop("settings", settingsMessage(problems));
+  const read = usableOf(settingsAt(top, sha));
+  if ("problems" in read) {
+    return stop("settings", settingsMessage(read.problems));
   }
-  const settings: Settings = {
-    excludeLabels: excludeLabels.value,
-    settledFiles: settledFiles.value,
-    skills: skills.value,
-  };
+  const settings = read.usable;
   const full = repo();
   const runner: Runner = {
     login: runOk(["gh", "api", "user", "--jq", ".login"]).trim(),

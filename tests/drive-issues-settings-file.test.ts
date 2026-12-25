@@ -5,9 +5,9 @@ import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import {
   parseSettings,
-  problemsOf,
   RESERVED_LABELS,
   SETTINGS_PATH,
+  usableOf,
   type DriveSettings,
 } from "../plugins/drive-issues/scripts/pure/drive-settings.ts";
 import { DASHBOARD_LABELS, HOLD_LABELS } from "../plugins/drive-issues/scripts/open-issues.ts";
@@ -170,13 +170,29 @@ for (const { key, field, line, holds } of LISTS) {
   });
 }
 
-test("problemsOf joins the problems of the parts in the order given", () => {
-  const { excludeLabels, settledFiles, skills } = parseSettings("---\nexclude-labels: a\n---\n");
-  assert.deepEqual(problemsOf([excludeLabels, settledFiles, skills]), [
-    at("exclude-labels is not a list of label names, such as [wontfix, idea]"),
-    at("there is no skills list"),
-  ]);
-  assert.deepEqual(problemsOf([settledFiles]), []);
+test("usableOf gives the three values, or the problems of their parts in order, whatever drive-runs holds", () => {
+  const given = (...lines: readonly string[]) =>
+    usableOf(parseSettings(["---", ...lines, "---", ""].join("\n")));
+  const skills = ["skills:", "  - label: bug", "    skill: acme:fix", "    for: A fault"];
+  const good = [
+    "exclude-labels: [idea]",
+    "merge-resolver-files: [a.json]",
+    ...skills,
+    "    default: true",
+  ];
+  const usable = {
+    excludeLabels: ["idea"],
+    settledFiles: ["a.json"],
+    skills: [{ label: "bug", skill: "acme:fix", for: "A fault", default: true }],
+  };
+  assert.deepEqual(given(...good), { usable });
+  assert.deepEqual(given("drive-runs: none", ...good), { usable });
+  assert.deepEqual(given("exclude-labels: a"), {
+    problems: [
+      at("exclude-labels is not a list of label names, such as [wontfix, idea]"),
+      at("there is no skills list"),
+    ],
+  });
 });
 
 test("a skills list with its entries at column zero reads the same", () => {
@@ -288,7 +304,8 @@ test("the reserved labels are those the skills of both plugins use", () => {
 
 test("this repository's settings file has no problem and runs annetaan:ex-workflow on every issue", () => {
   const settings = parseSettings(readFileSync(join(ROOT, SETTINGS_PATH), "utf8"));
-  assert.deepEqual(problemsOf(Object.values(settings)), []);
+  assert.ok("usable" in usableOf(settings));
+  assert.ok("value" in settings.driveRuns);
   assert.ok("value" in settings.skills);
   assert.deepEqual(
     settings.skills.value.map(({ skill }) => skill),

@@ -833,6 +833,10 @@ test("start and a round without a usable skills list stop settings, open no tab 
     [null, "the file is missing"],
     ["---\ndrive-runs: 1\n---\n", "there is no skills list"],
     ["---\nskills:\n---\n", "skills has no entry"],
+    [
+      "---\nexclude-labels: idea\n---\n",
+      `exclude-labels is not a list of label names, such as [wontfix, idea]; ${SETTINGS_FILE}: there is no skills list`,
+    ],
   ] as const) {
     withFile(SETTINGS_FILE, text, () => {
       const detail = `.claude/drive-issues-settings.md: ${problem}`;

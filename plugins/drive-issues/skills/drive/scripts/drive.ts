@@ -52,11 +52,7 @@ import {
 } from "../../../scripts/pure/deps-dashboard.ts";
 import { CLONE_LABEL, otherProgramOf, ROLE_LABEL, type CoreDetail } from "./pure/drive-terminal.ts";
 import { field, isObject, parseJson } from "../../../scripts/pure/json.ts";
-import {
-  problemsOf,
-  SETTINGS_PATH,
-  type SkillEntry,
-} from "../../../scripts/pure/drive-settings.ts";
+import { SETTINGS_PATH, usableOf, type SkillEntry } from "../../../scripts/pure/drive-settings.ts";
 import {
   KEEP_DEFAULT,
   keepOf,
@@ -495,16 +491,11 @@ const runningReport = (
 };
 
 const driveSettingsAt = (main: string, ref: string) => {
-  const { driveRuns, excludeLabels, settledFiles, skills } = settingsAt(main, ref);
-  if ("problems" in excludeLabels || "problems" in settledFiles || "problems" in skills) {
-    return halt("settings", problemsOf([excludeLabels, settledFiles, skills]).join("; "));
-  }
-  return {
-    driveRuns,
-    excludeLabels: excludeLabels.value,
-    settledFiles: settledFiles.value,
-    skills: skills.value,
-  };
+  const settings = settingsAt(main, ref);
+  const read = usableOf(settings);
+  return "problems" in read
+    ? halt("settings", read.problems.join("; "))
+    : { driveRuns: settings.driveRuns, ...read.usable };
 };
 
 const start = (args: readonly string[]): string => {
@@ -538,7 +529,7 @@ const start = (args: readonly string[]): string => {
     refuseOccupied(dead);
   }
   if ("problems" in driveRuns) {
-    return halt("settings", problemsOf([driveRuns]).join("; "));
+    return halt("settings", driveRuns.problems.join("; "));
   }
   if (dead !== undefined) {
     core(["kill", dead.address]);

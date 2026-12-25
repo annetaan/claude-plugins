@@ -14,7 +14,7 @@ export type Read<T> = { readonly lines: readonly string[] } & (
   | { readonly problems: readonly string[] }
 );
 
-export const problemsOf = (parts: readonly Read<unknown>[]): readonly string[] =>
+const problemsOf = (parts: readonly Read<unknown>[]): readonly string[] =>
   parts.flatMap((part) => ("problems" in part ? part.problems : []));
 
 export type DriveSettings = {
@@ -23,6 +23,27 @@ export type DriveSettings = {
   readonly settledFiles: Read<readonly string[]>;
   readonly skills: Read<readonly SkillEntry[]>;
 };
+
+export type UsableSettings = {
+  readonly excludeLabels: readonly string[];
+  readonly settledFiles: readonly string[];
+  readonly skills: readonly SkillEntry[];
+};
+
+export const usableOf = ({
+  excludeLabels,
+  settledFiles,
+  skills,
+}: DriveSettings): { readonly usable: UsableSettings } | { readonly problems: readonly string[] } =>
+  "problems" in excludeLabels || "problems" in settledFiles || "problems" in skills
+    ? { problems: problemsOf([excludeLabels, settledFiles, skills]) }
+    : {
+        usable: {
+          excludeLabels: excludeLabels.value,
+          settledFiles: settledFiles.value,
+          skills: skills.value,
+        },
+      };
 
 export const RESERVED_LABELS: readonly string[] = [
   "doing",
