@@ -2,7 +2,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { EXPLANATION, STOP_COMMENT } from "../plugins/annetaan/scripts/pure/comment-markers.ts";
+import {
+  EXPLANATION,
+  RECORD_COMMENT,
+  STOP_COMMENT,
+} from "../plugins/annetaan/scripts/pure/comment-markers.ts";
 import {
   DEPS_DASHBOARD_LABEL,
   DRIVE_DASHBOARD_LABEL,
@@ -33,6 +37,7 @@ test("the Comments table of between-skills.md lists exactly the markers of annet
     "**[plan-issues]**",
     STOP_COMMENT,
     EXPLANATION,
+    RECORD_COMMENT,
   ]);
 });
 

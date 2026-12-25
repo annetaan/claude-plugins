@@ -288,7 +288,7 @@ test("a file whose name holds a carriage return is unlisted under its real name,
   assert.deepEqual([s.copied, s.unlisted], [["Icon\r"], []]);
 });
 
-test("every skill that runs step 3 of The worktree names the .worktreeinclude exception in its rules", () => {
+test("every skill that runs step 3 of The worktree keeps a run out of <MAIN> only under the .worktreeinclude exception", () => {
   const matched: string[] = [];
   for (const skill of readdirSync(skills)) {
     const file = join(skills, skill, "SKILL.md");
@@ -300,13 +300,20 @@ test("every skill that runs step 3 of The worktree names the .worktreeinclude ex
       continue;
     }
     matched.push(skill);
-    const bare = body
-      .split("\n")
-      .filter(
-        (line) =>
-          (line.includes("never in `<MAIN>`") || line.includes("Write nothing before")) &&
-          !line.includes("worktreeinclude"),
-      );
+    const [before = "", rest = ""] = body.split("\n## Rules\n");
+    const [rules = "", ...after] = rest.split("\n## ");
+    const ruleLines = rules.split("\n");
+    const exception = ruleLines.findIndex((line) => line.includes("`<MAIN>/.worktreeinclude`"));
+    const uncovered = [
+      ...before.split("\n"),
+      ...(exception === -1 ? ruleLines : ruleLines.slice(0, exception)),
+      ...after.flatMap((section) => section.split("\n")),
+    ];
+    const bare = uncovered.filter(
+      (line) =>
+        (line.includes("never in `<MAIN>`") || line.includes("Write nothing before")) &&
+        !line.includes("worktreeinclude"),
+    );
     assert.deepEqual(
       bare,
       [],

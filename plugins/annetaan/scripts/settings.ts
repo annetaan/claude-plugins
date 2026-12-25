@@ -208,14 +208,46 @@ not set, such as merge-resolver, verbatim and in file order, [] when there is no
       run: ({ dir, level }) => show(dir, level),
     }),
     history: command({
-      about: `The pull requests merged after <YYYY-MM-DD>, or after the settings file's evaluated date without --since: their
-Level: lines grouped by level and source, and in designRunners by the runner of the design session (agy, claude,
-none) with the revert and 14-day fix rates and the design review counts; per run, the issue its Closes #<n> line
-names and designReview, the taken and rejected answers of that issue's design comment and the rejected ones a fix
-pull request changed a path of within 14 days (missed); the time per phase from their Phase: lines, the revert
-rate, and the rate of fix pull requests that change the same lines within 14 days, each with a sample-size note at
-ten or fewer, and impossible: {path, entries, signatures}, the entries of IMPOSSIBLE.md in the main worktree, []
-when it is missing, and the Model: each level gives under agy and claude.`,
+      about: `What the pull requests merged after <YYYY-MM-DD>, or after the settings file's evaluated date without --since,
+say of their runs, in the Level: and Phase: lines of their bodies.
+{"status":"ok","since","prs","runs":[...],"groups":[...],"designRunners":[...],"reverts":{...},"phases":[...],
+"unread":[...],"impossible":{...}}
+since       the date it starts after, null when there is none
+prs         how many pull requests it read, with or without a Level: line
+runs        one per pull request with a Level: line, oldest merge first:
+            pr, url, mergedAt; level, source (file, default or override), designRunner (agy, claude or none),
+            tasks, rounds, findings, as its Level: line has them
+            reverted: a later pull request reverted it
+            fixWithin14d: a later fix pull request, by its label, branch or title, changed the same lines within
+            14 days of its merge
+            phases: phase, start and end of each Phase: line
+            issue: the number its Closes #<n> line names, or null
+            designReview: how the design answered its review, from the ## Design review section of the design
+            comment on that issue, null without one: taken and rejected, the number of findings answered so;
+            missed, the rejected ones a fix pull request later proved right, by changing a path the finding names
+            within 14 days of the merge, each as finding (the <k> of its DR<k>) and fixedBy (that pull request);
+            unread, the lines of the section that are no answer
+groups      one per level and source: runs, and the sums tasks, rounds and findings; sendBacks, rounds less tasks;
+            sendBacksPerRun, findingsPerRun; reverted and fixWithin14d, how many of its runs are so, with
+            revertRate and fixRate, each per run; sampleNote
+designRunners
+            one per designRunner that has runs: runs, reverted, revertRate, fixWithin14d, fixRate; reviewed, its
+            runs with a designReview; taken, rejected and missed, the sums over those; sampleNote
+reverts     prs, reverted, revertRate, fixWithin14d, fixRate, over every pull request read, with or without a
+            Level: line, the rates per pull request; sampleNote
+phases      one per phase (design, implement, review, merge, finish) that a pull request has a Phase: line of: runs,
+            the pull requests with one; entries, their lines; totalSeconds, the sum; medianSeconds and
+            meanSeconds, per run; sampleNote
+unread      pr and line of each Level: line that no level reads; it counts as no run
+sampleNote  a sentence when ten or fewer runs, or pull requests in reverts, stand behind the numbers beside it,
+            null above ten
+impossible  the runs that stopped with no pull request. path: IMPOSSIBLE.md in the main worktree, which git
+            ignores. entries: one per run, [] when the file is missing: date, request, level, source, runner (of
+            its design session), model (the models it ran on), reason, check, missing, report.
+            signatures.<level>.<runner>: the model a run would carry now at that level, with workflow-design on
+            that runner, agy or claude. An entry whose model differs from it ran on other models than the pair
+            gives, and may go through now
+Stops: {"status":"stop","reason","message"} with reason gh, when a gh call fails or prints no JSON.`,
       takes: { dir: required(text("dir")) },
       flags: {
         "--since": optional(

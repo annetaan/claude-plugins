@@ -179,21 +179,8 @@ with the question of **Files `.worktreeinclude` does not name** when it reports 
 ```
 
 It reads the pull requests merged after the settings file's `evaluated` date. When the user names another start date,
-add `--since <YYYY-MM-DD>`, and that date takes the place of `evaluated`. Beside `groups` and `unread`, the JSON holds
-`reverts`, the revert rate and the rate of fix pull requests that change the same lines within 14 days across every
-pull request it read, and `phases`, the time per phase from the `Phase:` lines. `designRunners` gives the same two rates per runner of the design session (`agy`,
-`claude`, `none`), with `reviewed`, the runs whose issue holds a design comment with a `## Design review` section, and
-the `taken`, `rejected` and `missed` answers of those reviews; each run carries `designRunner`, `issue` and
-`designReview`, where `missed` lists each rejected finding a fix pull request changed a named path of within 14 days.
-Each group, `reverts`, each entry of `designRunners` and each phase carry a `sampleNote` when ten or
-fewer runs stand behind them, and `null` otherwise.
-
-`impossible` holds the runs that stopped with no pull request: `path`, the clone's `<MAIN>/IMPOSSIBLE.md` that
-`flow.sh impossible` writes and `.git/info/exclude` keeps out of git as `/IMPOSSIBLE.md`, `entries`, one per run with
-`date`, `request`, `level`, `source`, `runner`, `model`, `reason`, `check`, `missing` and `report`, empty when the file
-is missing, and `signatures`, the `model` a run would carry now, per level and per runner, as
-`signatures.<level>.<runner>`, where `<runner>` is that of `workflow-design`. An entry whose `model` differs from
-the signature of a level and runner ran on other models than that pair gives, and may go through now.
+add `--since <YYYY-MM-DD>`, and that date takes the place of `evaluated`. `settings.sh --help` gives every field of the
+JSON.
 
 A `stop` with `gh`: quote `message` and take **When the research cannot finish** under **The evaluator**.
 
@@ -354,12 +341,15 @@ Leave the worktree first: `ExitWorktree(action: "keep")`, or `cd <MAIN>` where t
 
 ## Rules
 
-- Write the settings file only, and never in `<MAIN>`, except the `.git/info/exclude` lines `create` adds, the `<MAIN>/.worktreeinclude` lines below, and the pull request **Sharing `.worktreeinclude`** opens or updates.
-- Write nothing before the answers, except the `.git/info/exclude` lines `create` adds, the `<MAIN>/.worktreeinclude` lines
-  the answers of **The worktree** add, as **Files `.worktreeinclude` does not name** in `<skills>/workflow/worktree.md`
-  says, and the pull request **Sharing `.worktreeinclude`** opens or updates. The answers are those of **The questions**
-  and, after research in the `file` case, that of the level question in **The proposal**. In the `file` case nothing at all is written before **The questions** are answered.
+- **The worktree** has three writes of its own: the lines `create` adds to `.git/info/exclude`, the lines its answers add
+  to `<MAIN>/.worktreeinclude`, as **Files `.worktreeinclude` does not name** in `<skills>/workflow/worktree.md` says, and
+  the pull request **Sharing `.worktreeinclude`** opens or updates. In the `file` case they wait for the answers of **The
+  questions**. In the `default` case they come before them, as **The order** has it. The rules below are about
+  everything else.
+- Write the settings file only, and never in `<MAIN>`.
+- Write nothing before the answers: those of **The questions** and, after research in the `file` case, that of the level
+  question in **The proposal**.
 - A stop before the pull request step takes **Ending with nothing changed** in `<skills>/workflow/worktree.md` when
   `<WT>` exists, and removes nothing when it does not.
-- Never merge, and never update an open pull request, other than the `.worktreeinclude` one that **Sharing `.worktreeinclude`** updates.
+- Never merge, and never update an open pull request.
 - After a context summary, take `<WT>` again from the `worktree` line.

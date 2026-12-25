@@ -48,7 +48,10 @@ The slash form is `/<plugin>:<directory name>`, such as `/annetaan:workflow`. Th
 directory never needs it in front of its own name.
 
 Agent names share one namespace across every skill in a plugin. Prefix an agent with the skill that owns it
-(`workflow-design`, `workflow-worker`) and the second skill will not have to rename anything.
+(`workflow-design`, `workflow-worker`) and the second skill will not have to rename anything. `issue-planner` is the one
+exception: two skills start it, and its name is also a key of `runners` in the settings files of users.
+`tests/agent-pins.test.ts` holds the prefix. A role file, `skills/<skill>/roles/<role>.md`, is named after what the role
+does, a verb such as `design`, `review` or `write`.
 
 ### Where a script goes
 
