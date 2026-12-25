@@ -61,6 +61,13 @@ something else another name.
 
 `tests/plugin-scripts.test.ts` holds both. In either directory, the modules with no I/O sit in `pure/`.
 
+The renderer of `experience-video`, `plugins/annetaan/skills/experience-video/renderer/`, stands outside these rules. It
+is a JavaScript package of its own, for two reasons: it installs npm packages and a browser, which no other script of
+the plugins does, and part of it runs in a browser page. So it starts with `node` and not `ts.sh`, and oxlint and the
+type check leave it out. It prints one JSON object, and exits 1 for an error in the story and 2 for one in the
+environment. Its tests are `tests/slow/experience-video.test.ts`, which `tests/run.sh` does not run. CI's `video` job
+runs them when the skill changes.
+
 ### Pointing at a bundled file
 
 Never write an absolute path like `~/.claude/skills/...` when a skill reads a script or a document it ships with.

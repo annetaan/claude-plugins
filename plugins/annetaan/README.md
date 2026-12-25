@@ -23,6 +23,9 @@ Claude otherwise. The design session of `workflow` runs on Claude by default, an
 [explain-decision](#explain-decision) runs on macOS only, and also needs Google Chrome. No other skill
 uses it.
 
+[experience-video](#experience-video) needs Node.js 20 or later with npm, even when Bun is installed, and `ffmpeg` and
+`ffprobe` on the `PATH`.
+
 ## How the skills fit together
 
 ### workflow is the core
@@ -349,9 +352,8 @@ and lands its peak on the peak of the story.
 
 Give the path of an existing `story.md` after it, and the skill skips the interview and starts from rendering.
 
-What it needs: node 20 or later, `ffmpeg` and `ffprobe` on the PATH, and the network on the first run, for the
-packages and a headless browser. Narration uses the macOS `say` command and works on macOS only. It is tested on
-macOS.
+What it needs: beyond [What it needs](#what-it-needs), the network on the first run, for the packages and a headless
+browser. Narration uses the macOS `say` command and works on macOS only. It is tested on macOS.
 
 The formats are in [`story-format.md`](skills/experience-video/story-format.md),
 [`scenes.md`](skills/experience-video/scenes.md) and [`music.md`](skills/experience-video/music.md).
