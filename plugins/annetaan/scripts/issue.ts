@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { run } from "./command.ts";
 import { existingFile, settled, start } from "./command-line.ts";
+import { ensureLabel } from "./labels.ts";
 import { Failure, statusLine, stop, type Output, type StatusObject } from "./status.ts";
 import {
   command,
@@ -41,6 +42,7 @@ import {
   readFileList,
   type Fingerprinted,
 } from "./pure/file-list.ts";
+import { createdIssue, type LabelName } from "./pure/github-issue.ts";
 import { heldAlone } from "./pure/held-alone.ts";
 import { lint } from "./pure/issue-body.ts";
 import {
@@ -49,17 +51,6 @@ import {
   designComment,
   readDesignReview,
 } from "./pure/design-review.ts";
-
-export const LABELS = {
-  planned: [
-    "5319E7",
-    "Planned before it was filed. Its body holds the goal, the design and the decisions.",
-  ],
-  doing: ["1D76DB", "Work has started: a person's run took this issue."],
-  ask: ["d93f0b", "A decision only you can make. The issues it blocks wait until you close it."],
-} as const satisfies Readonly<Record<string, readonly [string, string]>>;
-
-type LabelName = keyof typeof LABELS;
 
 const textOf = (path: string): string => readFileSync(path, "utf8");
 
@@ -81,26 +72,11 @@ const openIssueText = (n: number): Fingerprinted => {
   return { title, body };
 };
 
-const ensureLabel = (name: LabelName): void => {
-  const [color, description] = LABELS[name];
-  const result = run([
-    "gh",
-    "label",
-    "create",
-    name,
-    "--color",
-    color,
-    "--description",
-    description,
-  ]);
-  if (result.code !== 0 && !result.stderr.includes("already exists")) {
-    throw new Failure(`cannot create the label ${name}: ${result.stderr.trim()}`);
+const requireLabel = (name: LabelName): void => {
+  const error = ensureLabel(name);
+  if (error !== null) {
+    throw new Failure(`cannot create the label ${name}: ${error}`);
   }
-};
-
-const filed = (out: string): { readonly number: number; readonly url: string } => {
-  const url = splitLines(out.trim()).at(-1) ?? "";
-  return { number: Number.parseInt(url.replace(/\/+$/, "").split("/").at(-1) ?? "", 10), url };
 };
 
 type TakeView = {
@@ -197,15 +173,15 @@ const takeWrite = (ref: IssueRef, express: boolean): StatusObject => {
   }
   const labels = issue.assignees.length > 0 ? issue.labels : labelsOnceAssigned(n, login);
   if (!labels.includes("doing")) {
-    ensureLabel("doing");
+    requireLabel("doing");
     gh(["issue", "edit", String(n), "--add-label", "doing"]);
   }
   return { status: "ok", number: n, url: raw.url, driven: false };
 };
 
 const openWrite = (title: string, body: string): StatusObject => {
-  ensureLabel("doing");
-  const { number, url } = filed(
+  requireLabel("doing");
+  const { number, url } = createdIssue(
     gh([
       "issue",
       "create",
@@ -237,12 +213,12 @@ const plannedWrite = (a: PlannedArgs): StatusObject => {
   if (!result.ok) {
     stop("lint", "the body fails the lint", { reasons: result.reasons });
   }
-  ensureLabel("planned");
+  requireLabel("planned");
   const create = ["issue", "create", "--label", "planned", "--title", a.title, "--body-file", "-"];
   if (a.blockedBy.length > 0) {
     create.push("--blocked-by", a.blockedBy.join(","));
   }
-  const { number, url } = filed(gh(create, body));
+  const { number, url } = createdIssue(gh(create, body));
   return { status: "ok", number, url };
 };
 
@@ -401,7 +377,7 @@ const partFiled = (n: number, { part, body }: LintedPart, done: readonly CutIssu
     ],
     body,
   );
-  return { id: part.id, ...filed(created) };
+  return { id: part.id, ...createdIssue(created) };
 };
 
 const newestIssue = (): number => {
@@ -442,8 +418,8 @@ const cutWrite = (n: number, planFile: string): StatusObject => {
   const parts = lintedParts(planFile);
   refuseCut(n);
   const newestBefore = newestIssue();
-  ensureLabel("planned");
-  ensureLabel("ask");
+  requireLabel("planned");
+  requireLabel("ask");
   let done: readonly CutIssue[] = [];
   let unfound: string | null = null;
   const markIn = (state: CutMark["state"]): string =>
