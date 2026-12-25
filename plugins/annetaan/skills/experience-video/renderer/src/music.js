@@ -7,12 +7,12 @@ export const SAMPLE_RATE = 48000;
 const CHANNELS = 2;
 const CHUNK_SECONDS = 5;
 const SEED = 20240611;
-export const SILENT_RMS = 0.001;
-export const PEAK_MARGIN = 1.5;
+const SILENT_RMS = 0.001;
+const PEAK_MARGIN = 1.5;
 
 export function musicSource(timeline, storyDir) {
   if (timeline.music.file) {
-    return { kind: 'file', file: path.resolve(storyDir, timeline.music.file), offset: timeline.music.offset ?? 0 };
+    return { kind: 'file', file: path.resolve(storyDir, timeline.music.file), offset: timeline.music.offset };
   }
   const script = path.join(storyDir, 'music.js');
   if (fs.existsSync(script)) return { kind: 'script', script };

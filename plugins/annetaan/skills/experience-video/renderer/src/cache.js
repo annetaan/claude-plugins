@@ -8,7 +8,6 @@ export function paths(storyDir, quality) {
     cutsDir: path.join(buildDir, 'cuts', quality),
     pagesDir: path.join(buildDir, 'pages'),
     videoFramesDir: path.join(buildDir, 'video-frames'),
-    narrationDir: path.join(buildDir, 'narration'),
     musicWav: path.join(buildDir, 'music.wav'),
     snapshotsDir: path.join(buildDir, 'snapshots'),
     reviewDir: path.join(buildDir, 'review'),
@@ -19,7 +18,7 @@ export function paths(storyDir, quality) {
 
 export const cutFile = (cutsDir, key) => path.join(cutsDir, `${key.slice(0, 12)}.mp4`);
 
-export function prune(cutsDir, keepFiles, pagesDir, videoFramesDir, keepFrameDirs = []) {
+export function prune(cutsDir, keepFiles, pagesDir, videoFramesDir, keepFrameDirs) {
   const keep = new Set(keepFiles);
   if (fs.existsSync(cutsDir)) {
     for (const f of fs.readdirSync(cutsDir)) {
@@ -27,18 +26,14 @@ export function prune(cutsDir, keepFiles, pagesDir, videoFramesDir, keepFrameDir
       if (!keep.has(abs)) fs.rmSync(abs, { recursive: true, force: true });
     }
   }
-  if (pagesDir && fs.existsSync(pagesDir)) {
+  if (fs.existsSync(pagesDir)) {
     for (const f of fs.readdirSync(pagesDir)) fs.rmSync(path.join(pagesDir, f), { recursive: true, force: true });
   }
-  if (videoFramesDir && fs.existsSync(videoFramesDir)) {
+  if (fs.existsSync(videoFramesDir)) {
     const keepDirs = new Set(keepFrameDirs);
     for (const f of fs.readdirSync(videoFramesDir)) {
       const abs = path.join(videoFramesDir, f);
       if (!keepDirs.has(abs)) fs.rmSync(abs, { recursive: true, force: true });
     }
   }
-}
-
-export function clean(storyDir) {
-  fs.rmSync(path.join(storyDir, 'build'), { recursive: true, force: true });
 }

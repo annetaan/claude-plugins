@@ -21,11 +21,9 @@ export function rendererVersion(rendererDir) {
   const pkg = JSON.parse(fs.readFileSync(path.join(rendererDir, 'package.json'), 'utf8'));
   const pageDir = path.join(rendererDir, 'src', 'page');
   const h = createHash('sha256');
-  if (fs.existsSync(pageDir)) {
-    for (const f of fs.readdirSync(pageDir).sort()) {
-      h.update(f);
-      h.update(fs.readFileSync(path.join(pageDir, f)));
-    }
+  for (const f of fs.readdirSync(pageDir).sort()) {
+    h.update(f);
+    h.update(fs.readFileSync(path.join(pageDir, f)));
   }
   return `${pkg.version}-${h.digest('hex').slice(0, 16)}`;
 }

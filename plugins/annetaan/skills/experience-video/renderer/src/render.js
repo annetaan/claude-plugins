@@ -18,7 +18,7 @@ const MAX_PAGES = 4;
 const fail = (code, errors, warnings = []) => ({ code, body: { ok: false, errors, warnings } });
 const envFinding = (code, cut, message) => ({ code, scene: null, cut, message });
 
-export function load(storyFile, deps, say) {
+function load(storyFile, deps, say) {
   const r = loadStory(path.resolve(storyFile), deps, { say });
   if (r.errors.length > 0) return { failure: fail(1, r.errors, r.warnings) };
   return { timeline: r.timeline, warnings: r.warnings };
@@ -46,7 +46,7 @@ const videoArgs = (cut, { timeline, quality, storyDir, p }) => {
   if (cut.part !== 'video' || !file || !fs.existsSync(file)) return null;
   return {
     file,
-    start: cut.props.start ?? 0,
+    start: cut.props.start,
     seconds: cut.duration + cut.tail,
     fps: timeline.fps / quality.fpsDivisor,
     maxWidth: timeline.width * quality.scale,
@@ -65,7 +65,7 @@ const assetsOf = (cut, ctx) => {
 const toFinding = (e) => (e instanceof CaptureError ? envFinding(e.code, e.cutId, e.message) : envFinding('render', null, String(e.message ?? e)));
 const failOn = (e, warnings) => fail(e instanceof CaptureError && e.story ? 1 : 2, [toFinding(e)], warnings);
 
-export async function render({ storyFile, deps, preview = false, force = false, say = true }) {
+export async function render({ storyFile, deps, preview, force, say }) {
   const loaded = load(storyFile, deps, say);
   if (loaded.failure) return loaded.failure;
   const { timeline } = loaded;
@@ -138,7 +138,7 @@ export async function render({ storyFile, deps, preview = false, force = false, 
   }
 }
 
-export async function snapshot({ storyFile, deps, at, out, preview = false, say = true }) {
+export async function snapshot({ storyFile, deps, at, out, say }) {
   const loaded = load(storyFile, deps, say);
   if (loaded.failure) return loaded.failure;
   const { timeline, warnings } = loaded;
@@ -155,7 +155,7 @@ export async function snapshot({ storyFile, deps, at, out, preview = false, say 
   }
   const cuts = timeline.scenes.flatMap((s) => s.cuts);
   const cut = cuts.find((c) => c.start <= t && t < c.end) ?? cuts[cuts.length - 1];
-  const quality = preview ? QUALITIES.preview : QUALITIES.full;
+  const quality = QUALITIES.full;
   const p = paths(storyDir, quality.name);
   const key = cutKey(cut, { timeline, quality, storyDir, version: rendererVersion(RENDERER_DIR) });
   const file = out ? path.resolve(out) : path.join(p.snapshotsDir, `${cut.id}-${Math.round(t * 1000)}.png`);
@@ -176,7 +176,7 @@ export async function snapshot({ storyFile, deps, at, out, preview = false, say 
 const FRAME_SCALE = 0.5;
 const fileSafe = (s) => String(s).replace(/[^A-Za-z0-9_-]/g, '_');
 
-export async function frames({ storyFile, deps, say = true }) {
+export async function frames({ storyFile, deps, say }) {
   const loaded = load(storyFile, deps, say);
   if (loaded.failure) return loaded.failure;
   const { timeline } = loaded;
@@ -222,11 +222,10 @@ export async function frames({ storyFile, deps, say = true }) {
     });
   }
   const warnings = [...loaded.warnings, ...mergeWarnings(found)];
-  fs.writeFileSync(path.join(p.reviewDir, 'index.json'), `${JSON.stringify({ duration: timeline.duration, peak: timeline.peak, frames: list, warnings }, null, 2)}\n`);
   return { code: 0, body: { ok: true, dir: p.reviewDir, frames: list, errors: [], warnings } };
 }
 
-export async function music({ storyFile, deps, say = true }) {
+export async function music({ storyFile, deps, say }) {
   const loaded = load(storyFile, deps, say);
   if (loaded.failure) return loaded.failure;
   const { timeline } = loaded;

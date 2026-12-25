@@ -558,7 +558,7 @@ test("a fragment's relative path resolves against the story", () => {
     join(dir, "assets/f.html"),
     '<img src="assets/photo.png" style="position:absolute;inset:0;width:100%;height:100%">\n',
   );
-  const report = evOk("snapshot", join(dir, "story.md"), "--at", "0.5", "--preview");
+  const report = evOk("snapshot", join(dir, "story.md"), "--at", "0.5");
   const pixel = spawnSync(
     "ffmpeg",
     [
@@ -567,7 +567,7 @@ test("a fragment's relative path resolves against the story", () => {
       "-i",
       report.file,
       "-vf",
-      "crop=1:1:480:270",
+      "crop=1:1:960:540",
       "-f",
       "rawvideo",
       "-pix_fmt",
@@ -694,10 +694,6 @@ test("frames on the sample", () => {
     [...new Set(report.frames.map((frame) => pngSize(frame.file).join("x")))],
     ["960x540"],
   );
-  const index = join(SAMPLE, "build/review/index.json");
-  assert.ok(existsSync(index));
-  const listed: Report = JSON.parse(readFileSync(index, "utf8"));
-  assert.equal(listed.frames.length, report.frames.length);
   const overflow = [
     "text-outside",
     "fragment-text-clipped",
@@ -811,10 +807,4 @@ test("frames leaves no stale file", () => {
 test("frames rejects a bad story", () => {
   assert.equal(ev("frames", join(BAD_RENDER, "story.md")).code, 1);
   assert.ok(!existsSync(join(BAD_RENDER, "build/review")));
-});
-
-test("clean", () => {
-  evOk("clean", STORY);
-  assert.ok(!existsSync(join(SAMPLE, "build")));
-  assert.ok(existsSync(STORY));
 });

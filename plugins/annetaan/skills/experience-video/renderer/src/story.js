@@ -12,9 +12,9 @@ export class StoryError extends Error {
 
 const finding = (code, message, scene = null, cut = null) => ({ code, scene, cut, message });
 
-export const ROLES = ['pain', 'encounter', 'peak', 'everyday', 'headline', 'points', 'one-more-thing'];
-export const TYPES = ['concept', 'pitch', 'team'];
-export const ASPECTS = { '16:9': [1920, 1080], '9:16': [1080, 1920], '1:1': [1080, 1080] };
+const ROLES = ['pain', 'encounter', 'peak', 'everyday', 'headline', 'points', 'one-more-thing'];
+const TYPES = ['concept', 'pitch', 'team'];
+const ASPECTS = { '16:9': [1920, 1080], '9:16': [1080, 1920], '1:1': [1080, 1080] };
 const POSITIONS = ['top', 'center', 'bottom'];
 const TELOP_STYLES = ['caption', 'title', 'headline'];
 const TRANSITION_TYPES_IN = ['none', 'fade', 'crossfade'];
@@ -58,13 +58,11 @@ function splitScenes(body, errors) {
       } else {
         fence.lines.push(line);
       }
-      if (current) current.prose.push(line);
       continue;
     }
     const open = /^```\s*([\w-]*)\s*$/.exec(line);
     if (open) {
       fence = { info: open[1], lines: [] };
-      if (current) current.prose.push(line);
       continue;
     }
     const h = /^##\s+(.*?)\s*$/.exec(line);
@@ -72,7 +70,7 @@ function splitScenes(body, errors) {
       const sm = SCENE_HEADING_RE.exec(h[1]);
       if (sm) {
         order += 1;
-        current = { n: Number(sm[1]), name: sm[2].trim(), position: order, blocks: [], prose: [] };
+        current = { n: Number(sm[1]), name: sm[2].trim(), position: order, blocks: [] };
         scenes.push(current);
         if (current.n !== order) {
           errors.push(finding('scene-number', `heading "Scene ${current.n}" is at position ${order}; the numbers count from 1 in order`, order));
@@ -83,9 +81,7 @@ function splitScenes(body, errors) {
         }
         current = null;
       }
-      continue;
     }
-    if (current) current.prose.push(line);
   }
   return scenes;
 }
@@ -161,7 +157,6 @@ function validateFrontmatter(raw, yaml, errors) {
     title: fm.title,
     language: typeof fm.language === 'string' ? fm.language : 'en',
     type: fm.type ?? null,
-    aspect,
     width,
     height,
     fps,
@@ -301,7 +296,7 @@ export function parseStory(text, { yaml }) {
       continue;
     }
     validateScene(data, s.position, errors);
-    scenes.push({ index: s.position, name: s.name, prose: s.prose.join('\n').trim(), data });
+    scenes.push({ index: s.position, name: s.name, data });
   }
   if (errors.length > 0) throw new StoryError(errors);
   return { meta, scenes };
@@ -317,7 +312,7 @@ function transition(v, defaultType, ctx, fail) {
   return { type, duration: round(Math.max(0, duration)) };
 }
 
-export function resolveStory(parsed, { storyDir = '.' } = {}) {
+export function resolveStory(parsed, { storyDir }) {
   const { meta } = parsed;
   const errors = [];
   const beat = 60 / meta.bpm;
@@ -484,7 +479,7 @@ export function resolveStory(parsed, { storyDir = '.' } = {}) {
   };
 }
 
-export function loadStory(file, deps, { say = true } = {}) {
+export function loadStory(file, deps, { say }) {
   let text;
   try {
     text = fs.readFileSync(file, 'utf8');

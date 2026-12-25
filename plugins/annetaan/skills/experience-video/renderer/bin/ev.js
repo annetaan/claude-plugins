@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const RENDERER_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MIN_NODE_MAJOR = 20;
-const COMMANDS = ['setup', 'check', 'music', 'render', 'snapshot', 'frames', 'clean'];
+const COMMANDS = ['setup', 'check', 'music', 'render', 'snapshot', 'frames'];
 
 function out(obj, code) {
   process.stdout.write(`${JSON.stringify(obj)}\n`);
@@ -54,7 +54,7 @@ function setup(depsDir) {
   if (!run('npx', ['playwright', 'install', 'chromium', '--only-shell'], depsDir)) {
     envError('chromium', 'could not install the Chromium headless shell');
   }
-  out({ ok: true, installed, deps: depsDir, ffmpeg: true, chromium: true }, 0);
+  out({ ok: true, installed, deps: depsDir }, 0);
 }
 
 async function main() {
@@ -113,18 +113,13 @@ async function main() {
   if (command === 'snapshot') {
     if (!values.at) envError('usage', 'snapshot needs --at <time expression>');
     const { snapshot } = await import('../src/render.js');
-    const r = await snapshot({ storyFile, deps, at: values.at, out: values.out, preview: values.preview, say });
+    const r = await snapshot({ storyFile, deps, at: values.at, out: values.out, say });
     out(r.body, r.code);
   }
   if (command === 'frames') {
     const { frames } = await import('../src/render.js');
     const r = await frames({ storyFile, deps, say });
     out(r.body, r.code);
-  }
-  if (command === 'clean') {
-    const { clean } = await import('../src/cache.js');
-    clean(path.dirname(storyFile));
-    out({ ok: true }, 0);
   }
 }
 
