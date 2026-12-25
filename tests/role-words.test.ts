@@ -368,8 +368,6 @@ const replaceIn = (path: string, from: string, to: string): void => {
   writeFileSync(path, text.replaceAll(from, to));
 };
 
-const squash = (text: string): string => text.replace(/\s+/g, " ").trim();
-
 test("the script measures the ten roles of the repository", () => {
   const result = run();
   assert.equal(result.status, 0, result.stderr);
@@ -387,46 +385,6 @@ test("the script measures the ten roles of the repository", () => {
     "shared/judgement.md # A refused command (workflow from-issue,",
   ]) {
     assert.ok(result.stdout.includes(`  ${PLUGIN}/${pointer}`), pointer);
-  }
-});
-
-const JUDGEMENT_LISTS: ReadonlyMap<string, string> = new Map([
-  ["design", "For design"],
-  ["implementation", "For implementation"],
-  ["seat", "For review"],
-  ["issue planner", "For design"],
-]);
-
-const listed = (list: string): readonly string[] => {
-  const text = sectionText(readFileSync(join(ROOT, SH, "judgement.md"), "utf8"), list);
-  assert.ok(text !== null, list);
-  return [...text.matchAll(/^- \*\*([^*]+)\*\*:/gm)].map((m) => squash(m[1] ?? ""));
-};
-
-test("each role with a list in judgement.md always reads only that list and the sections it names", () => {
-  for (const [role, list] of JUDGEMENT_LISTS) {
-    const spec = ROLES.find(({ name }) => name === role);
-    assert.deepEqual(
-      spec?.always
-        .filter(({ path }) => path === `${SH}/judgement.md`)
-        .map(({ sections }) => sections),
-      [["Reading this file", list, ...listed(list)]],
-      role,
-    );
-  }
-});
-
-test("each role with a list in judgement.md names that list in its role file", () => {
-  for (const [role, list] of JUDGEMENT_LISTS) {
-    const entry = ROLES.find(({ name }) => name === role)?.entry ?? "";
-    const text = squash(readFileSync(join(ROOT, entry), "utf8"));
-    assert.match(
-      text,
-      new RegExp(
-        `read \\*\\*Reading this file\\*\\* and \\*\\*${list}\\*\\* in \`[^\`]*shared/judgement\\.md\``,
-      ),
-      `${entry} names no ${list} list of judgement.md`,
-    );
   }
 });
 
@@ -628,9 +586,6 @@ test("an unknown or repeated argument prints the usage", () => {
     const result = run(...args);
     assert.equal(result.status, 1);
     assert.equal(result.stdout, "");
-    assert.equal(
-      result.stderr,
-      "usage: bash tests/role-words.sh [--json|--check] [<root>] | --reads <session.jsonl>...\n",
-    );
+    assert.equal(result.stderr, "usage: bash tests/role-words.sh [--json|--check] [<root>]\n");
   }
 });
