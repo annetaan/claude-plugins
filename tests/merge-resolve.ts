@@ -1,7 +1,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { CEILINGS, kindOf } from "./settled-kinds.ts";
+import { kindOf } from "./settled-kinds.ts";
 
 type Stages = { readonly base: string; readonly ours: string; readonly theirs: string };
 
@@ -87,29 +87,18 @@ const settledManifest = (path: string): Write => {
 };
 
 const paths = process.argv.slice(2);
-const writes = paths.map((path): Write => {
-  switch (kindOf(path)) {
-    case "manifest":
-      return settledManifest(path);
-    case "ceilings":
-      return { path, text: stage(2, path) };
-    default:
-      return fail(path, "is no file this command settles");
-  }
-});
+const writes = paths.map((path): Write =>
+  kindOf(path) === "manifest"
+    ? settledManifest(path)
+    : fail(path, "is no file this command settles"),
+);
 
 for (const { path, text } of writes) {
   writeFileSync(join(root, path), text);
 }
-const script = (args: readonly string[]): void => {
-  if (run("bash", args).status !== 0) {
-    fail(args.join(" "), "failed");
-  }
-};
-if (paths.includes(CEILINGS)) {
-  script(["tests/role-words.sh", "--ceilings"]);
+if (run("bash", ["tests/plugin-version.sh", "--bump"]).status !== 0) {
+  fail("tests/plugin-version.sh --bump", "failed");
 }
-script(["tests/plugin-version.sh", "--bump"]);
 const written = run("git", ["diff", "--name-only"])
   .stdout.split("\n")
   .filter((line) => line !== "");
