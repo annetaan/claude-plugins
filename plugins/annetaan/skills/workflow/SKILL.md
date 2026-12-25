@@ -129,10 +129,10 @@ the run's files in `<WORKDIR>` (**The run's files**) and the evidence files unde
 implementation session whose predecessor ran out of context is noted in `<WORKDIR>/restarts.md` (**Implement** in
 `loop.md`).
 
-**The change and the merge task run on the same agents**:
+**Every task and the merge task run on the same agents**:
 `annetaan:workflow-worker` for implementation, and one `annetaan:workflow-reviewer` session per key of `seats`, the
 review panel, each `Agent` call's `description` naming its seat. `flow.sh seats` writes their prompts (**Review** in
-`loop.md`), in every entry. There is no choice to make. Seat a runs once more at the finish, to judge the decisions
+`loop.md`), in every entry. Seat a runs once more at the finish, to judge the decisions
 (`finish.md`, **The decisions**).
 They ship with this plugin, as do `annetaan:workflow-design` for the design session and
 `annetaan:workflow-design-reviewer` for the design review of a run from an issue, each of the two on `agy` by its runner

@@ -24,7 +24,7 @@ and the review seats get. The `agents` and `seats` of each level in your prompt 
 effort each of those agents and each review seat gets. They are the only place to read them from. A level whose `seats`
 hold no `b` reviews with one seat.
 
-- **`standard`** fits most repositories: opus throughout, one review seat, and that seat on more effort than the worker.
+- **`standard`** fits most repositories: opus throughout, one review seat, and that seat on more effort than the implementation session.
 - **`high`** is the full strength, for a repository where a slip is easy to make and hard to see. It adds a second review seat on another model.
 
 ## Three readings

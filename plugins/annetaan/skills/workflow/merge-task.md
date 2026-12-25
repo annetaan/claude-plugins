@@ -1,8 +1,7 @@
 # The merge task
 
 A merge that stopped on conflicts runs through `loop.md` with review rounds, and its commit is the merge commit. An
-entry's file starts it and gives the values under **What the caller has settled**. There is no design session, no
-approval and no question.
+entry's file starts it and gives the values under **What the caller has settled**.
 
 ## What the caller has settled
 

@@ -369,4 +369,4 @@ A bug fix with a cheap test path (an existing test file or harness for that modu
 
 The main session runs each command again and keeps a finding only when the failure shows and breaks the intent. The intent is the design and its acceptance criteria. A command that cannot be run again is dropped.
 
-The worker answers a finding with the same command, which runs on its tree as it is at that moment: `fixed` always carries `ran:` and `saw:` from it, and a `disagree` gives the reason, which the main session judges against the intent.
+The implementation session answers a finding with the same command, which runs on its tree as it is at that moment: `fixed` always carries `ran:` and `saw:` from it, and a `disagree` gives the reason, which the main session judges against the intent.

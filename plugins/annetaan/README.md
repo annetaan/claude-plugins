@@ -492,7 +492,7 @@ Three agents can run on `agy` when their runner is `agy` (see [The settings file
 | `annetaan:try-it-builder` | opus | medium | one option for `try-it`. builds the smallest page or command that shows it, and changes nothing in the repository |
 | `annetaan:settings-evaluator` | opus | high | evaluation for `settings`. reads the code and the review counts and proposes a level |
 
-`annetaan:workflow-design` and `annetaan:issue-planner` can write files, and their roles confine that to a scratch directory, and for `annetaan:workflow-design` also to the run's files in the work directory. The reviewers write only their probes and their seat file, and run code only through `flow.sh`.
+`annetaan:workflow-design` and `annetaan:issue-planner` can write files, and their roles confine that to a scratch directory, and for `annetaan:workflow-design` also to the run's files in the work directory. The review seats write only their probes and their seat file, and run code only through `flow.sh`.
 
 `try-it` runs one `annetaan:try-it-builder` per option, and its
 role confines the files it writes to that option's directory.
