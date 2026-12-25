@@ -74,9 +74,8 @@ import {
   shownOf,
   spaceOf,
   topicOf,
-  WINDOW_SILENT,
-  windowSilent,
   waitStep,
+  windowSilence,
   type HcAnswer,
   type WaitAnswer,
   type WokeBy,
@@ -1300,10 +1299,12 @@ type Found = {
 
 const spacesAround = (
   self: string,
-): { readonly all: readonly AppSpace[]; readonly space: AppSpace | null } => {
+):
+  | { readonly silence: string }
+  | { readonly all: readonly AppSpace[]; readonly space: AppSpace } => {
   const looked = appResult<Spaces>(["ls"]);
   if ("failed" in looked) {
-    return windowSilent(looked.failed) ? { all: [], space: null } : halt("herdr", looked.failed);
+    return { silence: windowSilence(looked.failed) ?? halt("herdr", looked.failed) };
   }
   const all = looked.ok.spaces;
   return {
@@ -1350,7 +1351,7 @@ const ownHeartbeat = (
 ): MachineHeartbeat | undefined => heartbeats.find((hb) => hb.commentId === announcer.own.id);
 
 const readTick = (self: string, { main, memory }: Drive): Found => {
-  const { all, space } = spacesAround(self);
+  const around = spacesAround(self);
   const full = repo();
   const login = gh(["api", "user", "--jq", ".login"]).trim();
   const now = Date.now();
@@ -1358,9 +1359,10 @@ const readTick = (self: string, { main, memory }: Drive): Found => {
   const version = ownVersion(plugin);
   const own = machineRefreshed(full, dashboard.number, login, version, now);
   const place: Place = { full, login, announcer: { dashboard: dashboard.number, own, now } };
-  if (space === null) {
-    throw new Failure(`herdr-app ls: ${WINDOW_SILENT}`);
+  if ("silence" in around) {
+    throw new Failure(`herdr-app ls: ${around.silence}`);
   }
+  const { all, space } = around;
   const origin = originDefault(main);
   const { excludeLabels, settledFiles, skills } = driveSettingsAt(main, origin.sha);
   const mapped = [...new Set(skills.map(({ skill }) => skill))];
