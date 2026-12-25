@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 
 const scripts = join(import.meta.dirname, "../plugins/annetaan/scripts");
-const script = join(scripts, "worktree.sh");
+const worktreeSh = join(scripts, "worktree.sh");
+const proposalSh = join(scripts, "../skills/settings/scripts/proposal.sh");
 const cleanupSh = join(scripts, "cleanup.sh");
 
 const tmp = mkdtempSync(join(tmpdir(), "worktree-propose-"));
@@ -68,7 +69,7 @@ const git = (cwd: string, ...args: readonly string[]): string => {
 
 type Ran = { readonly code: number | null; readonly stdout: string; readonly stderr: string };
 
-const ran = (cwd: string, ...args: readonly string[]): Ran => {
+const ran = (script: string, cwd: string, ...args: readonly string[]): Ran => {
   const result = spawnSync("bash", [script, ...args], { cwd, env, encoding: "utf8" });
   return { code: result.status, stdout: result.stdout, stderr: result.stderr };
 };
@@ -83,8 +84,8 @@ type Out = Readonly<Record<string, unknown>> & {
   readonly pr?: { readonly number: number; readonly url: string } | null;
 };
 
-const printed = (cwd: string, ...args: readonly string[]): Out => {
-  const result = ran(cwd, ...args);
+const printed = (script: string, cwd: string, ...args: readonly string[]): Out => {
+  const result = ran(script, cwd, ...args);
   assert.equal(result.code, 0, result.stderr);
   return JSON.parse(result.stdout) as Out;
 };
@@ -113,7 +114,7 @@ const setup = (dir: string): Clone => {
 type Created = { readonly name: string; readonly worktree: string };
 
 const create = (main: string, kind: "run" | "propose"): Created => {
-  const out = printed(main, "create", "main", "--kind", kind);
+  const out = printed(worktreeSh, main, "create", "main", "--kind", kind);
   assert.equal(out.status, "ok", JSON.stringify(out));
   return out as unknown as Created;
 };
@@ -128,13 +129,13 @@ const bodyFile = (root: string): string => {
   return path;
 };
 
-const proposeArgs = (
+const openArgs = (
   name: string,
   path: string,
   body: string,
   prefix = "settings",
 ): readonly string[] => [
-  "propose",
+  "open",
   name,
   "main",
   "--prefix",
@@ -175,7 +176,7 @@ const branchIn = (out: Cleanup): readonly (string | undefined)[] => [
 const remoteBranches = (origin: string, pattern: string): string =>
   git(origin, "for-each-ref", "--format=%(refname:short)", `refs/heads/${pattern}`).trim();
 
-test("proposal finds the newest open pull request from <prefix>/*", () => {
+test("find finds the newest open pull request from <prefix>/*", () => {
   const { main } = setup("proposal");
   writeFileSync(
     join(answers, "list.json"),
@@ -186,11 +187,11 @@ test("proposal finds the newest open pull request from <prefix>/*", () => {
       { number: 7, url: pullUrl(7), headRefName: "worktreeinclude/c" },
     ]),
   );
-  assert.deepEqual(printed(main, "proposal", "settings", "main"), {
+  assert.deepEqual(printed(proposalSh, main, "find", "settings", "main"), {
     status: "ok",
     pr: { number: 5, url: pullUrl(5) },
   });
-  assert.deepEqual(printed(main, "proposal", "worktreeinclude", "main"), {
+  assert.deepEqual(printed(proposalSh, main, "find", "worktreeinclude", "main"), {
     status: "ok",
     pr: { number: 7, url: pullUrl(7) },
   });
@@ -200,24 +201,27 @@ test("proposal finds the newest open pull request from <prefix>/*", () => {
   ]);
 });
 
-test("proposal prints a null pr when none matches", () => {
+test("find prints a null pr when none matches", () => {
   const { main } = setup("proposal-none");
   writeFileSync(
     join(answers, "list.json"),
     JSON.stringify([{ number: 2, url: pullUrl(2), headRefName: "feat/x" }]),
   );
-  assert.deepEqual(printed(main, "proposal", "settings", "main"), { status: "ok", pr: null });
+  assert.deepEqual(printed(proposalSh, main, "find", "settings", "main"), {
+    status: "ok",
+    pr: null,
+  });
 });
 
-test("proposal exits 1 when gh prints no JSON", () => {
+test("find exits 1 when gh prints no JSON", () => {
   const { main } = setup("proposal-broken");
   writeFileSync(join(answers, "list.json"), "not json");
-  const result = ran(main, "proposal", "settings", "main");
+  const result = ran(proposalSh, main, "find", "settings", "main");
   assert.equal(result.code, 1);
   assert.match(result.stderr, /gh pr list printed what is not JSON/);
 });
 
-test("propose opens a pull request from <prefix>/<stamp>", () => {
+test("open opens a pull request from <prefix>/<stamp>", () => {
   const { root, main, origin } = setup("opened");
   const wt = create(main, "propose");
   writeFileSync(join(wt.worktree, "ROADMAP.md"), "# Roadmap\n\n## One\n");
@@ -226,7 +230,7 @@ test("propose opens a pull request from <prefix>/<stamp>", () => {
   writeFileSync(join(answers, "create-url"), `${pullUrl(42)}\n`);
   const body = bodyFile(root);
   const branch = `settings/${stampOf(wt.name)}`;
-  assert.deepEqual(printed(main, ...proposeArgs(wt.name, "ROADMAP.md", body)), {
+  assert.deepEqual(printed(proposalSh, main, ...openArgs(wt.name, "ROADMAP.md", body)), {
     status: "ok",
     branch,
     number: 42,
@@ -255,24 +259,24 @@ test("propose opens a pull request from <prefix>/<stamp>", () => {
   assert.equal(git(wt.worktree, "status", "--porcelain"), "A  other.txt\n");
 });
 
-test("propose commits an ignored new file", () => {
+test("open commits an ignored new file", () => {
   const { root, main, origin } = setup("ignored");
   const wt = create(main, "propose");
   const path = ".claude/annetaan-settings.md";
   mkdirSync(join(wt.worktree, ".claude"), { recursive: true });
   writeFileSync(join(wt.worktree, path), "---\nlevel: high\n---\n");
   writeFileSync(join(answers, "create-url"), `${pullUrl(8)}\n`);
-  const out = printed(main, ...proposeArgs(wt.name, path, bodyFile(root)));
+  const out = printed(proposalSh, main, ...openArgs(wt.name, path, bodyFile(root)));
   assert.equal(out.status, "ok", JSON.stringify(out));
   const branch = `settings/${stampOf(wt.name)}`;
   assert.equal(git(origin, "show", `${branch}:${path}`), "---\nlevel: high\n---\n");
   assert.equal(git(origin, "diff", "--name-only", `main..${branch}`).trim(), path);
 });
 
-test("propose stops unchanged when the file equals origin", () => {
+test("open stops unchanged when the file equals origin", () => {
   const { root, main } = setup("unchanged");
   const wt = create(main, "propose");
-  const out = printed(main, ...proposeArgs(wt.name, "ROADMAP.md", bodyFile(root)));
+  const out = printed(proposalSh, main, ...openArgs(wt.name, "ROADMAP.md", bodyFile(root)));
   assert.equal(out.status, "stop", JSON.stringify(out));
   assert.equal(out.reason, "unchanged");
   assert.equal(git(wt.worktree, "branch", "--list", "settings/*"), "");
@@ -281,7 +285,7 @@ test("propose stops unchanged when the file equals origin", () => {
   assert.equal(cleanup(main, "run", wt.name).status, "ok");
 });
 
-test("propose stops exists when a proposal is open", () => {
+test("open stops exists when a proposal is open", () => {
   const { root, main, origin } = setup("exists");
   const wt = create(main, "propose");
   writeFileSync(join(wt.worktree, "ROADMAP.md"), "# Roadmap\n\nchanged\n");
@@ -289,7 +293,7 @@ test("propose stops exists when a proposal is open", () => {
     join(answers, "list.json"),
     JSON.stringify([{ number: 12, url: pullUrl(12), headRefName: "settings/x" }]),
   );
-  const out = printed(main, ...proposeArgs(wt.name, "ROADMAP.md", bodyFile(root)));
+  const out = printed(proposalSh, main, ...openArgs(wt.name, "ROADMAP.md", bodyFile(root)));
   const branch = `settings/${stampOf(wt.name)}`;
   assert.equal(out.status, "stop", JSON.stringify(out));
   assert.equal(out.reason, "exists");
@@ -303,14 +307,14 @@ test("propose stops exists when a proposal is open", () => {
   assert.deepEqual(branchIn(check), [branch, "absent"]);
 });
 
-test("propose stops push-failed when origin rejects the push", () => {
+test("open stops push-failed when origin rejects the push", () => {
   const { root, main, origin } = setup("push-failed");
   const wt = create(main, "propose");
   writeFileSync(join(wt.worktree, "ROADMAP.md"), "# Roadmap\n\npushed\n");
   writeFileSync(join(origin, "hooks", "pre-receive"), "#!/bin/sh\necho rejected >&2\nexit 1\n", {
     mode: 0o755,
   });
-  const out = printed(main, ...proposeArgs(wt.name, "ROADMAP.md", bodyFile(root)));
+  const out = printed(proposalSh, main, ...openArgs(wt.name, "ROADMAP.md", bodyFile(root)));
   assert.equal(out.status, "stop", JSON.stringify(out));
   assert.equal(out.reason, "push-failed");
   assert.equal(out.branch, `settings/${stampOf(wt.name)}`);
@@ -322,13 +326,13 @@ test("propose stops push-failed when origin rejects the push", () => {
   assert.deepEqual(branchIn(check), [`settings/${stampOf(wt.name)}`, "absent"]);
 });
 
-test("propose stops create-failed when no pull request exists after a failed create", () => {
+test("open stops create-failed when no pull request exists after a failed create", () => {
   const { root, main, origin } = setup("create-failed");
   const wt = create(main, "propose");
   writeFileSync(join(wt.worktree, "ROADMAP.md"), "# Roadmap\n\nfailed\n");
   writeFileSync(join(answers, "create-code"), "1");
   const branch = `settings/${stampOf(wt.name)}`;
-  const out = printed(main, ...proposeArgs(wt.name, "ROADMAP.md", bodyFile(root)));
+  const out = printed(proposalSh, main, ...openArgs(wt.name, "ROADMAP.md", bodyFile(root)));
   assert.deepEqual(out, {
     status: "stop",
     reason: "create-failed",
@@ -340,15 +344,16 @@ test("propose stops create-failed when no pull request exists after a failed cre
   assert.deepEqual(branchIn(cleanup(main, "check", wt.name)), [branch, "present"]);
 });
 
-test("propose carries on with the pull request gh pr view finds", () => {
+test("open carries on with the pull request gh pr view finds", () => {
   const { root, main } = setup("create-view");
   const wt = create(main, "propose");
   writeFileSync(join(wt.worktree, "ROADMAP.md"), "# Roadmap\n\nviewed\n");
   writeFileSync(join(answers, "create-code"), "1");
   writeFileSync(join(answers, "view.json"), JSON.stringify({ number: 31, url: pullUrl(31) }));
   const out = printed(
+    proposalSh,
     main,
-    ...proposeArgs(wt.name, "ROADMAP.md", bodyFile(root), "worktreeinclude"),
+    ...openArgs(wt.name, "ROADMAP.md", bodyFile(root), "worktreeinclude"),
   );
   assert.deepEqual(out, {
     status: "ok",
@@ -358,13 +363,13 @@ test("propose carries on with the pull request gh pr view finds", () => {
   });
 });
 
-test("propose exits 1 for a name that is no propose worktree", () => {
+test("open exits 1 for a name that is no propose worktree", () => {
   const { root, main } = setup("not-propose");
   const run = create(main, "run");
   writeFileSync(join(run.worktree, "ROADMAP.md"), "# Roadmap\n\nrun\n");
   const body = bodyFile(root);
   for (const name of [run.name, "propose-nope"]) {
-    const result = ran(main, ...proposeArgs(name, "ROADMAP.md", body));
+    const result = ran(proposalSh, main, ...openArgs(name, "ROADMAP.md", body));
     assert.equal(result.code, 1, result.stdout);
     assert.equal(result.stdout, "");
     assert.match(result.stderr, new RegExp(`${name} is no propose-\\* worktree of this clone`));
@@ -372,18 +377,18 @@ test("propose exits 1 for a name that is no propose worktree", () => {
   assert.equal(git(run.worktree, "status", "--porcelain"), " M ROADMAP.md\n");
 });
 
-test("propose exits 1 on a repeated, missing or unknown flag", () => {
+test("open exits 1 on a repeated, missing or unknown flag", () => {
   const { root, main } = setup("usage");
   const wt = create(main, "propose");
-  const args = proposeArgs(wt.name, "ROADMAP.md", bodyFile(root));
+  const args = openArgs(wt.name, "ROADMAP.md", bodyFile(root));
   for (const bad of [
     [...args, "--path", "x"],
     args.slice(0, -2),
     [...args, "--draft", "yes"],
     [...args, "--path"],
   ]) {
-    const result = ran(main, ...bad);
+    const result = ran(proposalSh, main, ...bad);
     assert.equal(result.code, 1, bad.join(" "));
-    assert.match(result.stderr, /usage: worktree\.sh/);
+    assert.match(result.stderr, /^usage: proposal\.sh open /mu);
   }
 });

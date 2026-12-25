@@ -37,8 +37,9 @@ collapsed, as `<skills>` is.
 This skill uses these files:
 
 - the script `<plugin>/scripts/settings.sh`, written `settings.sh` below, for `show`, and `history` with its `--since <YYYY-MM-DD>`
-- the script `<plugin>/scripts/worktree.sh`, written `worktree.sh` below, for `start`, `create`, `proposal` and
-  `propose`
+- the script `<plugin>/scripts/start.sh`, for `check`
+- the script `<plugin>/scripts/worktree.sh`, written `worktree.sh` below, for `create`
+- the script `$SETTINGS/scripts/proposal.sh`, for `find` and `open`
 - the script `<plugin>/scripts/include.sh`, for `remember` and `share` through steps 3 and 4 of **The worktree**
 - the script `<plugin>/scripts/cleanup.sh`, for `run` in **Ending with nothing changed**
 - `<skills>/workflow/worktree.md`, which you read when **The worktree** below starts and not before, for steps 3 and 4 of
@@ -74,11 +75,11 @@ else, and read no other file.
 Run these two in parallel, in one turn:
 
 ```bash
-<plugin>/scripts/worktree.sh start
+<plugin>/scripts/start.sh check
 <plugin>/scripts/settings.sh show .
 ```
 
-`start` prints `main`, which is `<MAIN>`, and `defaultBranch`, which **Sharing `.worktreeinclude`** needs.
+`start.sh check` prints `main`, which is `<MAIN>`, and `defaultBranch`, which **Sharing `.worktreeinclude`** needs.
 
 - A `stop`: quote `message` and end.
 - A null `defaultBranch`: say that origin's default branch cannot be read, and end.
@@ -92,7 +93,7 @@ takes no branch argument.
 Then look for an open settings pull request:
 
 ```bash
-<plugin>/scripts/worktree.sh proposal settings <base>
+$SETTINGS/scripts/proposal.sh find settings <base>
 ```
 
 A non-null `pr`: give its `url`, say that merging or closing it is the user's job and that either lets this skill run
@@ -304,7 +305,7 @@ No line of it starts with `Level: ` or `Phase: `, because those prefixes mark a 
 in the repository's commit style, as `git log` shows it.
 
 ```bash
-<plugin>/scripts/worktree.sh propose <name> <base> --prefix settings --path .claude/annetaan-settings.md --subject "<subject>" --title "<subject>" --body "$TMP/pr.md"
+$SETTINGS/scripts/proposal.sh open <name> <base> --prefix settings --path .claude/annetaan-settings.md --subject "<subject>" --title "<subject>" --body "$TMP/pr.md"
 ```
 
 It commits the settings file alone on `settings/<stamp>`, pushes it and opens a pull request that is never a draft. Act on

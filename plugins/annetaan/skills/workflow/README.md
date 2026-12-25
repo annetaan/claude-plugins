@@ -453,13 +453,15 @@ In the pull request the before and after sit side by side, and a portrait shot i
 
 Workflow runs these from the plugin's `scripts/`:
 
-- [worktree.sh](../../scripts/worktree.sh): creates the run's worktree and adds its ignore rules, merges the base in on a conflict, reads pull requests, and finds an open `settings` proposal or commits, pushes and opens a new one
+- [start.sh](../../scripts/start.sh): checks the clone, `gh` and the repository before anything is made, for this skill, `plan-issues`, `settings` and `pr-humans`
+- [start.ts](../../scripts/start.ts): the code `start.sh` runs
+- [worktree.sh](../../scripts/worktree.sh): creates the run's worktree and adds its ignore rules, and merges the base in on a conflict
 - [worktree.ts](../../scripts/worktree.ts): the code `worktree.sh` runs. Every fetch from origin goes through `fetch.ts`, under a lock in the clone's common git directory that every worktree shares
 - [worktrees.ts](../../scripts/worktrees.ts): the one module that makes a worktree, merges a ref into it and removes it, for `worktree.ts` and `cleanup.ts`. Only the clean-up of a drive after a lost run removes one without it
 - [include.sh](../../scripts/include.sh): appends the answers about ignored files to `<MAIN>/.worktreeinclude` and copies the files to copy into the worktree (`remember`), and proposes the file to the default branch in a pull request of its own (`share`)
 - [include.ts](../../scripts/include.ts): the code `include.sh` runs
 - [include-copy.ts](../../scripts/include-copy.ts): the one place that copies the ignored files `.worktreeinclude` names into a new worktree. `worktree.ts`, `seats.ts` and `include.ts` import it
-- [proposals.ts](../../scripts/proposals.ts): commits one file on a `<prefix>/<stamp>` branch in a `propose-*` worktree, pushes it and opens the pull request, for `worktree.sh propose` and `include.sh share`
+- [proposals.ts](../../scripts/proposals.ts): commits one file on a `<prefix>/<stamp>` branch in a `propose-*` worktree, pushes it and opens the pull request, for `proposal.sh open` of `settings` and `include.sh share`
 - [settings.sh](../../scripts/settings.sh): reads the repository's settings from origin's default branch and prints them with the line a skill prints, the model and effort the level gives the design session, the design reviewer, the implementation session, the review seats and the planner of plan-issues, each with the model and effort to fall back to when that agent cannot start, and the runner, `agy` or `claude`, of each agent that can run on `agy`
 - [settings.ts](../../scripts/settings.ts): the code `settings.sh` runs
 - [flow.sh](../../scripts/flow.sh): makes the run's work directory and reads it back, with the state of the working tree and the next step of the run, reports a scope's round, cap, open findings and the seat and evidence files of its next round, runs a review seat's probe in a git worktree beside the run's, at a snapshot of the working tree, runs every probe of a round again and writes the draft of the round, writes the round file from the draft and the main session's judgement, or its own for a round with nothing to judge, lints a review file, writes `changes.diff`, the pull request head, the `Phase:` lines and the `Level:` line into `log.md`, records when each phase of the run starts and ends, writes the prompt of each sub-agent call, records the design session's runner, files the decision issues of `decisions.md` and lists them in the pull request body, or writes them into the body under `## Run decisions`, records a run that stopped with no pull request in `IMPOSSIBLE.md`, and merges an express run's pull request once its checks pass, for `ex-workflow`
@@ -477,6 +479,8 @@ And these from its own `scripts/`:
 
 - [comments.sh](scripts/comments.sh): fails on a comment outside the four kinds, or a silenced check the change adds, in the files a change touches. The implementation session and the review seats run it
 - [comments.ts](scripts/comments.ts): the code `comments.sh` runs. Its scanners and verdicts live in `pure/comment-check.ts`
+- [pr.sh](scripts/pr.sh): reads the open pull request a run from a pull request takes, or lists the user's open pull requests that conflict
+- [pr.ts](scripts/pr.ts): the code `pr.sh` runs
 
 The roles read the judgement rules in [shared/judgement.md](../../shared/judgement.md), which open with one list per role of
 the sections that role applies, and what only a TypeScript change needs in

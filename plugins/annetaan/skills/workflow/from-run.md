@@ -19,7 +19,7 @@ Claude Code.
 
 ## Which run
 
-Read `worktree.md`, and run `worktree.sh start` as **The start check** there says. Keep `main` as `<MAIN>`. Then list
+Read `worktree.md`, and run `start.sh check` as **The start check** there says. Keep `main` as `<MAIN>`. Then list
 the worktrees:
 
 ```bash

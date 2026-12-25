@@ -27,10 +27,10 @@ started it, until its pull request opens.
 - `gh` logged in. Stop reason `gh-auth`.
 - Issues turned on in the repository. Stop reason `issues-off`.
 
-`worktree.sh start --issues` checks all three and the clone:
+`start.sh check --issues` checks all three and the clone:
 
 ```bash
-worktree.sh start --issues
+start.sh check --issues
 ```
 
 ## The drive-issues plugin

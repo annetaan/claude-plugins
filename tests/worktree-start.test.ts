@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 
 const plugin = join(import.meta.dirname, "../plugins/annetaan");
-const script = join(plugin, "scripts/worktree.sh");
+const startSh = join(plugin, "scripts/start.sh");
+const prSh = join(plugin, "skills/workflow/scripts/pr.sh");
 
 const tmp = mkdtempSync(join(tmpdir(), "worktree-start-"));
 after(() => {
@@ -44,6 +45,18 @@ case "$1 $2" in
       out="$out,\\"$field\\":$value"
     done
     echo "{\${out#,}}" ;;
+  "pr view")
+    if [ "$*" != "pr view 12 --json number,state,url,title,headRefName,baseRefName,isCrossRepository" ]; then
+      echo "unexpected gh $*" >&2; exit 1
+    fi
+    if [ "$FAKE_PR" = fail ]; then echo "no pull request 12" >&2; exit 1; fi
+    echo "$FAKE_PR" ;;
+  "pr list")
+    if [ "$*" != "pr list --author @me --state open --limit 100 --json number,title,url,headRefName,baseRefName,mergeable" ]; then
+      echo "unexpected gh $*" >&2; exit 1
+    fi
+    if [ "$FAKE_PRS" = fail ]; then echo "HTTP 502: bad gateway" >&2; exit 1; fi
+    echo "$FAKE_PRS" ;;
   *) echo "unexpected gh $*" >&2; exit 1 ;;
 esac
 `,
@@ -64,6 +77,8 @@ const env = {
   FAKE_VIEW: "ok",
   FAKE_ISSUES: "true",
   FAKE_DEFAULT: '{"name":"main"}',
+  FAKE_PR: "fail",
+  FAKE_PRS: "fail",
 };
 
 type Fake = Readonly<Partial<Record<keyof typeof env, string>>>;
@@ -87,11 +102,21 @@ const cloneOf = (name: string): string => {
   return realpathSync(join(tmp, name));
 };
 
-const ran = (cwd: string, args: readonly string[], fake: Fake = {}): SpawnSyncReturns<string> =>
+const ran = (
+  script: string,
+  cwd: string,
+  args: readonly string[],
+  fake: Fake = {},
+): SpawnSyncReturns<string> =>
   spawnSync("bash", [script, ...args], { cwd, env: { ...env, ...fake }, encoding: "utf8" });
 
-const printed = (cwd: string, args: readonly string[], fake: Fake = {}): unknown => {
-  const result = ran(cwd, args, fake);
+const printed = (
+  script: string,
+  cwd: string,
+  args: readonly string[],
+  fake: Fake = {},
+): unknown => {
+  const result = ran(script, cwd, args, fake);
   assert.equal(result.status, 0, result.stderr);
   return JSON.parse(result.stdout);
 };
@@ -111,7 +136,7 @@ const ISSUES_OFF = {
 const startIn = (file: string): readonly string[] => {
   const text = readFileSync(join(plugin, "skills", file), "utf8");
   const commands = new Set(
-    [...text.matchAll(/worktree\.sh (start(?: --[a-z-]+)*)/gu)].map((found) => found[1] ?? ""),
+    [...text.matchAll(/start\.sh (check(?: --[a-z-]+)*)/gu)].map((found) => found[1] ?? ""),
   );
   assert.equal(commands.size, 1, `${file}: ${[...commands].join(" | ")}`);
   return [...commands].flatMap((command) => command.split(" "));
@@ -120,32 +145,33 @@ const startIn = (file: string): readonly string[] => {
 for (const { file, issuesOff } of [
   { file: "workflow/from-issue.md", issuesOff: ISSUES_OFF },
   { file: "plan-issues/SKILL.md", issuesOff: ISSUES_OFF },
+  { file: "pr-humans/SKILL.md", issuesOff: OK },
   { file: "settings/SKILL.md", issuesOff: OK },
   { file: "workflow/from-pr.md", issuesOff: OK },
   { file: "workflow/from-run.md", issuesOff: OK },
 ]) {
   test(`the start command of ${file} prints ${issuesOff.status} with Issues turned off, and ok with them on`, () => {
     const command = startIn(file);
-    assert.deepEqual(printed(clone, command, { FAKE_ISSUES: "false" }), issuesOff);
-    assert.deepEqual(printed(clone, command), OK);
+    assert.deepEqual(printed(startSh, clone, command, { FAKE_ISSUES: "false" }), issuesOff);
+    assert.deepEqual(printed(startSh, clone, command), OK);
   });
 }
 
-for (const args of [["start"], ["start", "--issues"]]) {
-  const name = `worktree.sh ${args.join(" ")}`;
+for (const args of [["check"], ["check", "--issues"]]) {
+  const name = `start.sh ${args.join(" ")}`;
 
   test(`${name} prints ok on a branch, on a detached HEAD and from a linked worktree`, () => {
-    assert.deepEqual(printed(clone, args), OK);
+    assert.deepEqual(printed(startSh, clone, args), OK);
     const detached = cloneOf(`detached-${args.length}`);
     git(detached, "checkout", "-q", "--detach");
-    assert.deepEqual(printed(detached, args), { ...OK, main: detached, mainBranch: null });
+    assert.deepEqual(printed(startSh, detached, args), { ...OK, main: detached, mainBranch: null });
     const linked = join(tmp, `linked-${args.length}`);
     git(clone, "worktree", "add", "-q", "--detach", linked);
-    assert.deepEqual(printed(linked, args), OK);
+    assert.deepEqual(printed(startSh, linked, args), OK);
   });
 
   test(`${name} prints a null defaultBranch when origin names none`, () => {
-    assert.deepEqual(printed(clone, args, { FAKE_DEFAULT: "null" }), {
+    assert.deepEqual(printed(startSh, clone, args, { FAKE_DEFAULT: "null" }), {
       ...OK,
       defaultBranch: null,
     });
@@ -154,7 +180,7 @@ for (const args of [["start"], ["start", "--issues"]]) {
   test(`${name} stops with not-a-repo outside a repository`, () => {
     const outside = join(tmp, `outside-${args.length}`);
     mkdirSync(outside);
-    assert.deepEqual(printed(outside, args), {
+    assert.deepEqual(printed(startSh, outside, args), {
       status: "stop",
       reason: "not-a-repo",
       message: "not inside a git repository",
@@ -164,7 +190,7 @@ for (const args of [["start"], ["start", "--issues"]]) {
   test(`${name} stops with no-origin in a clone without origin`, () => {
     const alone = cloneOf(`alone-${args.length}`);
     git(alone, "remote", "remove", "origin");
-    assert.deepEqual(printed(alone, args), {
+    assert.deepEqual(printed(startSh, alone, args), {
       status: "stop",
       reason: "no-origin",
       message: "the clone has no remote named origin",
@@ -178,7 +204,7 @@ for (const args of [["start"], ["start", "--issues"]]) {
     ["none", "gh 2.99.0 or later is required, found an unknown version"],
   ] as const) {
     test(`${name} stops with gh: ${message}`, () => {
-      assert.deepEqual(printed(clone, args, { FAKE_GH: fake }), {
+      assert.deepEqual(printed(startSh, clone, args, { FAKE_GH: fake }), {
         status: "stop",
         reason: "gh",
         message,
@@ -188,7 +214,7 @@ for (const args of [["start"], ["start", "--issues"]]) {
   }
 
   test(`${name} stops with gh-auth when gh is not logged in`, () => {
-    assert.deepEqual(printed(clone, args, { FAKE_AUTH: "fail" }), {
+    assert.deepEqual(printed(startSh, clone, args, { FAKE_AUTH: "fail" }), {
       status: "stop",
       reason: "gh-auth",
       message: "gh is not logged in: not logged in",
@@ -198,7 +224,7 @@ for (const args of [["start"], ["start", "--issues"]]) {
   });
 
   test(`${name} stops with repo when gh cannot read the repository`, () => {
-    assert.deepEqual(printed(clone, args, { FAKE_VIEW: "fail" }), {
+    assert.deepEqual(printed(startSh, clone, args, { FAKE_VIEW: "fail" }), {
       status: "stop",
       reason: "repo",
       message: "cannot read the repository on GitHub: HTTP 502: bad gateway",
@@ -208,14 +234,130 @@ for (const args of [["start"], ["start", "--issues"]]) {
   });
 }
 
-test("worktree.sh start with any other argument exits 1 with the usage on stderr", () => {
+test("start.sh check with any other argument exits 1 with the usage on stderr", () => {
   for (const args of [
-    ["start", "--no-such-flag"],
-    ["start", "--issues", "--issues"],
+    ["check", "--no-such-flag"],
+    ["check", "--issues", "--issues"],
   ]) {
-    const result = ran(clone, args);
+    const result = ran(startSh, clone, args);
     assert.equal(result.status, 1, args.join(" "));
     assert.equal(result.stdout, "");
-    assert.match(result.stderr, /^usage: worktree\.sh start \[--issues\]/u);
+    assert.match(result.stderr, /^usage: start\.sh check \[--issues\]/u);
   }
+});
+
+const PR = {
+  number: 12,
+  url: "https://github.com/o/r/pull/12",
+  title: "Add x",
+  head: "feat/x",
+  base: "main",
+};
+
+const viewed = (state: string, isCrossRepository: boolean): string =>
+  JSON.stringify({
+    number: PR.number,
+    state,
+    url: PR.url,
+    title: PR.title,
+    headRefName: PR.head,
+    baseRefName: PR.base,
+    isCrossRepository,
+  });
+
+const listedPr = (number: number, mergeable: string): Readonly<Record<string, unknown>> => ({
+  number,
+  title: `PR ${number}`,
+  url: `https://github.com/o/r/pull/${number}`,
+  headRefName: `feat/${number}`,
+  baseRefName: "main",
+  mergeable,
+});
+
+const candidate = (number: number): Readonly<Record<string, unknown>> => ({
+  number,
+  title: `PR ${number}`,
+  url: `https://github.com/o/r/pull/${number}`,
+  head: `feat/${number}`,
+  base: "main",
+});
+
+test("pr.sh lookup <number> prints an open pull request", () => {
+  assert.deepEqual(printed(prSh, clone, ["lookup", "12"], { FAKE_PR: viewed("OPEN", false) }), {
+    status: "ok",
+    pr: PR,
+  });
+});
+
+for (const state of ["MERGED", "CLOSED"]) {
+  test(`pr.sh lookup <number> stops with not-open on a ${state.toLowerCase()} pull request`, () => {
+    assert.deepEqual(printed(prSh, clone, ["lookup", "12"], { FAKE_PR: viewed(state, false) }), {
+      status: "stop",
+      reason: "not-open",
+      message: `pull request #12 is ${state.toLowerCase()}`,
+      pr: PR,
+    });
+  });
+}
+
+test("pr.sh lookup <number> stops with fork on a pull request from a fork", () => {
+  assert.deepEqual(printed(prSh, clone, ["lookup", "12"], { FAKE_PR: viewed("OPEN", true) }), {
+    status: "stop",
+    reason: "fork",
+    message: "pull request #12 comes from a fork, and its branch cannot be pushed from here",
+    pr: PR,
+  });
+});
+
+test("pr.sh lookup <number> stops with unknown when gh cannot read the pull request", () => {
+  assert.deepEqual(printed(prSh, clone, ["lookup", "12"]), {
+    status: "stop",
+    reason: "unknown",
+    message: "cannot read pull request #12: no pull request 12",
+  });
+});
+
+test("pr.sh lookup picks the conflicting pull requests alone, by ascending number", () => {
+  const prs = [
+    listedPr(9, "CONFLICTING"),
+    listedPr(7, "MERGEABLE"),
+    listedPr(3, "CONFLICTING"),
+    listedPr(5, "UNKNOWN"),
+  ];
+  assert.deepEqual(printed(prSh, clone, ["lookup"], { FAKE_PRS: JSON.stringify(prs) }), {
+    status: "pick",
+    candidates: [candidate(3), candidate(9)],
+  });
+  const none = JSON.stringify([listedPr(7, "MERGEABLE")]);
+  assert.deepEqual(printed(prSh, clone, ["lookup"], { FAKE_PRS: none }), {
+    status: "pick",
+    candidates: [],
+  });
+});
+
+test("pr.sh lookup stops with gh when gh cannot list the pull requests", () => {
+  assert.deepEqual(printed(prSh, clone, ["lookup"]), {
+    status: "stop",
+    reason: "gh",
+    message: "cannot list the open pull requests: HTTP 502: bad gateway",
+  });
+});
+
+test("pr.sh lookup stops with not-a-repo outside a repository", () => {
+  const outside = join(tmp, "outside-lookup");
+  mkdirSync(outside);
+  for (const args of [["lookup"], ["lookup", "12"]]) {
+    assert.deepEqual(printed(prSh, outside, args), {
+      status: "stop",
+      reason: "not-a-repo",
+      message: "not inside a git repository",
+    });
+  }
+});
+
+test("pr.sh lookup with an argument that is no number exits 1 with the usage on stderr", () => {
+  const result = ran(prSh, clone, ["lookup", "#12"]);
+  assert.equal(result.status, 1);
+  assert.equal(result.stdout, "");
+  assert.match(result.stderr, /^usage: pr\.sh lookup \[<number>\]/u);
 });
