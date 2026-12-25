@@ -99,6 +99,7 @@ With `Decisions: ask` in your prompt, nothing files the run's decisions as issue
 - It is a finding like any other, titled `Decision: <what was decided>`.
 - Its probe exits non-zero while the decision stands in the tree, and 0 once the change takes it out, such as a `run.sh` that exits 1 while `package.json` names the new dependency.
 - Its `Required:` line reads `the user's approval: <what the design leaves open>`.
+- **Raise nothing for a decision that applies once**, as the **Never report** list of **Judging the decisions** defines it.
 - **Do not raise again** a decision whose title a round file's `## Dropped` already carries after `approved by the user: `: the user approved it.
 
 ## Judging the decisions
@@ -120,8 +121,16 @@ Never report:
 - what the user settled: an open question the user answered, a checked decision of the issue whose `Decided:` line does not end in `(by model)`, what the request itself names
 - what the repository's conventions dictate, such as a version line a script writes
 - anything outside the five areas
+- a decision that applies once. All three hold:
+  - it sets no rule, structure or dependency that later work follows or builds on
+  - it touches nothing released and no data anyone keeps
+  - knowing it later would change nothing a person does
+
+**What decides whether a decision applies once is its lasting effect**, not its area and not the phase of the project. Recreating an empty table before the first release, to add columns in the preferred order, is not reported. The choice of a store, a key, a constraint or a new dependency is reported, also before the first release, because later work builds on it. So is dropping or rewriting a table that holds data someone keeps. **When one of the three cannot be shown from the design, the diff or the repository, report the decision.** A `question` entry is always reported, also when its subject applies once.
 
 **One entry per decision.** A dependency that follows from a decision is part of that decision, not an entry of its own. The shape and its fixed English headings are in `<plugin>/scripts/flow.sh --help`, and `flow.sh lint` names each fault with its `fix`. The language of the text and what goes under `### To overturn it` are in `$FLOW/review-files.md`, **The decisions file**. With nothing to report, write `None.` alone.
+
+**`### What was decided` ends with a sentence that says how far it reaches**, in every entry, `question` included: what later work, released part or kept data the decision binds, and until when if it ends. Getting it wrong: "The sessions table gets a composite key" leaves the reader to ask whether other tables follow it. "Only this table: no other table has to follow it" as the last sentence answers that.
 
 **`### To overturn it` is one full `/annetaan:workflow` request that runs as written**, with no placeholder: it names what to change back, in which files, and what takes its place. A request such as `/annetaan:workflow revert the change above` is wrong, because the issue is read on its own, long after the pull request, and that request names nothing.
 
