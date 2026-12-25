@@ -80,8 +80,6 @@ lines beat a tidy scaffold of boilerplate.
   code would look had the requirement always been there, breaking changes are accepted, and a small change is designed
   only when the request asks for one ([As if it was always
   required](../plugins/annetaan/shared/judgement.md#as-if-it-was-always-required)).
-  [`tests/retired-words.test.ts`](../tests/retired-words.test.ts) lists the phrase "minimal change" as retired from the
-  plugin.
 
 ### Take away before you build
 
