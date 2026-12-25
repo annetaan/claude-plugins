@@ -1,6 +1,6 @@
-import { statSync } from "node:fs";
 import { join } from "node:path";
 import { git, run } from "./command.ts";
+import { isDirectory } from "./fs.ts";
 import { splitLines } from "./pure/text.ts";
 import { Failure } from "./status.ts";
 
@@ -44,14 +44,6 @@ export const submoduleWork = (wt: string): readonly SubmoduleWork[] => {
       ? [{ path, changes: changes.slice(0, 20), commits }]
       : [];
   });
-};
-
-const isDirectory = (path: string): boolean => {
-  try {
-    return statSync(path).isDirectory();
-  } catch {
-    return false;
-  }
 };
 
 export const hasSubmodules = (wt: string): boolean => {

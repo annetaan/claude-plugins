@@ -1,0 +1,234 @@
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
+import { git, run } from "./command.ts";
+import { cutStanceOf, readCutMark, type CutStance } from "./pure/cut.ts";
+import { splitLines } from "./pure/text.ts";
+import { Failure, stop, type StatusObject } from "./status.ts";
+import {
+  AGENTS,
+  LEVEL_SEATS,
+  levelSeats,
+  withFallback,
+  type Level,
+  type ModelEffort,
+} from "./pure/agent-table.ts";
+import {
+  PROMPT_KINDS,
+  type PromptCall,
+  type PromptKind,
+  type ScopedCall,
+} from "./pure/prompt-kinds.ts";
+import { render } from "./pure/prompt-template.ts";
+import type { PhaseStep } from "./pure/phases.ts";
+import {
+  planTasks,
+  scopeState,
+  taskNumber,
+  type Scope,
+  type ScopeState,
+} from "./pure/review-file.ts";
+import type { IssueRun } from "./pure/run-record.ts";
+import {
+  currentRun,
+  requireIssueRun,
+  requireDelivery,
+  updatePhases,
+  gitFacts,
+  runFiles,
+  workdirReview,
+} from "./flow-run.ts";
+
+const PLUGIN = dirname(import.meta.dirname);
+
+const SKILLS = join(PLUGIN, "skills");
+
+const PROMPTS = join(SKILLS, "workflow", "prompts");
+
+const pairOf = (call: PromptCall, level: Level): ModelEffort | null => {
+  const { agent } = PROMPT_KINDS[call.kind];
+  if (agent === null) {
+    return null;
+  }
+  if (agent !== "workflow-reviewer") {
+    return AGENTS[agent][level];
+  }
+  const seat = "seat" in call ? call.seat : "a";
+  const pair = LEVEL_SEATS[level][seat];
+  if (pair === undefined) {
+    throw new Failure(`level ${level} runs no seat ${seat}`);
+  }
+  return pair;
+};
+
+type PromptEntry = {
+  readonly kind: PromptKind;
+  readonly path: string;
+  readonly agent: string | null;
+  readonly model: string | null;
+  readonly effort: string | null;
+  readonly fallback: { readonly model: string; readonly effort: string } | null;
+};
+
+type IssueView = {
+  readonly labels: readonly { readonly name: string }[];
+  readonly comments: readonly { readonly body: string }[];
+};
+
+const readCutStance = (wt: string, record: IssueRun): CutStance => {
+  const n = String(record.issue);
+  const read = run(["gh", "issue", "view", n, "--json", "labels,comments"], { cwd: wt });
+  if (read.code !== 0) {
+    throw new Failure(`gh issue view ${n} failed: ${read.stderr.trim()}`);
+  }
+  const issue = JSON.parse(read.stdout) as IssueView;
+  return cutStanceOf({
+    mode: record.mode,
+    planned: issue.labels.some(({ name }) => name === "planned"),
+    marked: issue.comments.some(({ body }) => readCutMark(body) !== null),
+  });
+};
+
+const scopedTurn = (
+  workdir: string,
+  call: ScopedCall,
+): { readonly state: ScopeState; readonly step: PhaseStep } => {
+  const { afterRound, phase } = PROMPT_KINDS[call.kind];
+  const state = scopeState(workdirReview(workdir), call.scope);
+  if (afterRound && state.round === 1) {
+    throw new Failure(`${call.kind} ${call.scope} has no round file to name before round 1`);
+  }
+  return { state, step: phase(call.scope, state.round) };
+};
+
+export const writePrompt = (wt: string, call: PromptCall): PromptEntry => {
+  const { workdir, record } = currentRun(wt);
+  const { kind } = call;
+  const { needs, agent, scratch } = PROMPT_KINDS[kind];
+  if (needs === "decisions") {
+    requireDelivery(record);
+  }
+  const issueRun = needs === "issue run" ? requireIssueRun(record, kind) : null;
+  const stance = kind === "design" && issueRun !== null ? readCutStance(wt, issueRun) : null;
+  const { state, step } =
+    "scope" in call
+      ? scopedTurn(workdir, call)
+      : { state: null, step: PROMPT_KINDS[call.kind].phase };
+  const k = state === null ? null : taskNumber(state.scope);
+  const pair = pairOf(call, record.level);
+  const [model, effort] = pair ?? [null, null];
+  const fallback = pair === null ? null : withFallback(pair[0], pair[1]).fallback;
+  const { main, branch, progress, dirty } = gitFacts(wt, record.start);
+  const values: (readonly [string, string])[] = [
+    ["skills", SKILLS],
+    ["plugin", PLUGIN],
+    ["WT", wt],
+    ["MAIN", main],
+    ["branch", branch ?? "none"],
+    ["WORKDIR", workdir],
+    ["START", record.start],
+    ["head", git(wt, ["rev-parse", "HEAD"]).trim()],
+    ["progress", progress.length === 0 ? "none" : progress.join("\n")],
+  ];
+  if (state !== null) {
+    values.push(
+      ["scope", state.scope],
+      ["round", String(state.round)],
+      ["last", String(state.round - 1)],
+    );
+  }
+  const files = runFiles(workdir);
+  const holds: string[] = [];
+  if (k !== null) {
+    const tasks = files.plan === null ? null : planTasks(readFileSync(files.plan, "utf8"));
+    values.push(["k", String(k)], ["prev", String(k - 1)]);
+    holds.push("task");
+    if (files.details.some((one) => basename(one) === `task-${k}.md`)) {
+      holds.push("detailed");
+    }
+    if (tasks !== null && k === tasks.length) {
+      holds.push("final");
+    }
+  }
+  if ("seat" in call) {
+    values.push(["seat", call.seat]);
+  }
+  if (record.entry === "issue") {
+    values.push(["n", String(record.issue)]);
+  }
+  if (record.mode === "express" || record.mode === "driven") {
+    holds.push("express");
+  }
+  if (record.mode === "ask") {
+    holds.push("ask");
+  }
+  holds.push(...(stance === "may" ? ["cut"] : stance === "after" ? ["after"] : []));
+  holds.push(files.notApproved === null ? "approved" : "capped");
+  if (state !== null) {
+    holds.push(state.scope, state.round === 1 ? "first" : "restart");
+  }
+  if (dirty) {
+    holds.push("dirty");
+  }
+  const names = [
+    kind,
+    ...(kind === "work" && state !== null && state.round > 1 ? ["respond"] : []),
+    "worktree-line",
+  ];
+  const parts = names.map((name) =>
+    readFileSync(join(PROMPTS, `${name}.md`), "utf8").replace(/\n+$/u, ""),
+  );
+  const path = join(
+    workdir,
+    "prompts",
+    `${[kind, ...("scope" in call ? [call.scope] : []), ...("seat" in call ? [call.seat] : [])].join("-")}.md`,
+  );
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, `${render(parts.join("\n\n"), values, holds)}\n`);
+  if (scratch !== null) {
+    mkdirSync(join(workdir, "scratch", scratch), { recursive: true });
+  }
+  updatePhases(workdir, record, { kind: "prompt", step });
+  return { kind, path, agent, model, effort, fallback };
+};
+
+export const prompt = (wt: string, call: PromptCall): StatusObject => {
+  const { path, agent, model, effort, fallback } = writePrompt(wt, call);
+  return {
+    status: "ok",
+    path,
+    agent,
+    model,
+    effort,
+    fallback,
+    ...(PROMPT_KINDS[call.kind].tree
+      ? { tree: splitLines(git(wt, ["status", "--porcelain"])) }
+      : {}),
+  };
+};
+
+export const seatPrompts = (wt: string, scope: Scope): StatusObject => {
+  const { workdir, record } = currentRun(wt);
+  const state = scopeState(workdirReview(workdir), scope);
+  const { progress, dirty, merging } = gitFacts(wt, record.start);
+  const k = taskNumber(scope);
+  if (k !== null && progress.length >= k) {
+    stop(
+      "committed",
+      `HEAD of ${wt} holds a commit for ${scope} since the start ${record.start}: ${progress.join("; ")}`,
+    );
+  }
+  if (scope === "merge" && !merging) {
+    stop("committed", `no merge is in progress in ${wt}: MERGE_HEAD is gone`);
+  }
+  if (k !== null && !dirty) {
+    stop("no-change", `the working tree of ${wt} holds no change against HEAD`);
+  }
+  if (state.round === 1 && !state.evidence) {
+    const file = join(workdir, "review", `${scope}-evidence.md`);
+    stop("no-evidence", `round 1 reads ${file}, which is missing`, { file });
+  }
+  const prompts = levelSeats(record.level)
+    .filter((seat) => !state.seatFiles.includes(seat))
+    .map((seat) => ({ ...writePrompt(wt, { kind: "seat", scope, seat }), seat }));
+  return { status: "ok", scope, round: state.round, prompts };
+};

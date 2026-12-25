@@ -1,7 +1,8 @@
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { run, type RunResult } from "./command.ts";
 import { existingFile, start } from "./command-line.ts";
+import { isFile } from "./fs.ts";
 import { Failure, type Output } from "./status.ts";
 import {
   command,
@@ -28,14 +29,6 @@ query($owner: String!, $name: String!, $n: Int!) {
 }`;
 
 const line = (value: unknown): string => `${JSON.stringify(value)}\n`;
-
-const isFile = (path: string): boolean => {
-  try {
-    return statSync(path).isFile();
-  } catch {
-    return false;
-  }
-};
 
 const gh = (args: readonly string[], where: string): RunResult => {
   const result = run(["gh", ...args], { cwd: where });

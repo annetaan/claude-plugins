@@ -32,6 +32,7 @@ import {
 } from "./pure/include-share.ts";
 import { LIST, pattern } from "./pure/include-rules.ts";
 import { proposalName } from "./pure/proposal.ts";
+import { byName } from "./pure/text.ts";
 import { addWorktree, listedNames, located, removeWorktree, WORKTREES } from "./worktrees.ts";
 
 const linked = (wt: string): boolean => {
@@ -56,7 +57,7 @@ const remember = (wt: string, copies: readonly string[], nevers: readonly string
   const unlisted = new Set(found.unlisted);
   const missing = [...new Set([...copies, ...nevers])]
     .filter((p) => !unlisted.has(p))
-    .toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    .toSorted(byName);
   if (missing.length > 0) {
     stop("not-unlisted", `not unlisted in ${wt}: ${missing.join(", ")}`, { paths: missing });
   }

@@ -15,7 +15,7 @@ import { spawn, spawnSync, type SpawnSyncReturns } from "node:child_process";
 import { once } from "node:events";
 import { pause } from "../plugins/annetaan/scripts/clock.ts";
 import { withCloneLock } from "../plugins/annetaan/scripts/fetch.ts";
-import { closeSeats } from "../plugins/annetaan/scripts/flow.ts";
+import { closeSeats } from "../plugins/annetaan/scripts/seats.ts";
 import { within } from "./within.ts";
 
 const scripts = join(import.meta.dirname, "../plugins/annetaan/scripts");
@@ -122,7 +122,7 @@ const wt = join(main, ".claude/worktrees/run-test");
 git(main, "worktree", "add", "-q", "--detach", wt, "HEAD");
 const probe = join(wt, "work-reports/2026-01-01-0000-aaaaaaa/seats/a/ok");
 write(join(probe, "run.sh"), "true\n");
-const seatLock = (seat: string): string => join(common, `panel-run-test-${seat}.lockdir`);
+const seatLock = (seat: string): string => join(common, `seat-run-test-${seat}.lockdir`);
 
 test("a seat lock directory holding a dead pid does not stop flow.sh run", () => {
   lockDir(seatLock("a"), deadPid());
@@ -144,8 +144,8 @@ test("closeSeats removes the seat lock directories with the seats", () => {
   lockDir(seatLock("b"), sleeper.pid ?? 0);
   const removed = within(main, env, () => closeSeats(wt));
   assert.deepEqual(removed, [
-    join(main, ".claude/worktrees/review-run-test-a"),
-    join(main, ".claude/worktrees/review-run-test-b"),
+    join(main, ".claude/worktrees/seat-run-test-a"),
+    join(main, ".claude/worktrees/seat-run-test-b"),
   ]);
   assert.ok(!existsSync(seatLock("a")), "closeSeats left the lock of seat a");
   assert.ok(!existsSync(seatLock("b")), "closeSeats left the lock of seat b");

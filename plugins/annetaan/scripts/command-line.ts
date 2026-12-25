@@ -1,5 +1,5 @@
-import { statSync } from "node:fs";
 import type { RunResult } from "./command.ts";
+import { isFile } from "./fs.ts";
 import { callOf, helpOf, usageOf, type Form, type Kind, type Read } from "./pure/arguments.ts";
 import { ended, entry, UsageError, type ExitCodes, type Output } from "./status.ts";
 
@@ -8,14 +8,6 @@ export const settled = <T>(read: Read<T>): T => {
     throw new UsageError(read.problem);
   }
   return read.value;
-};
-
-const isFile = (path: string): boolean => {
-  try {
-    return statSync(path).isFile();
-  } catch {
-    return false;
-  }
 };
 
 export const existingFile = (name: string): Kind<string> => ({
