@@ -143,6 +143,7 @@ const REPLAY_PREFIXES: readonly string[] = [
     "json",
     "room",
     "skill-labels",
+    "stale",
     "text",
     "version",
   ].map((name) => `plugins/drive-issues/scripts/pure/${name}.ts`),

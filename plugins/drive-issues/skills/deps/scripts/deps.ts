@@ -51,11 +51,13 @@ import {
 } from "../../../scripts/pure/deps-graph.ts";
 import { type DepsRecord, renderRecord } from "../../../scripts/pure/deps-record.ts";
 import {
-  problemsOf,
   SETTINGS_PATH,
   type SkillEntry,
+  type UsableSettings,
+  usableOf,
 } from "../../../scripts/pure/drive-settings.ts";
 import { needsLabel } from "../../../scripts/pure/skill-labels.ts";
+import { isStale } from "../../../scripts/pure/stale.ts";
 import type { PluginVersion } from "../../../scripts/pure/version.ts";
 import { Failure, UsageError, entry, statusLine, stop } from "../../../scripts/status.ts";
 import {
@@ -104,7 +106,7 @@ ok      {"status":"ok","report"}: the finished text, with the issues not judged 
         the issues labelled, the issues that wait on the user, and the dashboard's URL
 Stops: {"status":"stop","reason","message"}, each with no edge, no record and no label of a skill written, with reason
   settings  ${SETTINGS_PATH} is missing or has no skills list, or exclude-labels,
-            merge-resolver-files or skills in it cannot be read
+            settled-files or skills in it cannot be read
   locked    another run holds the lock, or the lock could not be taken
   lost      the run's lock lapsed, or another run holds it now
   cycle     the needs close a cycle with the edges on GitHub
@@ -134,12 +136,13 @@ a person or another skill drew stays. One a person removed stays off until the t
 Likely conflicts: the pairs of the set whose changes to a file are likely to conflict: both change the same section of
 it, or one changes it widely. A directory covers every path under it. Two changes that only add to a file, an addition
 beside a section, and two different sections do not conflict. A file a record names with no scope changes in a part
-the issue's text does not say, and conflicts only with a wide change. A file a merge-resolver-files pattern in
-${SETTINGS_PATH} on origin's default branch matches conflicts for no pair. A pattern matches a whole path, * any run of
-characters except /, such as merge-resolver-files: [package-lock.json, packages/*/version.json]. The records keep every
-file. An issue is compared by the latest comment, by any skill, that lists files for its present title and body, such as
-the design comment of workflow, and with no such comment by its record. A run never writes such a comment. The dashboard
-lists the pairs as of the run, and drive compares the same files when it picks.
+the issue's text does not say, and conflicts only with a wide change. settled-files in ${SETTINGS_PATH} on
+origin's default branch names the files whose conflicts the repository settles without a person: they count as no
+conflict for any pair. A pattern matches a whole path, * any run of characters except /, such as
+settled-files: [package-lock.json, packages/*/version.json]. The records keep every file. An issue is compared by the
+latest comment, by any skill, that lists files for its present title and body, such as one a run of drive posts,
+and with no such comment by its record. A run of deps never writes such a comment. The dashboard lists the pairs as of the run,
+and drive compares the same files when it picks.
 
 The dashboard: one open issue labelled ${DEPS_DASHBOARD_LABEL}, titled "${DEPS_DASHBOARD.title}". A run keeps the lowest open one,
 reopens the lowest closed one when none is open, creates one when none exists, and closes every other open one with
@@ -250,26 +253,22 @@ const lockKept = (
   return at;
 };
 
-type Settings = {
-  readonly excludeLabels: readonly string[];
-  readonly settledFiles: readonly string[];
-  readonly skills: readonly SkillEntry[];
-};
-
 type Read = {
   readonly set: readonly Issue[];
   readonly stale: readonly Issue[];
 };
 
-const issuesRead = (full: string, { excludeLabels, skills }: Settings, dashboard: number): Read => {
+const issuesRead = (
+  full: string,
+  { excludeLabels, skills }: UsableSettings,
+  dashboard: number,
+): Read => {
   const github = readGithub(full, excludeLabels);
   if (!github.askExists) {
     labelEnsured("ask", ...LABELS.ask);
   }
   const set = github.issues.filter((issue) => issue.inSet);
-  const stale = set.filter(
-    (issue) => issue.record?.fingerprint !== issue.fingerprint || needsLabel(issue.labels, skills),
-  );
+  const stale = set.filter((issue) => isStale(issue, skills));
   if (stale.length > 0) {
     const body = bodyOf(dashboard);
     bodyEdited(full, dashboard, withStale(body, attempted(stale, triesOf(body))));
@@ -487,12 +486,18 @@ const leftOf = (
   skills: readonly SkillEntry[],
 ): readonly Left[] =>
   issues
-    .filter(
-      (issue) =>
-        issue.inSet &&
-        (merged.get(issue.number)?.fingerprint !== issue.fingerprint ||
-          (needsLabel(issue.labels, skills) &&
-            !labelled.some(({ number }) => number === issue.number))),
+    .filter((issue) =>
+      isStale(
+        {
+          ...issue,
+          record: merged.get(issue.number) ?? null,
+          labels: [
+            ...issue.labels,
+            ...labelled.flatMap(({ number, label }) => (number === issue.number ? [label] : [])),
+          ],
+        },
+        skills,
+      ),
     )
     .map(({ number, fingerprint }) => ({
       number,
@@ -509,7 +514,7 @@ const worked = (
   full: string,
   runner: Runner,
   sha: string,
-  settings: Settings,
+  settings: UsableSettings,
   lock: Lock,
 ): string => {
   const { number: dashboard, url } = lock.dashboard;
@@ -571,16 +576,11 @@ const worked = (
 const depsRun = (): string => {
   const top = topLevel();
   const { sha } = originDefault(top);
-  const { excludeLabels, settledFiles, skills } = settingsAt(top, sha);
-  if ("problems" in excludeLabels || "problems" in settledFiles || "problems" in skills) {
-    const problems = problemsOf([excludeLabels, settledFiles, skills]);
-    return stop("settings", settingsMessage(problems));
+  const read = usableOf(settingsAt(top, sha));
+  if ("problems" in read) {
+    return stop("settings", settingsMessage(read.problems));
   }
-  const settings: Settings = {
-    excludeLabels: excludeLabels.value,
-    settledFiles: settledFiles.value,
-    skills: skills.value,
-  };
+  const settings = read.usable;
   const full = repo();
   const runner: Runner = {
     login: runOk(["gh", "api", "user", "--jq", ".login"]).trim(),

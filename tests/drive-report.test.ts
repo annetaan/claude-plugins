@@ -393,7 +393,7 @@ const EVENT_LINES = [
   '  Removed its worktree "/w/run-1".',
   '  Left the worktree "/w/run-2", which changed after that run started. It may belong to another run: look at it yourself.',
   '  Left the worktree "/w/run-3", which changed after that run started. It may belong to another run: look at it yourself.',
-  `- Could not finish cleaning up the run on ${issue(16)} that another machine took over, and the drive tries again in every round: "git push failed".`,
+  `- Could not finish cleaning up the run on ${issue(16)} that another machine took over, and the drive tries again at every tick: "git push failed".`,
 ];
 
 test("the events telling says only the started, closed, returned, superseded, cut and cleaned lines", () => {
@@ -541,7 +541,7 @@ test("the digest tells the merged pull requests, each wait and that the drive go
     `  Its pull request ${pull(29)} is open, as a draft.`,
     `  Its pull request ${pull(30)} is merged.`,
     "Finish or close the work, or take yourself and doing off the issue to give it to the drives.",
-    "The drive goes on looking every 2 minutes.",
+    "The drive goes on with a tick every 2 minutes.",
   ]) {
     has(text, part);
   }
@@ -554,7 +554,7 @@ test("an empty digest leaves its sections out and says nothing waits on you", ()
   hasNot(text, "Merged");
   hasNot(text, "Waits on you:");
   has(text, "Nothing waits on you.");
-  has(text, "The drive goes on looking every 2 minutes.");
+  has(text, "The drive goes on with a tick every 2 minutes.");
 });
 
 test("start tells the drive, its usage line and the Mac advice for each case", () => {
@@ -595,13 +595,13 @@ test("start tells the drive, its usage line and the Mac advice for each case", (
   has(tookBack, "already runs in terminal t3, now with 4 runs");
   has(tookBack, "It was stopping, and now it goes on.");
   hasNot(tookBack, "Nothing else changed.");
-  hasNot(tookBack, "stopped looking");
+  hasNot(tookBack, "stopped ticking");
   const woken = startText(STARTS[4] as StartReport, null);
-  has(woken, "kept unused. It had stopped looking, and now it looks again.");
+  has(woken, "kept unused. It had stopped ticking, and now it ticks again.");
   hasNot(woken, "Nothing else changed.");
   has(
     startText(STARTS[5] as StartReport, null),
-    "It was stopping, and now it goes on. It had stopped looking, and now it looks again.",
+    "It was stopping, and now it goes on. It had stopped ticking, and now it ticks again.",
   );
 });
 
@@ -623,10 +623,10 @@ test("each stop says what it means and what to do after start and after serve, w
         has(text, "Start the drive with /drive-issues:drive: serve runs only in its tab.");
       } else if (reason === "stopped") {
         has(text, "/drive-issues:drive starts a new drive.");
-        has(text, "Nothing typed in this tab starts a round again, and you can close the tab.");
+        has(text, "Nothing typed in this tab starts a tick again, and you can close the tab.");
         hasNot(text, "Fix it");
-      } else if (reason === "session") {
-        has(text, "Once its runs are done, close its tab and run /drive-issues:drive.");
+      } else if (reason === "occupied") {
+        has(text, "End that program or close the tab, then run /drive-issues:drive again.");
         hasNot(text, "Fix it");
       } else if (during === "start") {
         has(text, "Fix it and run /drive-issues:drive again.");
@@ -635,7 +635,7 @@ test("each stop says what it means and what to do after start and after serve, w
       } else {
         has(
           text,
-          "Fix it, then run /drive-issues:drive, or type something in the drive's tab and press Enter, so that it looks again.",
+          "Fix it, then run /drive-issues:drive, or type something in the drive's tab and press Enter, so that it ticks again.",
         );
       }
     }
@@ -665,7 +665,7 @@ test("stopping tells what the drive waits for, how to take it back, and once mor
   const none: GoodReport = { ...some, going: [] };
   has(
     reportText(none, "full"),
-    "Nothing of it works any more, and it ends at its next look.\n/drive-issues:drive takes the stop back.",
+    "Nothing of it works any more, and it ends at its next tick.\n/drive-issues:drive takes the stop back.",
   );
   assert.equal(reportKeyOf(some), reportKeyOf({ ...some, going: some.going.toReversed() }));
   const lists = [
@@ -677,10 +677,10 @@ test("stopping tells what the drive waits for, how to take it back, and once mor
   assert.equal(new Set(lists.map(reportKeyOf)).size, 4);
 });
 
-test("stopped tells the events, the failures, the digest and the dashboard, and that nobody looks on", () => {
+test("stopped tells the events, the failures, the digest and the dashboard, and no further tick", () => {
   const text = reportText({ ...stopped(FULL_DIGEST, EVENTS), failed: FAILED } as Report, "full");
   for (const line of EVENT_LINES) {
-    has(text, line.replace("the drive tries again in every round", "a new drive tries again"));
+    has(text, line.replace("the drive tries again at every tick", "a new drive tries again"));
   }
   has(
     text,
@@ -688,8 +688,8 @@ test("stopped tells the events, the failures, the digest and the dashboard, and 
   );
   has(text, "Merged in the last 24 hours:");
   has(text, `Dashboard: ${DASHBOARD.url}`);
-  hasNot(text, "The drive goes on looking every 2 minutes.");
-  hasNot(text, "in every round");
+  hasNot(text, "The drive goes on with a tick every 2 minutes.");
+  hasNot(text, "at every tick");
 });
 
 test("every URL stands between line starts, line ends and spaces", () => {
@@ -722,7 +722,7 @@ test("a title holding a quote and a line break stays on one line inside its quot
   );
 });
 
-test("a failing report names since when the rounds fail, the first error, when the drive stops and its events, and no dashboard", () => {
+test("a failing report names since when the ticks fail, the first error, when the drive stops and its events, and no dashboard", () => {
   const report: Report = {
     status: "failing",
     since: "2026-12-19T02:08:00+09:00",
@@ -732,7 +732,7 @@ test("a failing report names since when the rounds fail, the first error, when t
     ...NO_EVENTS,
   };
   const headline = [
-    'The drive\'s rounds have failed since 2026-12-19 02:08. The first error: "gh api user: \\"HTTP 502\\"\\nretry"',
+    'The drive\'s ticks have failed since 2026-12-19 02:08. The first error: "gh api user: \\"HTTP 502\\"\\nretry"',
     "The drive tries again every 2 minutes, and stops at 2026-12-19 02:38 when they still fail.",
     "The runs going go on.",
   ];
@@ -764,12 +764,12 @@ test("a failing report names since when the rounds fail, the first error, when t
 });
 
 const FAILED_LINES = [
-  `- Could not take driving off ${issue(50)} this time, and the drive tries again in every round: "e1".`,
-  `- Could not repair the labels of ${issue(51)} this time, and the drive tries again in every round: "e2".`,
-  `- Could not close the tab on ${issue(52)} this time, and the drive tries again in every round: "e3".`,
-  `- Could not hand back the run on ${issue(53)} this time, and the drive tries again in every round: "HTTP 502 \\"x\\"\\nid 1".`,
-  `- Could not give back ${issue(54)} this time, and the drive tries again in every round: "e5".`,
-  '- Could not clean up after the lost run on #55 this time, and the drive tries again in every round: "e6".',
+  `- Could not take driving off ${issue(50)} this time, and the drive tries again at every tick: "e1".`,
+  `- Could not repair the labels of ${issue(51)} this time, and the drive tries again at every tick: "e2".`,
+  `- Could not close the tab on ${issue(52)} this time, and the drive tries again at every tick: "e3".`,
+  `- Could not hand back the run on ${issue(53)} this time, and the drive tries again at every tick: "HTTP 502 \\"x\\"\\nid 1".`,
+  `- Could not give back ${issue(54)} this time, and the drive tries again at every tick: "e5".`,
+  '- Could not clean up after the lost run on #55 this time, and the drive tries again at every tick: "e6".',
   `- Could not start a run on ${issue(56)} this time, and the drive tries again whenever it can start a run: "e7".`,
 ].join("\n");
 
@@ -1166,9 +1166,9 @@ test("the dashboard names the skills a drive lacks and the issues left to others
   assert.deepEqual(waitingIn(bodyFrom("ann", [ann, both])).slice(1), nobody);
 });
 
-type RoundEnd = Parameters<typeof endingOf>[0];
+type TickEnd = Parameters<typeof endingOf>[0];
 
-const roundEnd = (more: Partial<RoundEnd> = {}): RoundEnd => ({
+const tickEnd = (more: Partial<TickEnd> = {}): TickEnd => ({
   runs: 3,
   free: 2,
   startWait: RUN_WAIT,
@@ -1184,14 +1184,14 @@ const roundEnd = (more: Partial<RoundEnd> = {}): RoundEnd => ({
   ...more,
 });
 
-const GOES: RoundEnd["going"] = [{ ...listing(10), status: "working" }];
-const UNCLOSED: RoundEnd["waitedFor"] = [...GOES, { ...listing(12), status: "done" }];
-const BEGUN: RoundEnd["started"] = [
+const GOES: TickEnd["going"] = [{ ...listing(10), status: "working" }];
+const UNCLOSED: TickEnd["waitedFor"] = [...GOES, { ...listing(12), status: "done" }];
+const BEGUN: TickEnd["started"] = [
   { kind: "deps", issue: null, url: null, terminal: "t7", session: "proj: deps" },
 ];
-const LEFT: RoundEnd["left"] = [{ issue: 8, url: issue(8), to: "rival" }];
+const LEFT: TickEnd["left"] = [{ issue: 8, url: issue(8), to: "rival" }];
 const READ_AT = "2026-12-19T02:00:00.000Z";
-const HELD_LINE: RoundEnd["held"] = {
+const HELD_LINE: TickEnd["held"] = {
   reason: "usage",
   keep: 10,
   until: UNTIL,
@@ -1202,21 +1202,21 @@ const HELD_LINE: RoundEnd["held"] = {
 const STOPPING: Stop = { kind: "stopping", waitsFor: ["#10"] };
 
 test("endingOf gives stopped with the digest, once a stop is asked and no terminal is left", () => {
-  assert.deepEqual(endingOf(roundEnd({ stop: { kind: "stopped" }, idle: true })), {
+  assert.deepEqual(endingOf(tickEnd({ stop: { kind: "stopped" }, idle: true })), {
     status: "stopped",
     digest: FULL_DIGEST,
   });
 });
 
 test("endingOf gives stopping with every run it waits for, those not closed among them", () => {
-  assert.deepEqual(endingOf(roundEnd({ stop: STOPPING, going: GOES, waitedFor: UNCLOSED })), {
+  assert.deepEqual(endingOf(tickEnd({ stop: STOPPING, going: GOES, waitedFor: UNCLOSED })), {
     status: "stopping",
     going: UNCLOSED,
   });
 });
 
 test("endingOf gives held with why, and without the time of the reading", () => {
-  assert.deepEqual(endingOf(roundEnd({ held: HELD_LINE, going: GOES })), {
+  assert.deepEqual(endingOf(tickEnd({ held: HELD_LINE, going: GOES })), {
     status: "held",
     runs: 3,
     keep: 10,
@@ -1227,7 +1227,7 @@ test("endingOf gives held with why, and without the time of the reading", () => 
     going: GOES,
   });
   const unread = { reason: "unread", keep: 10, until: UNTIL, readAt: READ_AT } as const;
-  assert.deepEqual(endingOf(roundEnd({ held: unread })), {
+  assert.deepEqual(endingOf(tickEnd({ held: unread })), {
     status: "held",
     runs: 3,
     keep: 10,
@@ -1238,7 +1238,7 @@ test("endingOf gives held with why, and without the time of the reading", () => 
 });
 
 test("endingOf gives waiting when nothing works and an issue was left to another member", () => {
-  assert.deepEqual(endingOf(roundEnd({ left: LEFT })), {
+  assert.deepEqual(endingOf(tickEnd({ left: LEFT })), {
     status: "waiting",
     runs: 3,
     free: 2,
@@ -1248,7 +1248,7 @@ test("endingOf gives waiting when nothing works and an issue was left to another
 });
 
 test("endingOf gives going with what goes and what started", () => {
-  assert.deepEqual(endingOf(roundEnd({ going: GOES, started: BEGUN })), {
+  assert.deepEqual(endingOf(tickEnd({ going: GOES, started: BEGUN })), {
     status: "going",
     runs: 3,
     free: 2,
@@ -1260,7 +1260,7 @@ test("endingOf gives going with what goes and what started", () => {
 });
 
 test("endingOf gives idle with the digest when nothing works and nothing can start", () => {
-  assert.deepEqual(endingOf(roundEnd({ idle: true })), {
+  assert.deepEqual(endingOf(tickEnd({ idle: true })), {
     status: "idle",
     runs: 3,
     free: 2,
@@ -1271,7 +1271,7 @@ test("endingOf gives idle with the digest when nothing works and nothing can sta
 });
 
 test("where two endings meet, a stop goes first, then a held line, then what was left", () => {
-  const statusOf = (more: Partial<RoundEnd>): string => endingOf(roundEnd(more)).status;
+  const statusOf = (more: Partial<TickEnd>): string => endingOf(tickEnd(more)).status;
   assert.equal(statusOf({ stop: STOPPING, held: HELD_LINE }), "stopping");
   assert.equal(statusOf({ stop: { kind: "stopped" }, held: HELD_LINE }), "stopped");
   assert.equal(statusOf({ held: HELD_LINE, left: LEFT }), "held");

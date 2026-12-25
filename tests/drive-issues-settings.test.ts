@@ -132,10 +132,10 @@ const ENTRY = `skills:
 `;
 
 const FULL = `---
-drive-runs: 3
+runs: 3
 exclude-labels: [idea]
 other: kept
-merge-resolver-files: [package-lock.json]
+settled-files: [package-lock.json]
 ${ENTRY}---
 
 # Why
@@ -228,8 +228,8 @@ test("show prints each part with its value and its lines", () => {
     file: true,
     ...parseSettings(FULL),
   });
-  assert.deepEqual(printed(main, "settings", "show", ".")["driveRuns"], {
-    lines: ["drive-runs: 3"],
+  assert.deepEqual(printed(main, "settings", "show", ".")["runs"], {
+    lines: ["runs: 3"],
     value: 3,
   });
 });
@@ -242,7 +242,7 @@ test("show without a file has a problem of skills alone, and does not see the wo
     ref: "origin/main",
     warning: null,
     file: false,
-    driveRuns: { lines: [], value: null },
+    runs: { lines: [], value: null },
     excludeLabels: { lines: [], value: [] },
     settledFiles: { lines: [], value: [] },
     skills: { lines: [], problems: [`${SETTINGS_PATH}: the file is missing`] },
@@ -586,13 +586,13 @@ test("a first file, proposed and merged, is read back with no problem and picks 
   });
 });
 
-test("a proposal that changes drive-runs in a file with all four keys and a body holds that line alone", () => {
+test("a proposal that changes runs in a file with all four keys and a body holds that line alone", () => {
   const { main, origin } = setup(FULL);
-  const made = changed(main, FULL.replace("drive-runs: 3", "drive-runs: 1"));
+  const made = changed(main, FULL.replace("runs: 3", "runs: 1"));
   assert.equal(proposed(main, made.name)["status"], "opened");
   const diff = git(origin, "diff", "--unified=0", `main..${made.branch}`);
   assert.deepEqual(
     diff.split("\n").filter((line) => /^[+-](?![+-])/u.test(line)),
-    ["-drive-runs: 3", "+drive-runs: 1"],
+    ["-runs: 3", "+runs: 1"],
   );
 });

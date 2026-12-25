@@ -146,7 +146,7 @@ const heldWhyOf = (held: HeldLine): HeldWhy =>
       }
     : { reason: held.reason, until: held.until };
 
-export const endingOf = (round: {
+export const endingOf = (tick: {
   readonly runs: number;
   readonly free: number;
   readonly startWait: StartWait | null;
@@ -160,24 +160,24 @@ export const endingOf = (round: {
   readonly left: readonly LeftIssue[];
   readonly digest: Digest;
 }): Ending => {
-  const { runs, free, startWait, stop, held, going, started, left, digest } = round;
+  const { runs, free, startWait, stop, held, going, started, left, digest } = tick;
   if (stop !== null) {
     return stop.kind === "stopped"
       ? { status: "stopped", digest }
-      : { status: "stopping", going: round.waitedFor };
+      : { status: "stopping", going: tick.waitedFor };
   }
   if (held !== null) {
     return { status: "held", runs, keep: held.keep, ...heldWhyOf(held), going };
   }
-  if (going.length === 0 && started.length === 0 && left.length > 0 && !round.claimFailed) {
+  if (going.length === 0 && started.length === 0 && left.length > 0 && !tick.claimFailed) {
     return { status: "waiting", runs, free, startWait, left };
   }
-  return round.idle
+  return tick.idle
     ? { status: "idle", runs, free, startWait, started: [], digest }
     : { status: "going", runs, free, startWait, started, left, going };
 };
 
-export type RoundEvents = { readonly started: readonly Started[] } & Events;
+export type TickEvents = { readonly started: readonly Started[] } & Events;
 
 export type FailingReport = {
   readonly status: "failing";
@@ -185,7 +185,7 @@ export type FailingReport = {
   readonly stopsAt: string;
   readonly error: string;
 } & Failures &
-  RoundEvents;
+  TickEvents;
 
 export type Report = GoodReport | FailingReport;
 
@@ -332,7 +332,7 @@ const letGoLine = (news: LetGoNews, stopped: boolean): string => {
   return [
     news.error === null
       ? `- Cleaned up ${run}.`
-      : `- Could not finish cleaning up ${run}, and ${stopped ? "a new drive tries again" : "the drive tries again in every round"}: ${quoted(news.error)}.`,
+      : `- Could not finish cleaning up ${run}, and ${stopped ? "a new drive tries again" : "the drive tries again at every tick"}: ${quoted(news.error)}.`,
     ...removedOf(news),
   ].join("\n");
 };
@@ -353,7 +353,7 @@ const FAILED_STEPS: Readonly<Record<FailedStep, string>> = {
 };
 
 const againOf = (step: FailedStep): string =>
-  step === "claim" ? "whenever it can start a run" : "in every round";
+  step === "claim" ? "whenever it can start a run" : "at every tick";
 
 const failedLine = ({ step, issue, url, error }: FailedItem, stopped: boolean): string =>
   `- Could not ${FAILED_STEPS[step]} ${url ?? (issue === null ? "no issue" : `#${issue}`)} this time, and ${stopped ? "a new drive tries again" : `the drive tries again ${againOf(step)}`}: ${quoted(error)}.`;
@@ -392,7 +392,7 @@ const heldLines = (report: Report & { readonly status: "held" }): readonly strin
 const stoppingLines = (report: Report & { readonly status: "stopping" }): readonly string[] => [
   "The drive is stopping and starts nothing more.",
   ...(report.going.length === 0
-    ? ["Nothing of it works any more, and it ends at its next look."]
+    ? ["Nothing of it works any more, and it ends at its next tick."]
     : [
         "It still waits for:",
         ...report.going
@@ -431,7 +431,7 @@ const headlineOf = (report: Report): readonly string[] => {
       return [];
     case "failing":
       return [
-        `The drive's rounds have failed since ${localTimeOf(report.since)}. The first error: ${quoted(report.error)}`,
+        `The drive's ticks have failed since ${localTimeOf(report.since)}. The first error: ${quoted(report.error)}`,
         `The drive tries again every ${POLL_SECONDS / 60} minutes, and stops at ${localTimeOf(report.stopsAt)} when they still fail.`,
         "The runs going go on.",
       ];
@@ -583,9 +583,9 @@ export const reportText = (report: Report, telling: Telling): string => {
     "digest" in report
       ? digestLines(report.digest, report.holding.length > 0 || report.missingSkills.length > 0)
       : [];
-  const looksOn =
+  const ticksOn =
     report.status === "idle"
-      ? [`The drive goes on looking every ${POLL_SECONDS / 60} minutes.`]
+      ? [`The drive goes on with a tick every ${POLL_SECONDS / 60} minutes.`]
       : [];
   const dashboard =
     report.status !== "failing" && (telling === "first" || "digest" in report)
@@ -601,7 +601,7 @@ export const reportText = (report: Report, telling: Telling): string => {
     ...holding,
     ...missing,
     ...digest,
-    ...looksOn,
+    ...ticksOn,
     ...dashboard,
   ].join("\n");
 };
@@ -644,7 +644,7 @@ const macLines = (mac: MacSleep | null): readonly string[] => [
 const changesOf = (start: StartReport & { readonly status: "running" }): string =>
   [
     ...(start.tookBack ? ["It was stopping, and now it goes on."] : []),
-    ...(start.woken ? ["It had stopped looking, and now it looks again."] : []),
+    ...(start.woken ? ["It had stopped ticking, and now it ticks again."] : []),
   ].join(" ") || "Nothing else changed.";
 
 const startLines = (start: StartReport): readonly string[] =>
@@ -671,7 +671,7 @@ export type StopReport =
   | {
       readonly status: "stopping";
       readonly waitsFor: readonly string[];
-      readonly looks: boolean;
+      readonly ticks: boolean;
     };
 
 export const stopText = (report: StopReport): string =>
@@ -682,9 +682,9 @@ export const stopText = (report: StopReport): string =>
         report.waitsFor.length === 0
           ? "Nothing of it works, so it ends without waiting for anything."
           : `It ends once these are done: ${report.waitsFor.join(", ")}.`,
-        report.looks
-          ? `It sees the stop at its next look, within about ${POLL_SECONDS / 60} minutes.`
-          : "It runs no round now. Type something in its tab and press Enter so that it sees the stop.",
+        report.ticks
+          ? `It sees the stop at its next tick, within about ${POLL_SECONDS / 60} minutes.`
+          : "It runs no tick now. Type something in its tab and press Enter so that it sees the stop.",
         "/drive-issues:drive takes the stop back.",
       ].join("\n");
 
@@ -697,7 +697,7 @@ export type StopReason =
   | "herdr"
   | "failing"
   | "stopped"
-  | "session";
+  | "occupied";
 
 export type Subcommand = "start" | "stop" | "serve" | "up" | "loop";
 
@@ -706,22 +706,23 @@ export const STOP_MEANINGS: Readonly<Record<StopReason, string>> = {
   "not-a-clone": "this session does not run inside a git clone",
   "gh-auth": "gh is not logged in, and gh auth login logs in",
   "not-drive": "serve ran outside the drive terminal",
-  settings: `${SETTINGS_PATH} on the default branch is missing or has no skills list, or its exclude-labels, merge-resolver-files, skills or drive-runs cannot be read`,
+  settings: `${SETTINGS_PATH} on the default branch is missing or has no skills list, or its exclude-labels, settled-files, skills or runs cannot be read`,
   herdr: "Herdr.app or herdr-core refused a step, or Herdr.app is not running",
-  failing: `its rounds have failed for ${FAILING_LIMIT_MS / 60_000} minutes`,
+  failing: `its ticks have failed for ${FAILING_LIMIT_MS / 60_000} minutes`,
   stopped: "it was asked to stop, and none of its runs is left",
-  session: "a Claude Code session runs in the drive's tab, and the drive is a program",
+  occupied:
+    "another program runs in the tab of a drive that has ended, and a new drive would end it",
 };
 
-const LOOK_AGAIN =
-  "Fix it, then run /drive-issues:drive, or type something in the drive's tab and press Enter, so that it looks again.";
+const TICK_AGAIN =
+  "Fix it, then run /drive-issues:drive, or type something in the drive's tab and press Enter, so that it ticks again.";
 
 const FIXES: Readonly<Record<Subcommand, string>> = {
   start: "Fix it and run /drive-issues:drive again.",
   stop: "Fix it and run /drive-issues:drive stop again.",
-  serve: LOOK_AGAIN,
-  up: LOOK_AGAIN,
-  loop: LOOK_AGAIN,
+  serve: TICK_AGAIN,
+  up: TICK_AGAIN,
+  loop: TICK_AGAIN,
 };
 
 const remedyOf = (reason: StopReason, during: Subcommand): string => {
@@ -729,9 +730,9 @@ const remedyOf = (reason: StopReason, during: Subcommand): string => {
     case "not-drive":
       return "Start the drive with /drive-issues:drive: serve runs only in its tab.";
     case "stopped":
-      return "/drive-issues:drive starts a new drive. Nothing typed in this tab starts a round again, and you can close the tab.";
-    case "session":
-      return "Once its runs are done, close its tab and run /drive-issues:drive.";
+      return "/drive-issues:drive starts a new drive. Nothing typed in this tab starts a tick again, and you can close the tab.";
+    case "occupied":
+      return "End that program or close the tab, then run /drive-issues:drive again.";
     case "settings":
       return `/drive-issues:settings sets the file up or mends it in a pull request. ${FIXES[during]}`;
     default:

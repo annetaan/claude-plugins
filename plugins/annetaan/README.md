@@ -52,7 +52,7 @@ Which skill to start with:
 - Anything that needs several pull requests, usually one initiative from your roadmap file ([Task, planned issue, initiative](#task-planned-issue-initiative)): `/annetaan:plan-issues`,
   then `/annetaan:workflow #<issue>` per planned issue, or `/annetaan:ex-workflow #<issue>`.
 - Everything open on GitHub, run without you: `/drive-issues:drive` of the [drive-issues](../drive-issues/README.md)
-  plugin, from a session in Herdr.app. It starts the skill its settings file maps the issue to, such as `ex-workflow`, on each issue that nothing blocks, and keeps looking every 2 minutes; the runs of `ex-workflow`
+  plugin, from a session in Herdr.app. It starts the skill its settings file maps the issue to, such as `ex-workflow`, on each issue that nothing blocks, and goes on with a tick every 2 minutes; the runs of `ex-workflow`
   need [express mode](#ex-workflow) on, and each member can run one
   drive on their own machine.
 
@@ -465,14 +465,6 @@ Stop it when you want, or keep one start small, such as explain-decision with `l
 ```
 /annetaan:spare-run 20% /annetaan:explain-decision limit=5
 ```
-
-## The drive moved to drive-issues
-
-`/annetaan:ex-drive` and `/annetaan:ex-deps` are now `/drive-issues:drive` and `/drive-issues:deps`, in a plugin of
-their own, [drive-issues](../drive-issues/README.md). The keys `drive-runs`, `exclude-labels` and `merge-resolver-files`, and
-the list `skills`, moved with them from `.claude/annetaan-settings.md` to `.claude/drive-issues-settings.md`.
-End the drive before you update this plugin, and follow
-[Coming from `/annetaan:ex-drive`](../drive-issues/README.md#coming-from-annetaanex-drive).
 
 ## Agents
 

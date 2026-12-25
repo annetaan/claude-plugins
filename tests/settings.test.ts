@@ -284,10 +284,10 @@ test("show: runners come per role from the file, the rest from the defaults, and
   assert.deepEqual(partial.runners, { ...DEFAULT_RUNNERS, "issue-planner": "claude" });
 });
 
-test("show: drive-runs on the default branch has its line in kept", () => {
-  publish(levelFile("high", "2026-11-20", "2099-02-18", "drive-runs: 4\n"));
+test("show: a key the skill does not set has its line in kept", () => {
+  publish(levelFile("high", "2026-11-20", "2099-02-18", "seats: 4\n"));
   const d = show();
-  assert.deepEqual(d.kept, ["drive-runs: 4"]);
+  assert.deepEqual(d.kept, ["seats: 4"]);
 });
 
 test("show: runners that are no mapping, a role named twice or a bad value ignores the file with a warning", () => {

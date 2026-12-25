@@ -8,8 +8,8 @@ description: Keeps the native blocked-by relationships between the repository's 
 Orders the open issues of the repository with GitHub's own blocked-by relationships. **An issue waits on another only
 when it needs that one merged first.** Two issues whose changes to a file are likely to conflict, because both change
 the same section or one changes the file widely, get no relationship: the skill records the files each issue changes,
-and `drive` compares them and does not run the two at once. Files posted in a comment on the issue, as in the design
-of a `workflow` run, count in place of the record's until the issue's text changes. The dashboard lists those pairs for
+and `drive` compares them and does not run the two at once. Files posted in a comment on the issue, such as one a
+run of `drive` posts, count in place of the record's until the issue's text changes. The dashboard lists those pairs for
 a person who picks by hand. That list is a prediction, from the issues' texts and the posted lists: it can miss a
 conflict, and name one that never comes.
 
@@ -33,9 +33,9 @@ interpreter in front. `deps.sh --help` gives the details.
   in the set as any other.
 - **The settings** are three keys in the front matter of `.claude/drive-issues-settings.md`, read from origin's default
   branch only. `exclude-labels: [wontfix, idea]` leaves issues out by label.
-  `merge-resolver-files: [package-lock.json, packages/*/version.json]` names the files the repository's
-  `merge-resolver` settles, which count as no conflict between two issues: each item matches a whole path, and `*` any
-  run of characters except `/`. `skills` maps labels to the skills `drive` runs.
+  `settled-files: [package-lock.json, packages/*/version.json]` names the files whose conflicts the
+  repository settles without a person, so that they count as no conflict between two issues: each item matches a whole
+  path, and `*` any run of characters except `/`. `skills` maps labels to the skills `drive` runs.
   The skill reads no other key of the file. `skills` is needed: no file, no front matter or no `skills` stops the run,
   and so does a key of the three that cannot be read. Without the other two, nothing is excluded and no file is
   settled. `/drive-issues:settings` proposes the file in a pull request that the user merges, and this skill never
@@ -54,7 +54,7 @@ interpreter in front. `deps.sh --help` gives the details.
   edges this skill drew, and the edges a person removed, which stay off until the title or body of either issue
   changes. A run that judges an issue only for its label keeps them off. A file with nothing after its path changes in a
   part the issue's text does not say, and is likely to conflict only with a wide change. Only `deps.sh` writes it.
-- **A posted file list** is a comment, by any skill, in the shape the plugin README gives, such as the design comment of `workflow`. The latest one that is well formed and posted for the issue's present
+- **A posted file list** is a comment, by any skill, in the shape the plugin README gives, such as one a run of `drive` posts. The latest one that is well formed and posted for the issue's present
   text counts. This skill reads it and never writes one.
 - **The dashboard** is one open issue labelled `deps-dashboard`, titled `deps dashboard`. Its body shows the state
   the last run that ended `ok` left: who ran it, when, at which commit and with which plugin version, the needs, what

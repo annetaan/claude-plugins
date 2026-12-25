@@ -94,7 +94,7 @@ const heldByBoth = (assigned: { readonly a: number; readonly b: number }): unkno
   version: int(1),
 });
 
-const NO_ROUND = {
+const NO_SURVEY = {
   lock: {
     holder: { id: int(-1), login: "", updated: int(-1), version: int(0) },
     expiredIds: set(),
@@ -122,7 +122,7 @@ const stateAt = (issue: unknown, ops: readonly unknown[]): unknown => ({
     machines: map([
       "a",
       {
-        phase: of("Ticking", { now: int(0), round: NO_ROUND, ops }),
+        phase: of("Ticking", { now: int(0), survey: NO_SURVEY, ops }),
         terminals: set(),
         version: int(1),
         label: int(1),

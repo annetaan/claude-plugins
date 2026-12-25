@@ -5,21 +5,21 @@ description: Keeps runs going on the repository's open issues, in Herdr.app tabs
 
 # drive
 
-Keeps runs going in tabs of a Herdr.app space, and looks at GitHub again every 2 minutes, until it is stopped or its tab
-closes. The drive is a program, no Claude Code session, in a tab of its own, `drive-issues`. It prints its reports
-there. It starts `/drive-issues:deps` when an issue changed since deps last judged it, at most 2 times for one text,
-also when deps runs another plugin version and the drive reads the text as not judged after it. It does so too when
-`skills` in `.claude/drive-issues-settings.md` names two or more skills and an issue carries none of their labels. Then
-it starts up to `runs` runs, each in a tab of its own: the skill that `skills` maps the issue's label to, with the
-issue, also for one labelled `planned`. A list with one entry starts that skill on every issue. The drive needs the
-list: without the file or the list on the default branch it does not start, and says so. An issue with the labels of two
-or more entries comes back with `ask`, and one whose skill is not installed on this machine stays for a machine that has
-it. When a run cut its issue into planned issues, the drive ends that run and starts the planned issues like any other,
-and the issue again once they are merged. It starts anything only while the usage windows have room, keeping 20% of the
-5-hour window and `keep` percent of the 7-day one unused, and never stops a run already going. It starts nothing on an
-old plugin version either: when it learns of a newer one, from GitHub or from the installed plugin, it moves to it by
-itself, runs untouched. Until then it only looks after the runs that go, and says why. One script, `drive.sh`, makes
-every decision; the plugin README describes them.
+Keeps runs going in tabs of a Herdr.app space, and reads GitHub and its tabs again at each tick, every 2 minutes, until
+it is stopped or its tab closes. The drive is a program, no Claude Code session, in a tab of its own, `drive-issues`. It
+prints its reports there. It starts `/drive-issues:deps` when an issue changed since deps last judged it, at most 2
+times for one text, also when deps runs another plugin version and the drive reads the text as not judged after it. It
+does so too when `skills` in `.claude/drive-issues-settings.md` names two or more skills and an issue carries none of
+their labels. Then it starts up to `runs` runs, each in a tab of its own: the skill that `skills` maps the issue's label
+to, with the issue, also for one labelled `planned`. A list with one entry starts that skill on every issue. The drive
+needs the list: without the file or the list on the default branch it does not start, and says so. An issue with the
+labels of two or more entries comes back with `ask`, and one whose skill is not installed on this machine stays for a
+machine that has it. When a run cut its issue into planned issues, the drive ends that run and starts the planned issues
+like any other, and the issue again once they are merged. It starts anything only while the usage windows have room,
+keeping 20% of the 5-hour window and `keep` percent of the 7-day one unused, and never stops a run already going. It
+starts nothing on an old plugin version either: when it learns of a newer one, from GitHub or from the installed plugin,
+it moves to it by itself, runs untouched. Until then it only looks after the runs that go, and says why. One script,
+`drive.sh`, makes every decision; the plugin README describes them.
 
 The drive does not run two issues at once when their changes are likely to conflict: both change the same section of a
 file, or one changes it widely. A file whose part is not known conflicts only with a wide change. It compares the files
@@ -63,12 +63,12 @@ Run `start` once, followed by the arguments as the user typed them, such as:
 $DRIVE/scripts/drive.sh start runs=3 keep=20
 ```
 
-Without `runs=<n>` a new drive starts as many runs at once as the `drive-runs` line of `.claude/drive-issues-settings.md`
+Without `runs=<n>` a new drive starts as many runs at once as the `runs` line of `.claude/drive-issues-settings.md`
 says, or 2 with no such line.
 
 Tell its `report`, or with `stop` its `message`, and wait for no answer: the drive already runs.
 When the drive was stopping, this takes the stop back. When it had stopped on a problem and waits in its tab, this makes
-it look again.
+it tick again.
 
 ## `stop`
 

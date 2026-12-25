@@ -1,5 +1,5 @@
 ---
-merge-resolver-files: [plugins/*/.claude-plugin/plugin.json]
+settled-files: [plugins/*/.claude-plugin/plugin.json]
 skills:
   - label: ex-workflow
     skill: annetaan:ex-workflow

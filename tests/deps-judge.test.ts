@@ -4,6 +4,7 @@ import { DEPS_LOCK_TTL_MS } from "../plugins/drive-issues/scripts/pure/deps-dash
 import type { FileTouch } from "../plugins/drive-issues/scripts/pure/deps-record.ts";
 import type { SkillEntry } from "../plugins/drive-issues/scripts/pure/drive-settings.ts";
 import { entriesOn, needsLabel } from "../plugins/drive-issues/scripts/pure/skill-labels.ts";
+import { isStale } from "../plugins/drive-issues/scripts/pure/stale.ts";
 import {
   checkedAnswer,
   type Entry,
@@ -361,6 +362,25 @@ test("entriesOn and needsLabel read a label in any letter case", () => {
   for (const [labels, entries, on, needs] of cases) {
     assert.deepEqual(entriesOn(labels, entries), on, labels.join());
     assert.equal(needsLabel(labels, entries), needs, labels.join());
+  }
+});
+
+test("an issue of the set is stale without a record of its present text or the label it needs", () => {
+  const current = {
+    inSet: true,
+    labels: ["docs"],
+    fingerprint: "now",
+    record: { fingerprint: "now" },
+  };
+  const cases = [
+    [{ ...current, record: null }, true],
+    [{ ...current, record: { fingerprint: "before" } }, true],
+    [{ ...current, labels: ["bug"] }, true],
+    [current, false],
+    [{ ...current, record: null, labels: [], inSet: false }, false],
+  ] as const;
+  for (const [issue, stale] of cases) {
+    assert.equal(isStale(issue, SKILLS), stale, JSON.stringify(issue));
   }
 });
 

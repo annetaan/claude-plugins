@@ -62,14 +62,15 @@ Or let Claude Code do it. Open `/plugin`, go to Marketplaces, pick `annetaan` an
 - [spare-run](plugins/annetaan/README.md#spare-run) waits until your usage windows have room to spare, then starts
   the slash command you gave it.
 - [drive](plugins/drive-issues/README.md#drive), of the drive-issues plugin, keeps starting deps, and the skill your
-  settings file maps an issue's label to, in Herdr.app tabs and looks at GitHub again every 2 minutes, starting runs
+  settings file maps an issue's label to, in Herdr.app tabs and reads GitHub again at each tick, every 2 minutes, starting runs
   only while your usage windows have room to spare. Each member can run one on their own machine; the drives share two
   issues, one with what each works on and one with the issues that are ready and not started. It hands a run that
   stopped back to you on its issue, and tells you what merged and what waits on you.
 - [deps](plugins/drive-issues/README.md#deps), of the same plugin, keeps the blocked-by relationships between your open
   issues true to what each one needs merged first, and records the files each one changes. Its dashboard issue lists the
   pairs whose changes are likely to conflict, because both change the same section of a file or one changes it widely,
-  and drive does not run those at once. The files your merge-resolver settles are the exception.
+  and drive does not run those at once. The files that `settled-files` in your
+  settings file names are the exception.
 - [settings](plugins/drive-issues/README.md#settings), of the same plugin, proposes the file drive and deps read, through a
   pull request: how many runs go at once, which issues to leave out, and which skill runs for which label.
 - [start](plugins/remote-launcher/README.md#start), the skill of the remote-launcher plugin, opens Claude Code

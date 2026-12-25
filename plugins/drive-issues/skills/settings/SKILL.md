@@ -1,6 +1,6 @@
 ---
 name: settings
-description: Proposes the settings that drive and deps read from `.claude/drive-issues-settings.md` - how many runs a new drive starts at once (`drive-runs`), the labels of issues to leave out (`exclude-labels`), the files the repository's merge resolver settles (`merge-resolver-files`), and which skill the drive starts for which label (`skills`). It shows the present values and what is wrong with them, asks what to change, reads the `SKILL.md` of each skill you add and checks it against the four conditions a skill must meet to run with nobody watching. It writes the answers into the file in a git worktree of its own, commits it on a new branch, pushes it, opens a pull request into the default branch, removes the worktree, and leaves the merge to the user. Use it only when the user names this skill or invokes /drive-issues:settings, because it pushes a branch and opens a pull request on GitHub.
+description: Proposes the settings that drive and deps read from `.claude/drive-issues-settings.md` - how many runs a new drive starts at once (`runs`), the labels of issues to leave out (`exclude-labels`), the files whose conflicts the repository settles without a person (`settled-files`), and which skill the drive starts for which label (`skills`). It shows the present values and what is wrong with them, asks what to change, reads the `SKILL.md` of each skill you add and checks it against the four conditions a skill must meet to run with nobody watching. It writes the answers into the file in a git worktree of its own, commits it on a new branch, pushes it, opens a pull request into the default branch, removes the worktree, and leaves the merge to the user. Use it only when the user names this skill or invokes /drive-issues:settings, because it pushes a branch and opens a pull request on GitHub.
 ---
 
 # settings
@@ -11,9 +11,9 @@ merges. Neither of the two runs without a usable `skills` list, so this skill al
 
 | Key | What it says | Without it |
 | --- | --- | --- |
-| `drive-runs` | how many runs a new drive starts at once | 2 |
+| `runs` | how many runs a new drive starts at once | 2 |
 | `exclude-labels` | the labels of issues that drive and deps leave out | none |
-| `merge-resolver-files` | the files that count as no conflict between two issues, because the repository's `merge-resolver` settles them | none |
+| `settled-files` | the files whose conflicts the repository settles without a person, so that they count as no conflict between two issues | none |
 | `skills` | which skill the drive starts on an issue, by the issue's label | the drive and deps stop |
 
 ## Paths: `$SETTINGS`
@@ -50,9 +50,9 @@ $SETTINGS/scripts/settings.sh show .
 quote `message` and end.
 
 `show` reads origin's default branch and nothing else. A null `ref` means that the branch could not be read: quote
-`warning` and end. Otherwise it gives `file`, whether the file is there, and the four parts `driveRuns`, `excludeLabels`,
-`settledFiles` (the key `merge-resolver-files`) and `skills`. Each part has `lines`, the lines of its key as the file has
-them, and either `value` or `problems`. A `driveRuns` value of null means 2.
+`warning` and end. Otherwise it gives `file`, whether the file is there, and the four parts `runs`, `excludeLabels`,
+`settledFiles` (the key `settled-files`) and `skills`. Each part has `lines`, the lines of its key as the file has
+them, and either `value` or `problems`. A `runs` value of null means 2.
 
 Then look for an open proposal:
 
@@ -67,9 +67,9 @@ A non-zero exit of any of the three: quote the error and end. Nothing was writte
 
 ## The questions
 
-First show the present settings in a few lines: `drive-runs`, the two lists, and the skills as `<label>: <skill>` per
+First show the present settings in a few lines: `runs`, the two lists, and the skills as `<label>: <skill>` per
 entry with the default marked. **Then quote each problem of each part**, with the `lines` it stands in, and say that drive
-and deps stop until those of the lists and the skills are mended, and that no new drive opens until one of `drive-runs`
+and deps stop until those of the lists and the skills are mended, and that no new drive opens until one of `runs`
 is. The answers mend them.
 
 Ask in one `AskUserQuestion` call, leaving out what the paragraphs below leave out:
@@ -79,24 +79,24 @@ AskUserQuestion:
   1. How many runs should a new drive start at once?
      - <the present value> (Recommended)
      - <the others of 1, 2 and 3>
-  2. Which issues to leave out by label, and which files count as no conflict? Now: exclude-labels <the list, or none>, merge-resolver-files <the list, or none>
+  2. Which issues to leave out by label, and which files count as no conflict? Now: exclude-labels <the list, or none>, settled-files <the list, or none>
      - Keep both (Recommended)
      - Change exclude-labels
-     - Change merge-resolver-files
+     - Change settled-files
      - Change both
   3. Which skills should the drive run? Now: <label>: <skill>, one per entry
      - Keep (Recommended)
      - Change - add, edit or remove an entry, or choose the default
 ```
 
-- **Question 1.** The present value is 2 when `driveRuns` has `problems`, and any answer is then a change. Other is any
+- **Question 1.** The present value is 2 when `runs` has `problems`, and any answer is then a change. Other is any
   other whole number from 1.
 - **Question 2.** A list with `problems` cannot be kept: leave out the options that would keep it. When both have
   `problems`, leave out the question and change both.
 - **Question 3.** Leave it out when `skills` has `problems`, and take **The skills** after this call.
 
 For each list to change, ask for the new list in plain text and wait for the answer. "None" empties it. A label or a path
-in it is not empty and holds no comma, no double quote and no backslash. In `merge-resolver-files` an item is a whole path,
+in it is not empty and holds no comma, no double quote and no backslash. In `settled-files` an item is a whole path,
 and `*` stands for any run of characters but `/`. `exclude-labels` names no label of an entry of `skills`: when it would,
 say so and ask which of the two gives way.
 
@@ -212,9 +212,9 @@ take **Removing the worktree**, and end: running the skill again starts from the
 A changed key takes this form:
 
 ```markdown
-drive-runs: <the whole number>
+runs: <the whole number>
 exclude-labels: [<label>, <label>]
-merge-resolver-files: [<path>, <path>]
+settled-files: [<path>, <path>]
 skills:
   - label: <label>
     skill: <skill>
@@ -227,7 +227,7 @@ skills:
 
 - Put the new lines where the first of the key's `lines` stands, and remove the others of its `lines`. A key with no line
   yet goes in before the closing `---`.
-- An emptied list loses its line. `drive-runs: 2` is written only where the key has a line already.
+- An emptied list loses its line. `runs: 2` is written only where the key has a line already.
 - `default: true` stands on the default alone.
 - Put an item of a list between double quotes when it holds anything but letters, digits, spaces and `.`, `_`, `/`, `*`,
   `:` and `-`. Put a `label` or a `for` between double quotes when it begins or ends with a quote.
@@ -301,8 +301,8 @@ On `Keep it`, name `<WT>` and the branch, and that `git worktree remove` and `gi
 - each changed setting with its old and its new value
 - each condition a skill registered all the same does not meet
 - the next step: merge the pull request. Nothing reads the file before that. From then on a drive that runs takes the new
-  `skills` and lists at its next look, and the next run of deps reads them too
-- when `drive-runs` changed: it counts for a new drive alone. A drive that runs keeps its number until
+  `skills` and lists at its next tick, and the next run of deps reads them too
+- when `runs` changed: it counts for a new drive alone. A drive that runs keeps its number until
   `/drive-issues:drive runs=<n>` changes it
 
 ## Rules

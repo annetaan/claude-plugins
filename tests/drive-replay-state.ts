@@ -214,7 +214,7 @@ const standing = choice({
   Silent: unread,
 });
 
-const round = record({
+const survey = record({
   lock: record({ holder: lock, expiredIds: set(int) }),
   silent: map(int, set(text)),
   contested: map(int, set(text)),
@@ -231,7 +231,7 @@ const heartbeats = map(text, heartbeat);
 
 const commentsRead = record({ now: int, heartbeats, locks: set(lock) });
 
-const ticking = record({ now: int, round, ops: list(op) });
+const ticking = record({ now: int, survey, ops: list(op) });
 
 const machine = record({
   phase: choice({ Idle: unread, Refreshed: unread, CommentsRead: commentsRead, Ticking: ticking }),

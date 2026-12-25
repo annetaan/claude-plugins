@@ -677,8 +677,8 @@ test("a setting that cannot be read stops settings with its problems and writes 
       "exclude-labels is not a list of label names, such as [wontfix, idea]",
     ],
     [
-      "merge-resolver-files: plugins/a/plugin.json",
-      "merge-resolver-files is not a list of file paths, such as [package-lock.json, packages/*/version.json]",
+      "settled-files: plugins/a/plugin.json",
+      "settled-files is not a list of file paths, such as [package-lock.json, packages/*/version.json]",
     ],
   ] as const) {
     setSetting(settingsWith(line));
@@ -714,8 +714,8 @@ test("edges an earlier run drew for conflicts come off with nothing judged, and 
   assert.deepEqual(written(), []);
 });
 
-test("the dashboard lists no pair for a file merge-resolver-files settles", () => {
-  setSetting(settingsWith("merge-resolver-files: [plugins/*/plugin.json]"));
+test("the dashboard lists no pair for a file settled-files settles", () => {
+  setSetting(settingsWith("settled-files: [plugins/*/plugin.json]"));
   const settled = "plugins/a/plugin.json";
   setup([
     judgedIssue(1, [settled, "src/a.ts"], []),
@@ -1207,6 +1207,25 @@ test("with two skills an issue without a registered label is judged and labelled
   setSetting(null);
 });
 
+test("a run judges what has no record, a changed text or no label, and leaves none of them stale", () => {
+  setSetting(settingsWith(TWO_SKILLS));
+  setup([
+    plain(1),
+    judgedIssue(2, [], [], { labels: ["docs"] }),
+    judgedIssue(3, [], []),
+    judgedIssue(4, [], [], { labels: ["feature"] }),
+    dashboardIssue(50),
+  ]);
+  edit(2, { body: "Another body." });
+  run({ 1: { label: "docs" }, 2: { label: "docs" }, 3: { label: "feature" } });
+  assert.deepEqual(judgedIn(calls()[0]), [1, 2, 3]);
+  assert.deepEqual(triesOn(50), []);
+  clearWrites();
+  run();
+  assert.deepEqual([calls(), written()], [[], []]);
+  setSetting(null);
+});
+
 test("an unregistered label is sent back once, and one still wrong stays stale", () => {
   setSetting(settingsWith(TWO_SKILLS));
   setup([judgedIssue(1, [], []), plain(2), plain(3), dashboardIssue(50)]);
@@ -1313,6 +1332,10 @@ test("without a skills list a run stops settings, names the file, and takes no l
     [null, "the file is missing"],
     ["---\nexclude-labels: [idea]\n---\n", "there is no skills list"],
     ["---\nskills:\n---\n", "skills has no entry"],
+    [
+      "---\nexclude-labels: idea\n---\n",
+      "exclude-labels is not a list of label names, such as [wontfix, idea]\n- .claude/drive-issues-settings.md: there is no skills list",
+    ],
   ] as const) {
     commitSetting(text);
     setup([plain(1), dashboardIssue(50)], { ask: false });

@@ -22,7 +22,7 @@ import {
 } from "../plugins/drive-issues/skills/drive/scripts/pure/give-back.ts";
 import {
   plan,
-  roundOf,
+  surveyOf,
   type Plan,
 } from "../plugins/drive-issues/skills/drive/scripts/pure/pick.ts";
 import { takenFrom } from "../plugins/drive-issues/skills/drive/scripts/pure/standing.ts";
@@ -209,7 +209,7 @@ const startsIn = ({ version, starts, counted }: ModelMachine, number: number): n
   counted === version ? found(starts, number) : 0;
 
 const phaseRow = (
-  { deps, stale, judged }: Ticking["round"],
+  { deps, stale, judged }: Ticking["survey"],
   { tries }: World,
   machine: ModelMachine,
 ): string => {
@@ -273,7 +273,7 @@ const picksIn = ({ starts, shared }: Plan): string => {
 const tickCompared = (world: World, next: World, login: string): readonly Compared[] => {
   const machine = found(world.machines, login);
   const read = commentsReadOf(machine);
-  const { round: model, ops } = tickingOf(found(next.machines, login));
+  const { survey: model, ops } = tickingOf(found(next.machines, login));
   const issues = [...world.issues];
   const heartbeats = heartbeatsFrom(read.heartbeats, read.now);
   const silent = silentMachinesOf(heartbeats, login);
@@ -287,12 +287,12 @@ const tickCompared = (world: World, next: World, login: string): readonly Compar
     behind: step.kind !== "current",
     nowMs: msOf(read.now),
   });
-  const code = roundOf(tick);
+  const code = surveyOf(tick);
   const due = picksIn(plan({ ...tick, behind: false }));
   const holder = model.lock.holder.id === -1 ? null : model.lock.holder.id;
   const heartbeatInput = { now: read.now, heartbeats: read.heartbeats };
-  const roundInput = { ...heartbeatInput, issues: world.issues, terminals: machine.terminals };
-  const readingInput = { ...roundInput, stale: world.stale, version: machine.version };
+  const surveyInput = { ...heartbeatInput, issues: world.issues, terminals: machine.terminals };
+  const readingInput = { ...surveyInput, stale: world.stale, version: machine.version };
   const perIssue = issues.flatMap(([number, issue]): readonly Compared[] => {
     const modelSilent = sorted(found(model.silent, number));
     const modelContested = sorted(found(model.contested, number));
@@ -320,7 +320,7 @@ const tickCompared = (world: World, next: World, login: string): readonly Compar
             {
               decision: "standing",
               row: standing,
-              input: { issue: number, ...roundInput },
+              input: { issue: number, ...surveyInput },
               model: standing,
               code: code.standings.get(number),
             },
@@ -365,7 +365,7 @@ const tickCompared = (world: World, next: World, login: string): readonly Compar
       {
         decision: "claim",
         row: takeover ? "takeover" : op.value.path,
-        input: { issue, ...roundInput },
+        input: { issue, ...surveyInput },
         model: modelSteps(ops.slice(index, takeover ? index + 2 : index + 1)),
         code: claimSteps(
           claimStep(
@@ -392,7 +392,7 @@ const tickCompared = (world: World, next: World, login: string): readonly Compar
     {
       decision: "free slots",
       row: String(model.free),
-      input: roundInput,
+      input: surveyInput,
       model: model.free,
       code: code.free,
     },
@@ -493,8 +493,8 @@ const claimReadRow = (
 
 const stepCompared = (world: World, next: World, login: string): readonly Compared[] => {
   const machine = found(world.machines, login);
-  const { now, ops, round } = tickingOf(machine);
-  const isOrphan = (issue: number): boolean => found(round.standings, issue).tag === "Orphan";
+  const { now, ops, survey } = tickingOf(machine);
+  const isOrphan = (issue: number): boolean => found(survey.standings, issue).tag === "Orphan";
   const [op, ...rest] = ops;
   if (op === undefined || op.tag === "HeartbeatEdit") {
     return [];
