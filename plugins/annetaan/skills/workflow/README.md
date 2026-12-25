@@ -232,29 +232,32 @@ open, review seat a reads the whole change once more, the design and the diff, a
 technology, infrastructure, database or delivery: a library, service or major version added or swapped, hosting,
 queues, caches or secrets, a store, a table or a migration, a deploy or release pipeline. The implementation session
 does not judge its own decisions. Decisions you settled yourself, an answered question, a box you ticked in an issue or
-what your request named, are not filed. A question a model answered for you, in [express mode](#express-mode) or in a
-box of a planned issue marked `(by model)`, is filed whatever its subject.
+what your request named, are not filed. Neither is a decision that applies once: nothing later builds on it, it
+touches nothing released and no data anyone keeps, and knowing it would change nothing you do, such as recreating an
+empty table before the first release to reorder its columns. When that is in doubt, it is filed. A question a model
+answered for you, in [express mode](#express-mode) or in a box of a planned issue marked `(by model)`, is filed
+whatever its subject.
 
-Each decision becomes one issue labelled `decision`, with four parts: what was decided, the other options and why this
-one, where it landed (the pull request and the files), and how to overturn it. The label is created when the
-repository lacks it. Close the issue once you have read it. To overturn the decision, run the request under "To
-overturn it" as it stands: it is a full `/annetaan:workflow` request. The pull request body lists every issue filed
-for it under `## Decision issues`, right after its first line. Filing never holds the pull request back, and a
-run that could not file says why in its final message.
+Each decision it names becomes one issue labelled `decision`, with four parts: what was decided and how far it reaches,
+the other options and why this one, where it landed (the pull request and the files), and how to overturn it. The
+label is created when the repository lacks it. Close the issue once you have read it. To overturn the decision, run
+the request under "To overturn it" as it stands: it is a full `/annetaan:workflow` request. The pull request body
+lists every issue filed for it under `## Decision issues`, right after its first line. Filing never holds the pull
+request back, and a run that could not file says why in its final message.
 
 With `decisions: pr` in the [settings file](../../README.md#the-settings-file), the run judges the same decisions but
-files no issue and creates no label. It writes every decision in full into the pull request body under
+files no issue and creates no label. It writes each of them in full into the pull request body under
 `## Run decisions`, right after its first line: one `### <title>` each, with its area and the same four parts. A
 second run rewrites the section in place. You read them in the pull request, and overturn one the same way, by
 running its "To overturn it" request.
 
-With `decisions: ask` in the [settings file](../../README.md#the-settings-file), nothing is filed: you settle each
-decision before the pull request. The design session asks each fork in technology, infrastructure, database or
+With `decisions: ask` in the [settings file](../../README.md#the-settings-file), nothing is filed: you settle the
+decisions before the pull request. The design session asks each fork in technology, infrastructure, database or
 delivery that your request and the code leave open, as an open question. During review, every seat raises each such
-decision the change makes that the design does not settle, as a finding titled `Decision:`, and the run asks you to
-approve or reject it. A rejected one goes back to the implementation session to be taken out, and the pull request
-body lists the approved ones under `## Approved decisions`. Resolving
-the conflicts of an open pull request judges no decision, so it asks for no such approval.
+decision the change makes that the design does not settle, except one that applies once, as a finding titled
+`Decision:`, and the run asks you to approve or reject it. A rejected one goes back to the implementation session to
+be taken out, and the pull request body lists the approved ones under `## Approved decisions`. Resolving the
+conflicts of an open pull request judges no decision, so it asks for no such approval.
 
 ## Express mode
 

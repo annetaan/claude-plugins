@@ -529,8 +529,8 @@ the runs a [drive](../drive-issues/README.md#drive) starts with it and `mode=exp
 It may also carry `decisions: issue`, `decisions: pr` or `decisions: ask`, how a run settles the decisions it makes on
 its own. `issue`, the same as no line, files each one as an issue labelled `decision`. `pr` works as `issue` does, but files no issue: it writes each one in full into the pull
 request body under `## Run decisions`. `ask` asks you instead: a workflow run asks each fork in technology, infrastructure, database or delivery
-at its design and each such decision the change makes that the design does not settle during review, before the pull
-request. Express mode needs `decisions: issue` or
+at its design and, during review, each such decision the change makes that the design does not settle, except one that
+applies once and has no lasting effect, before the pull request. Express mode needs `decisions: issue` or
 `decisions: pr`: with `express: true` and `decisions: ask`, express mode does not run. Any other value is ignored with a warning.
 It may also carry `merge-resolver`, which a merge of the base runs (see
 [the workflow README](skills/workflow/README.md)), and `/annetaan:settings` keeps every key it does not set.

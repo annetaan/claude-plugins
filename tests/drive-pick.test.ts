@@ -4,6 +4,7 @@ import {
   POLL_SECONDS,
   WAIT_TURN_SECONDS,
   waitStep,
+  windowSilence,
   type HcAnswer,
   type WaitAnswer,
   type DriveTerminal,
@@ -2507,4 +2508,18 @@ test("another program is one in the foreground that is not the terminal's own pr
   assert.equal(otherProgramOf({ pid: 100, foreground: { name: "zsh", pid: 100 } }), null);
   assert.equal(otherProgramOf({ pid: 100, foreground: null }), null);
   assert.equal(otherProgramOf({ pid: 100 }), null);
+});
+
+test("windowSilence reads the silent window's text out of either form, and nothing out of another error", () => {
+  const json = (error: string): string => JSON.stringify({ error }, null, 2);
+  assert.equal(windowSilence(json("the window did not answer")), "the window did not answer");
+  assert.equal(windowSilence("herdr-app: the window hung up"), "the window hung up");
+  assert.equal(
+    windowSilence(
+      "herdr-app: no Herdr window at /tmp/herdr-app.sock: No such file or directory (os error 2)",
+    ),
+    null,
+  );
+  assert.equal(windowSilence(json("unexpected call")), null);
+  assert.equal(windowSilence(""), null);
 });

@@ -60,6 +60,7 @@ import {
   fakes,
   idsPath,
   statePath,
+  type AppError,
   type AssignedEvent,
   type ChangeAfter,
   type FakeIssue,
@@ -350,7 +351,7 @@ const setup = (more: {
   readonly releaseApplied?: "assignee" | "driving" | "both";
   readonly hcText?: string;
   readonly rmFailsOnce?: boolean;
-  readonly lsErrors?: string | null | readonly (string | null)[];
+  readonly lsErrors?: AppError | null | readonly (AppError | null)[];
   readonly plugin?: FakePlugin;
   readonly skillPlugins?: FakeState["skillPlugins"];
   readonly timeline?: Readonly<Record<number, readonly AssignedEvent[]>>;
@@ -3687,7 +3688,12 @@ test("a tick reads the pull requests of an issue another machine announced", () 
 });
 
 const FAILING = "drive-issues.failing";
-const SILENT = "the window did not answer";
+const SILENT: AppError = { json: "the window did not answer" };
+const HUNG_UP: AppError = { stderr: "herdr-app: the window hung up" };
+const WINDOW_SILENCES = [
+  ["does not answer", SILENT, "the window did not answer"],
+  ["hung up", HUNG_UP, "the window hung up"],
+] as const;
 const LOGIN_CALL = "api user --jq .login";
 const FIRST_ERROR = "gh api user: HTTP 500";
 
@@ -3820,27 +3826,59 @@ test("a first tick that fails is told once, and each next tick waits", () => {
   assert.equal(dashboardOf(good.out), issueUrl(100));
 });
 
-test("a tick whose window does not answer fails, refreshes only its heartbeat and starts, closes and reads nothing else", () => {
-  afterDeps({
-    issues: judged([plain(5), plain(6), dashboardIssue(50)]),
-    notes: [note(1, 50, ME, heartbeatBody(ME, []), 60_000)],
-    lsErrors: SILENT,
+for (const [how, lsErrors, silence] of WINDOW_SILENCES) {
+  test(`a tick whose window ${how} fails, refreshes only its heartbeat and starts, closes and reads nothing else`, () => {
+    afterDeps({
+      issues: judged([plain(5), plain(6), dashboardIssue(50)]),
+      notes: [note(1, 50, ME, heartbeatBody(ME, []), 60_000)],
+      lsErrors,
+    });
+    const before = Date.now();
+    const got = serveAsked();
+    const after = Date.now();
+    assert.equal(got.out["status"], "failing");
+    const [first = ""] = reportOf(got.out).split("\n");
+    assert.ok(first.endsWith(`The first error: "herdr-app ls: ${silence}"`), first);
+    ranBetween(Date.parse(String(failingNow()?.["since"])), before, after, 0);
+    assert.deepEqual(
+      ghWrites(got.calls).map((line) => line.split(" -f ")[0]),
+      ["api -X PATCH repos/o/r/issues/comments/1"],
+    );
+    for (const command of ["run", "kill", "rm"]) {
+      assert.deepEqual(hcCalls(got.calls, command), []);
+    }
+    assert.deepEqual(usageCalls(got.calls), []);
+    assert.ok(!ghLines(got.calls).some((line) => line.includes("issues(states:OPEN")));
   });
-  const before = Date.now();
-  const got = serveAsked();
-  const after = Date.now();
-  assert.equal(got.out["status"], "failing");
-  assert.match(reportOf(got.out), /The first error: "herdr-app ls: the window did not answer"$/mu);
-  ranBetween(Date.parse(String(failingNow()?.["since"])), before, after, 0);
-  assert.deepEqual(
-    ghWrites(got.calls).map((line) => line.split(" -f ")[0]),
-    ["api -X PATCH repos/o/r/issues/comments/1"],
+}
+
+test("serve goes on after a tick whose window hung up once", () => {
+  idleDrive();
+  serveAsked();
+  const shown = shownNow();
+  waitingWith(["timeout", "timeout", "news"], { lsErrors: [HUNG_UP] });
+  const got = serveAnswered();
+  assert.deepEqual(got.out, { status: "idle", report: "" });
+  assert.equal(windowReads(got.calls), 3);
+  const [written, removed, ...more] = labelCalls(got.calls);
+  assert.match(
+    written?.[1] ?? "",
+    /^drive-issues\.failing=\{.*"herdr-app ls: the window hung up"/u,
   );
-  for (const command of ["run", "kill", "rm"]) {
-    assert.deepEqual(hcCalls(got.calls, command), []);
-  }
-  assert.deepEqual(usageCalls(got.calls), []);
-  assert.ok(!ghLines(got.calls).some((line) => line.includes("issues(states:OPEN")));
+  assert.deepEqual(removed, ["t1", `${FAILING}=`]);
+  assert.deepEqual(more, []);
+  assert.equal(failingNow(), null);
+  assert.equal(shownNow(), shown);
+});
+
+test("serve stops failing once the window has hung up for 30 minutes", () => {
+  const error = "herdr-app ls: the window hung up";
+  const label = JSON.stringify({ since: agoIso(31 * 60_000), last: agoIso(60_000), error });
+  setup({ terminals: [drive({ [FAILING]: label })], lsErrors: HUNG_UP });
+  const got = serveAsked();
+  assert.deepEqual([got.out["status"], got.out["reason"]], ["stop", "failing"]);
+  assert.ok(String(got.out["message"]).includes(error), String(got.out["message"]));
+  assert.equal(failingNow(), null);
 });
 
 test("serve with an origin that does not answer fails the tick, refreshes its heartbeat and does not stop", () => {
@@ -4495,20 +4533,29 @@ test("serve stops herdr when hc prints no JSON", () => {
 });
 
 test("serve stops herdr at once on any other herdr-app error", () => {
-  setup({ terminals: [drive()], lsErrors: "the window hung up" });
+  const notRunning =
+    "herdr-app: no Herdr window at /tmp/herdr-app.sock: No such file or directory (os error 2)";
+  setup({ terminals: [drive()], lsErrors: { stderr: notRunning } });
   const got = serveAsked();
   assert.deepEqual([got.out["status"], got.out["reason"]], ["stop", "herdr"]);
+  assert.ok(String(got.out["message"]).includes(notRunning), String(got.out["message"]));
   assert.equal(failingNow(), null);
   assert.deepEqual(ghWrites(got.calls), []);
 });
 
-test("start stops herdr when the window does not answer", () => {
-  setup({ tabs: { main: ["t0"] }, lsErrors: SILENT });
-  const got = ran(["start"], "t0");
-  assert.deepEqual([got.out["status"], got.out["reason"]], ["stop", "herdr"]);
-  assert.deepEqual(hcCalls(got.calls, "run"), []);
-  assert.deepEqual(hcCalls(got.calls, "label"), []);
-});
+for (const [how, lsErrors] of WINDOW_SILENCES) {
+  test(`start stops herdr when the window ${how}`, () => {
+    setup({ tabs: { main: ["t0"] }, lsErrors });
+    const got = ran(["start"], "t0");
+    assert.deepEqual([got.out["status"], got.out["reason"]], ["stop", "herdr"]);
+    assert.deepEqual(
+      got.calls.filter(([command]) => command === "herdr-app"),
+      [["herdr-app", "ls"]],
+    );
+    assert.deepEqual(hcCalls(got.calls, "run"), []);
+    assert.deepEqual(hcCalls(got.calls, "label"), []);
+  });
+}
 
 test("a second drive takes over nothing from a drive whose ticks have failed for 20 minutes", () => {
   setup({
