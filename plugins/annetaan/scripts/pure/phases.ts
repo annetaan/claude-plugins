@@ -118,7 +118,7 @@ export const transitionPhase = (
 ): readonly PhaseEntry[] => {
   switch (event.kind) {
     case "begin":
-      return event.entry === "standalone" ? openPhase(phases, "design", now) : phases;
+      return event.entry === "issue" ? openPhase(phases, "design", now) : phases;
     case "design-session":
       return closePhase(phases, "design", now);
     case "prompt":

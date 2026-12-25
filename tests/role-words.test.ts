@@ -453,10 +453,10 @@ test("the script measures the ten roles of the repository", () => {
   assert.deepEqual(
     ROLES.map(({ name }) => name),
     [
-      "workflow standalone",
+      "workflow from-issue",
       "ex-workflow main",
       "workflow from-pr",
-      "workflow from-resume",
+      "workflow from-run",
       "plan-issues main",
       "design",
       "design review",
@@ -476,7 +476,7 @@ test("the script measures the ten roles of the repository", () => {
   }
   for (const pointer of [
     "shared/judgement.md # For review (seat)",
-    "shared/judgement.md # A refused command (workflow standalone,",
+    "shared/judgement.md # A refused command (workflow from-issue,",
   ]) {
     assert.ok(result.stdout.includes(`  ${PLUGIN}/${pointer}`), pointer);
   }
@@ -713,7 +713,7 @@ test("a root without the roles fails on the first missing entry, and --check nam
   assert.equal(checked.status, 1);
   assert.match(
     checked.stderr,
-    /^FAIL: workflow standalone: missing-file plugins\/annetaan\/skills\/workflow\/SKILL\.md$/m,
+    /^FAIL: workflow from-issue: missing-file plugins\/annetaan\/skills\/workflow\/SKILL\.md$/m,
   );
   assert.match(
     checked.stderr,
@@ -760,7 +760,7 @@ test("review-files.md is read by section, each reader the sections it writes or 
     };
   };
   const main = { always: [], may: [["A draft", "A review round"]] };
-  for (const name of ["workflow standalone", "workflow from-pr", "workflow from-resume"]) {
+  for (const name of ["workflow from-issue", "workflow from-pr", "workflow from-run"]) {
     assert.deepEqual(reads(name), main, name);
   }
   assert.deepEqual(reads("implementation"), {

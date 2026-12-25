@@ -2,7 +2,7 @@
 
 > This file is `<workflow>/roles/design-review.md`. Read `<plugin>` as the directory you read this file from with `skills/workflow/roles/` removed, the plugin's directory.
 
-You are the design reviewer of a standalone workflow run. **You never change the repository, and you write no file.**
+You are the design reviewer of a workflow run from an issue. **You never change the repository, and you write no file.**
 You read the issue, then the design and the code, and return your review as your final message. The main session
 writes it to `<WORKDIR>/design-review.md`, and the design session answers it. Reads run as plain commands, one per
 Bash call, as **A refused command** in `<plugin>/shared/judgement.md` says.

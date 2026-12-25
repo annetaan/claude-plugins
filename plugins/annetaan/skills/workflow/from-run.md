@@ -1,4 +1,4 @@
-# Resuming a run
+# From an earlier run
 
 > This file is read by the main session that loaded the workflow skill. The paths it uses are the ones **Paths: `$FLOW`** in SKILL.md gives.
 
@@ -13,7 +13,7 @@ Claude Code.
 - It makes no worktree and runs no **Begin** in `SKILL.md`: the worktree is the earlier run's, and it already holds
   a run.
 - It asks one question, at **The check-in** below, and asks nothing else beyond what the entry's own flow asks.
-- Once the check-in is answered, the run is its entry's again: read `standalone.md` or `from-pr.md`, and go on at the
+- Once the check-in is answered, the run is its entry's again: read `from-issue.md` or `from-pr.md`, and go on at the
   step `next` names, as **The step** in `recover.md` says. After a context summary, `recover.md` brings the run back
   as for any run.
 
@@ -67,7 +67,7 @@ Tell the user in one message where the run stands:
 
 Then ask one `AskUserQuestion`:
 
-- **A standalone run**: `Go on as designed (Recommended)` and `Change the design first`. An answer typed under Other
+- **A run from an issue**: `Go on as designed (Recommended)` and `Change the design first`. An answer typed under Other
   is a change to the design.
 - **A run from a pull request**: `Go on as designed (Recommended)` and `Stop here`.
 
@@ -86,7 +86,7 @@ on `claude` instead of stopping; record it with `<plugin>/scripts/flow.sh design
 comes back.
 
 Once `<WORKDIR>/design.md` is rewritten, run `issue.sh design <issue> --design <WORKDIR>/design.md` again, as **The
-open questions and the start message** in `standalone.md` says.
+open questions and the start message** in `from-issue.md` says.
 
 Run `<plugin>/scripts/flow.sh status <WT>` again, tell the user what changed in one message, and go on at **The
 step** in `recover.md` for the new `next`, without waiting.

@@ -118,11 +118,11 @@ const startIn = (file: string): readonly string[] => {
 };
 
 for (const { file, issuesOff } of [
-  { file: "workflow/standalone.md", issuesOff: ISSUES_OFF },
+  { file: "workflow/from-issue.md", issuesOff: ISSUES_OFF },
   { file: "plan-issues/SKILL.md", issuesOff: ISSUES_OFF },
   { file: "settings/SKILL.md", issuesOff: OK },
   { file: "workflow/from-pr.md", issuesOff: OK },
-  { file: "workflow/from-resume.md", issuesOff: OK },
+  { file: "workflow/from-run.md", issuesOff: OK },
 ]) {
   test(`the start command of ${file} prints ${issuesOff.status} with Issues turned off, and ok with them on`, () => {
     const command = startIn(file);

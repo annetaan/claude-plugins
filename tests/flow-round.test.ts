@@ -22,7 +22,7 @@ import {
   roundFromJudgement,
   scoped,
   setup,
-  STANDALONE,
+  FROM_ISSUE,
   twoFindings,
   write,
   wt,
@@ -58,7 +58,7 @@ const NONE_JUDGED =
 
 test("round writes the round file from the draft and the judgement", () => {
   setup();
-  const W = begun(...STANDALONE, "--level", "high", "--source", "default");
+  const W = begun(...FROM_ISSUE, "--level", "high", "--source", "default");
   const R = join(W, "review");
   inWork(W);
   roundFile(
@@ -180,7 +180,7 @@ changes-requested
 
 test("round stops with no-evidence naming the file, and gives approve once the file is there", () => {
   setup();
-  const W = begun(...STANDALONE, "--level", "high", "--source", "default");
+  const W = begun(...FROM_ISSUE, "--level", "high", "--source", "default");
   const R = join(W, "review");
   inWork(W);
   const approves = (scope: string, wanted: string, provide: () => void): void => {
@@ -223,7 +223,7 @@ test("round stops with no-evidence naming the file, and gives approve once the f
 
 test("round stops with no-draft and judgement, with each why", () => {
   setup();
-  const W = begun(...STANDALONE, "--level", "high", "--source", "default");
+  const W = begun(...FROM_ISSUE, "--level", "high", "--source", "default");
   const R = join(W, "review");
   inWork(W);
   roundFile(
@@ -292,7 +292,7 @@ test("round stops with no-draft and judgement, with each why", () => {
 
 test("round prints cap after the fifth round without approve", () => {
   setup();
-  const W = begun(...STANDALONE, "--level", "high", "--source", "default");
+  const W = begun(...FROM_ISSUE, "--level", "high", "--source", "default");
   inWork(W);
   for (let r = 1; r <= 5; r += 1) {
     draftFile(W, "task-1", r, r === 1 ? [] : [`- R${r - 1}.1 resolved: ran: ${CMD}; saw: exit 0`], [
@@ -310,7 +310,7 @@ test("round prints cap after the fifth round without approve", () => {
 
 test("round refuses a wrong argument count and a relative or missing judgement path", () => {
   setup();
-  const W = begun(...STANDALONE, "--level", "high", "--source", "default");
+  const W = begun(...FROM_ISSUE, "--level", "high", "--source", "default");
   inWork(W);
   const judgement = judgementFile("task-1", NONE_JUDGED);
   refused("round", wt, "task-1");

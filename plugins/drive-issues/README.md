@@ -96,7 +96,7 @@ ended. While the drive has room for a run and is not held for usage, its report 
 waits for, a run of this drive or of another member's. While deps runs, no run starts, and the report says instead
 that the drive waits for it. It says each once too, and again when the issues or the runs change.
 
-A run the drive started may find that its issue holds parts that can run in parallel. It then has `plan-issues` file
+A run the drive started may find that its issue holds parts that can run in parallel. It then files
 them as planned issues, without asking you: starting the drive is your consent. A question on the cut that cannot be
 taken back still comes to you, before anything is filed. The issue stays open and blocked by the planned issues, which
 are its sub-issues, and one `**[plan-issues]** Cut` comment on it lists them. The drive starts them like any other

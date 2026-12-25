@@ -85,7 +85,7 @@ Never questions on their own: a name other code will depend on, a trade-off betw
 
 **A choice that touches the user's machine or habits is still a preference**: the package manager, the lowest runtime version, git hooks, a new feature's default, a human approval step. Bad: picking npm for a pnpm user because a `package-lock.json` is there.
 
-In `plan-issues` and a `workflow` run every question is asked, except in an express run of either, which asks only one that cannot be taken back: one whose built answer leaves what another answer cannot undo, such as data written or deleted, money, or a contract or step people outside the work rely on or see.
+In `plan-issues` and a `workflow` run every question is asked, except in an express run, which asks only one that cannot be taken back: one whose built answer leaves what another answer cannot undo, such as data written or deleted, money, or a contract or step people outside the work rely on or see.
 
 **With `Decisions: ask` in the prompt, no question counts as one that can be taken back**, so each one waits for the human. A workflow design session also turns a fork in technology, infrastructure, database or delivery that the request and the code leave open into an open question, with the line `Only you know: whether this repository takes <the option>`.
 
