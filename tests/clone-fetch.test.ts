@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 
-const plugin = join(import.meta.dirname, "../plugins/annetaan");
+const plugins = join(import.meta.dirname, "../plugins");
 
 const KEPT: readonly (readonly [string, string])[] = [
-  ["scripts/settings.ts", '"git fetch failed"'],
+  ["annetaan/scripts/settings.ts", '"git fetch failed"'],
 ];
 
 const LITERAL = /"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`/g;
@@ -20,16 +20,16 @@ const filesIn = (dir: string): readonly string[] =>
         .map((name) => join(dir, name))
     : [];
 
-const sources = (): readonly string[] => {
-  const dirs = [join(plugin, "scripts"), join(plugin, "scripts/pure")];
-  for (const skill of readdirSync(join(plugin, "skills"))) {
-    dirs.push(
-      join(plugin, "skills", skill, "scripts"),
-      join(plugin, "skills", skill, "scripts/pure"),
-    );
-  }
-  return dirs.flatMap(filesIn).toSorted();
-};
+const sources = (): readonly string[] =>
+  readdirSync(plugins)
+    .map((name) => join(plugins, name))
+    .flatMap((plugin) => [
+      plugin,
+      ...readdirSync(join(plugin, "skills")).map((skill) => join(plugin, "skills", skill)),
+    ])
+    .flatMap((owner) => [join(owner, "scripts"), join(owner, "scripts/pure")])
+    .flatMap(filesIn)
+    .toSorted();
 
 const lineAt = (text: string, index: number): number => text.slice(0, index).split("\n").length;
 
@@ -56,10 +56,10 @@ const shHits = (text: string): readonly (readonly [number, string])[] => {
   return hits;
 };
 
-test("no script but scripts/fetch.ts runs git fetch", () => {
+test("no script but the scripts/fetch.ts of each plugin runs git fetch", () => {
   const hits = sources().flatMap((path) => {
-    const rel = relative(plugin, path);
-    if (rel === "scripts/fetch.ts") {
+    const rel = relative(plugins, path);
+    if (/^[^/]+\/scripts\/fetch\.ts$/u.test(rel)) {
       return [];
     }
     const text = readFileSync(path, "utf8");

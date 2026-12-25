@@ -9,8 +9,8 @@ Every change under `plugins/<name>/` needs a new version of that plugin:
 
 `bash tests/run.sh` installs the dev dependencies when `node_modules` lacks them, then runs the type check, oxlint,
 oxfmt and the tests in parallel. With no argument it runs the `ci` and `full` tiers, plus the race tests
-(`race-*.test.ts`) when the branch changes the lock, clock, fetch or worktree scripts, and the model check and the
-replay, each when the branch changes what it reads. `bash tests/run.sh ci` runs the quick tier, plus the model check
+(`race-*.test.ts`) when the branch changes a plugin's lock, clock, fetch or worktree scripts, and the model check and
+the replay, each when the branch changes what it reads. `bash tests/run.sh ci` runs the quick tier, plus the model check
 under the same condition. `bash tests/run.sh pr` runs what `ci` runs, plus the replay under its condition.
 `bash tests/run.sh full` runs what no argument runs but never the model check or the replay, and `bash tests/run.sh all`
 runs every test but those two. Every `tests/*.test.ts` and check script needs an entry in `tests/tiers.ts`, or the run
@@ -50,6 +50,17 @@ directory never needs it in front of its own name.
 Agent names share one namespace across every skill in a plugin. Prefix an agent with the skill that owns it
 (`workflow-design`, `workflow-worker`) and the second skill will not have to rename anything.
 
+### Where a script goes
+
+`skills/<skill>/scripts/` holds what that skill alone uses, and the plugin's `scripts/` what more than one of its skills
+uses, or more than one plugin.
+
+An installed plugin reads nothing outside its own directory, so a file that stands at the same path under `scripts/` in
+two plugins is one file, kept in copies: change it in one and copy it whole to the others, and give a file that holds
+something else another name.
+
+`tests/plugin-scripts.test.ts` holds both. In either directory, the modules with no I/O sit in `pure/`.
+
 ### Pointing at a bundled file
 
 Never write an absolute path like `~/.claude/skills/...` when a skill reads a script or a document it ships with.
@@ -76,6 +87,5 @@ the main session reads, takes the path from its prompt or from the name its SKIL
 `shared/<file>` when it only labels it. `tests/references.test.ts` resolves `<plugin>/` and `shared/` and checks that
 the target exists.
 
-An entry more than one skill runs sits in `plugins/<name>/scripts/`, with its modules in `scripts/pure/`, and a skill
-names it `<plugin>/scripts/<entry>`, as `<plugin>/scripts/planned-issue.sh` in annetaan. An entry one skill runs stays in
-that skill's `scripts/`.
+A skill names an entry of the plugin's `scripts/` as `<plugin>/scripts/<entry>`, such as
+`<plugin>/scripts/planned-issue.sh` in annetaan, and one of its own as `$<NAME>/scripts/<entry>`.

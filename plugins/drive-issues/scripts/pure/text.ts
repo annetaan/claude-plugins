@@ -1,5 +1,7 @@
 export const WORD = "\\p{L}\\p{N}_";
 
+export const DIGIT = "\\p{Nd}";
+
 export const wordBoundary = (side: "before" | "after"): string =>
   side === "before" ? `(?<![${WORD}])` : `(?![${WORD}])`;
 

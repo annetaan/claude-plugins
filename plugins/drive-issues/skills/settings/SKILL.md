@@ -21,10 +21,7 @@ merges. Neither of the two runs without a usable `skills` list, so this skill al
 **`$SETTINGS` below means `${CLAUDE_SKILL_DIR}`**, the absolute path of this skill's directory. It is not a shell
 variable. Replace it with the real absolute path in every command.
 
-**`<plugin>` below means `$SETTINGS/../..`**, the plugin's directory. Write it as the real absolute path with the `..`
-collapsed.
-
-The scripts are `<plugin>/scripts/settings.sh` and `<plugin>/scripts/worktree.sh`, written `settings.sh` and
+The scripts are `$SETTINGS/scripts/settings.sh` and `$SETTINGS/scripts/worktree.sh`, written `settings.sh` and
 `worktree.sh` below. Run each as it is, with no interpreter in front, one command per Bash call, from inside the clone.
 Both print one JSON object with a `status`. `stop` carries a `reason` and a `message`.
 
@@ -45,8 +42,8 @@ This skill pushes a branch and opens a pull request on GitHub. **Start it only w
 Run these two in parallel, in one turn:
 
 ```bash
-<plugin>/scripts/worktree.sh start
-<plugin>/scripts/settings.sh show .
+$SETTINGS/scripts/worktree.sh start
+$SETTINGS/scripts/settings.sh show .
 ```
 
 `start` prints `main`, the main working tree, written `<MAIN>` below, and `defaultBranch`, written `<base>`. On a `stop`,
@@ -60,7 +57,7 @@ them, and either `value` or `problems`. A `driveRuns` value of null means 2.
 Then look for an open proposal:
 
 ```bash
-<plugin>/scripts/worktree.sh proposal <base>
+$SETTINGS/scripts/worktree.sh proposal <base>
 ```
 
 A non-null `pr`: give its `url`, say that merging or closing it is the user's job and that either lets this skill run
@@ -146,7 +143,7 @@ Ask for a skill's name or a label in plain text, and wait for the answer.
 1. **Find the skill.** Its name is `<plugin>:<skill>` or `<skill>`, with no leading `/`.
 
    ```bash
-   <plugin>/scripts/settings.sh skill <MAIN> <the skill's name>
+   $SETTINGS/scripts/settings.sh skill <MAIN> <the skill's name>
    ```
 
    - `path` is null: say that the skill is not installed here, and that its entry can be registered once it is. A new entry
@@ -199,7 +196,7 @@ user has none, say that drive and deps stay stopped until one is registered, and
 Say what will change, the old value and the new one of each setting. Then:
 
 ```bash
-<plugin>/scripts/worktree.sh create <base>
+$SETTINGS/scripts/worktree.sh create <base>
 ```
 
 - `ready`: keep `worktree` as `<WT>` and `name` as `<name>`, and print `worktree <WT> base <base>` once. After a context
@@ -255,7 +252,7 @@ No line of it starts with `Level: ` or `Phase: `, because those mark the record 
 the repository's commit style, as `git log` shows it.
 
 ```bash
-<plugin>/scripts/worktree.sh propose <name> <base> --subject "<subject>" --title "<subject>" --body "$TMP/pr.md"
+$SETTINGS/scripts/worktree.sh propose <name> <base> --subject "<subject>" --title "<subject>" --body "$TMP/pr.md"
 ```
 
 It commits the settings file alone on `drive-settings/<stamp>`, with the repository's hooks, pushes it and opens the pull
@@ -275,7 +272,7 @@ request. Act on what it prints:
 ### Removing the worktree
 
 ```bash
-<plugin>/scripts/worktree.sh remove <name>
+$SETTINGS/scripts/worktree.sh remove <name>
 ```
 
 After `opened`, `unchanged` and `create-failed` it needs no question. When the skill ends after **The worktree** with
@@ -293,7 +290,7 @@ AskUserQuestion: The change is only in <WT>. What should happen to it?
 Only on `Drop it`:
 
 ```bash
-<plugin>/scripts/worktree.sh remove <name> --discard
+$SETTINGS/scripts/worktree.sh remove <name> --discard
 ```
 
 On `Keep it`, name `<WT>` and the branch, and that `git worktree remove` and `git branch -D` take them away later.

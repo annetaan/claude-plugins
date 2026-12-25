@@ -15,7 +15,7 @@ import {
   QUEUE_DASHBOARD_LABEL,
 } from "../plugins/drive-issues/scripts/open-issues.ts";
 import { LABELS } from "../plugins/drive-issues/scripts/pure/labels.ts";
-import * as drive from "../plugins/drive-issues/scripts/pure/comment-markers.ts";
+import * as drive from "../plugins/drive-issues/scripts/pure/drive-comments.ts";
 
 const { DEPS_LOCK_PREFIX, DEPS_MARKER, DEPS_RECORD } = drive;
 const { DRIVE_HEARTBEAT_PREFIX, DRIVE_MARKER, DRIVE_READY_PREFIX } = drive;

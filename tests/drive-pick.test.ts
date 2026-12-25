@@ -49,7 +49,7 @@ import {
   type Holds,
   type Standing,
 } from "../plugins/drive-issues/skills/drive/scripts/pure/standing.ts";
-import type { SkillEntry } from "../plugins/drive-issues/scripts/pure/settings-file.ts";
+import type { SkillEntry } from "../plugins/drive-issues/scripts/pure/drive-settings.ts";
 import { resolveSkill } from "../plugins/drive-issues/skills/drive/scripts/pure/skills.ts";
 import type { FileTouch } from "../plugins/drive-issues/scripts/pure/deps-record.ts";
 import type { PluginVersion } from "../plugins/drive-issues/scripts/pure/version.ts";

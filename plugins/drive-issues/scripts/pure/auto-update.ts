@@ -1,4 +1,4 @@
-import { field } from "./pr-checks.ts";
+import { field } from "./json.ts";
 
 const OFF_BY = [
   "DISABLE_UPDATES",

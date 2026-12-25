@@ -1,9 +1,8 @@
 import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { hasBranch, revParse, worktreeList } from "../../../scripts/clone.ts";
-import { environment, git, run } from "../../../scripts/command.ts";
-import { runOk } from "../../../scripts/open-issues.ts";
-import { DRIVE_MARKER } from "../../../scripts/pure/comment-markers.ts";
+import { environment, git, run, runOk } from "../../../scripts/command.ts";
+import { DRIVE_MARKER } from "../../../scripts/pure/drive-comments.ts";
 import type { WorktreeEntry } from "../../../scripts/pure/worktree-list.ts";
 import { Failure } from "../../../scripts/status.ts";
 import { lostPrs, newerWorktrees, sameRun, type LetGo, type ListedPr } from "./pure/let-go.ts";

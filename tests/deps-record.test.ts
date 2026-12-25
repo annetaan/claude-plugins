@@ -4,12 +4,14 @@ import { createHash } from "node:crypto";
 import {
   type DepsRecord,
   fileListFromComment,
-  fingerprintOf,
-  issueTextLine,
   parseRecord,
-  readFileList,
   renderRecord,
 } from "../plugins/drive-issues/scripts/pure/deps-record.ts";
+import {
+  fingerprintOf,
+  issueTextLine,
+  readFileList,
+} from "../plugins/drive-issues/scripts/pure/file-list.ts";
 
 const full: DepsRecord = {
   fingerprint: "a".repeat(64),

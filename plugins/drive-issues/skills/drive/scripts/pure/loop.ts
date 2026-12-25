@@ -1,5 +1,5 @@
 import { saidBy, type RunResult } from "../../../../scripts/command.ts";
-import { field, isObject, parseJson } from "../../../../scripts/pure/pr-checks.ts";
+import { field, isObject, parseJson } from "../../../../scripts/pure/json.ts";
 
 export type LoopStep = {
   readonly next: "serve" | "retry" | "wait" | "end";

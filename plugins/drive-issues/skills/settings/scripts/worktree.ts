@@ -7,10 +7,10 @@ import {
   realpathSync,
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { hasBranch, mainWorktree, revParse, worktreeList } from "./clone.ts";
-import { git, run } from "./command.ts";
-import { fetchBranch, withCloneLock } from "./fetch.ts";
-import { field, parseJson } from "./pure/pr-checks.ts";
+import { hasBranch, mainWorktree, revParse, worktreeList } from "../../../scripts/clone.ts";
+import { git, run } from "../../../scripts/command.ts";
+import { fetchBranch, withCloneLock } from "../../../scripts/fetch.ts";
+import { field, parseJson } from "../../../scripts/pure/json.ts";
 import {
   branchOf,
   freeName,
@@ -20,9 +20,9 @@ import {
   WORKTREES,
   type OpenPull,
 } from "./pure/proposal.ts";
-import { SETTINGS_PATH } from "./pure/settings-file.ts";
-import { splitLines } from "./pure/text.ts";
-import { entry, Failure, statusLine, stop, UsageError } from "./status.ts";
+import { SETTINGS_PATH } from "../../../scripts/pure/drive-settings.ts";
+import { splitLines } from "../../../scripts/pure/text.ts";
+import { entry, Failure, statusLine, stop, UsageError } from "../../../scripts/status.ts";
 
 const USAGE = `usage: worktree.sh start                 check the clone, gh and the repository, and print main and defaultBranch.
                                          Stops: not-a-repo, no-origin, gh, gh-auth, repo

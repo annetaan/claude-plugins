@@ -13,15 +13,8 @@ export const withCloneLock = <T>(where: string, body: () => T): T => {
   }
 };
 
+export const fetchFromOrigin = (where: string, refspecs: readonly string[]): RunResult =>
+  withCloneLock(where, () => run(["git", "-C", where, "fetch", "--quiet", "origin", ...refspecs]));
+
 export const fetchBranch = (where: string, branch: string): RunResult =>
-  withCloneLock(where, () =>
-    run([
-      "git",
-      "-C",
-      where,
-      "fetch",
-      "--quiet",
-      "origin",
-      `+refs/heads/${branch}:refs/remotes/origin/${branch}`,
-    ]),
-  );
+  fetchFromOrigin(where, [`+refs/heads/${branch}:refs/remotes/origin/${branch}`]);

@@ -1,4 +1,4 @@
-import { DRIVE_READY_PREFIX } from "../../../../scripts/pure/comment-markers.ts";
+import { DRIVE_READY_PREFIX } from "../../../../scripts/pure/drive-comments.ts";
 import {
   BODY_LIMIT,
   linesWithin,

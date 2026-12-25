@@ -1,5 +1,7 @@
 import { join } from "node:path";
-import { ensureIgnored, isAncestor, onOrigin, revParse, worktreeList } from "./clone.ts";
+import { isAncestor, onOrigin } from "./branches.ts";
+import { revParse, worktreeList } from "./clone.ts";
+import { ensureIgnored } from "./exclude.ts";
 import { git, run } from "./command.ts";
 import { fetchBranch } from "./fetch.ts";
 import { requiredGh } from "./pure/gh-version.ts";

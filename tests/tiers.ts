@@ -74,6 +74,7 @@ export const TIERS: Readonly<Record<string, Tier>> = {
   "old-reports.test.ts": "full",
   "phases.test.ts": "ci",
   "plugin-copy.test.ts": "ci",
+  "plugin-scripts.test.ts": "ci",
   "plugin-version.sh": "ci",
   "plugin-version.test.ts": "full",
   "pmset.test.ts": "ci",
@@ -121,12 +122,8 @@ export const TIERS: Readonly<Record<string, Tier>> = {
   "worktree-submodules.test.ts": "full",
 };
 
-const VERIFY_PREFIXES: readonly string[] = [
-  "plugins/annetaan/scripts/lock.ts",
-  "plugins/annetaan/scripts/clock.ts",
-  "plugins/annetaan/scripts/fetch.ts",
-  "plugins/annetaan/scripts/worktree",
-];
+const VERIFY =
+  /^plugins\/[^/]+\/(?:skills\/[^/]+\/)?scripts\/(?:lock\.ts|clock\.ts|fetch\.ts|worktree[^/]*)$/u;
 
 const QUINT_PREFIX = ".github/actions/quint-evaluator/";
 
@@ -137,11 +134,11 @@ const REPLAY_PREFIXES: readonly string[] = [
   "tests/drive-replay",
   "plugins/drive-issues/skills/drive/scripts/pure/",
   ...[
-    "comment-markers",
     "dashboards",
     "deps-dashboard",
     "deps-graph",
-    "pr-checks",
+    "drive-comments",
+    "json",
     "room",
     "skill-labels",
     "text",
@@ -199,7 +196,7 @@ const startsWithAny = (path: string, prefixes: readonly string[]): boolean =>
 const isQuint = (path: string): boolean => path.endsWith(".qnt") || path === "pnpm-lock.yaml";
 
 export const touchedBy = (changed: readonly string[]): Touched => ({
-  verify: changed.some((path) => startsWithAny(path, VERIFY_PREFIXES)),
+  verify: changed.some((path) => VERIFY.test(path)),
   model: changed.some((path) => isQuint(path) || startsWithAny(path, MODEL_PREFIXES)),
   replay: changed.some((path) => isQuint(path) || startsWithAny(path, REPLAY_PREFIXES)),
 });

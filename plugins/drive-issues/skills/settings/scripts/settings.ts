@@ -1,10 +1,10 @@
-import { worktreeList } from "./clone.ts";
-import { run } from "./command.ts";
-import { skillFile } from "./installed-skills.ts";
-import { originDefault } from "./open-issues.ts";
-import { parseSettings, SETTINGS_PATH, type DriveSettings } from "./pure/settings-file.ts";
-import { squeeze } from "./pure/text.ts";
-import { entry, Failure, statusLine, UsageError } from "./status.ts";
+import { worktreeList } from "../../../scripts/clone.ts";
+import { fileAt } from "../../../scripts/drive-settings.ts";
+import { skillFile } from "../../../scripts/installed-skills.ts";
+import { originDefault } from "../../../scripts/open-issues.ts";
+import { parseSettings, SETTINGS_PATH } from "../../../scripts/pure/drive-settings.ts";
+import { squeeze } from "../../../scripts/pure/text.ts";
+import { entry, Failure, statusLine, UsageError } from "../../../scripts/status.ts";
 
 const USAGE = `usage: settings.sh show <dir>            the settings of the clone at <dir>, read from ${SETTINGS_PATH}
                                          on origin's default branch: ref, origin/<branch>, or null when that branch
@@ -18,14 +18,6 @@ const USAGE = `usage: settings.sh show <dir>            the settings of the clon
 Every subcommand prints one JSON object with "status" and exits 0.
 Exit 1 means a usage error, <dir> is not inside a git clone, or the installed plugins cannot be read.
 `;
-
-const fileAt = (top: string, ref: string): string | null => {
-  const shown = run(["git", "-C", top, "show", `${ref}:${SETTINGS_PATH}`]);
-  return shown.code === 0 ? shown.stdout : null;
-};
-
-export const settingsAt = (top: string, ref: string): DriveSettings =>
-  parseSettings(fileAt(top, ref));
 
 const mainOf = (dir: string): string => worktreeList(dir)[0]?.path ?? dir;
 

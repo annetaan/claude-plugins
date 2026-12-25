@@ -77,14 +77,23 @@ test("an entry with no file is missing", () => {
   );
 });
 
-test("touchedBy gives verify for the lock, clock, fetch and worktree paths and nothing else", () => {
-  for (const name of ["lock.ts", "clock.ts", "fetch.ts", "worktrees.ts"]) {
-    assert.deepEqual(touchedBy([`plugins/annetaan/scripts/${name}`]), {
-      ...NONE,
-      verify: true,
-    });
+test("touchedBy gives verify for the lock, clock, fetch and worktree scripts of every plugin and nothing else", () => {
+  for (const path of [
+    ...["annetaan", "drive-issues"].flatMap((plugin) =>
+      ["lock.ts", "clock.ts", "fetch.ts"].map((name) => `plugins/${plugin}/scripts/${name}`),
+    ),
+    "plugins/annetaan/scripts/worktree.ts",
+    "plugins/annetaan/scripts/worktrees.ts",
+    "plugins/drive-issues/skills/settings/scripts/worktree.ts",
+  ]) {
+    assert.deepEqual(touchedBy([path]), { ...NONE, verify: true }, path);
   }
-  assert.deepEqual(touchedBy(["plugins/annetaan/scripts/flow.ts"]), NONE);
+  for (const path of [
+    "plugins/annetaan/scripts/flow.ts",
+    "plugins/drive-issues/scripts/pure/worktree-list.ts",
+  ]) {
+    assert.deepEqual(touchedBy([path]), NONE, path);
+  }
   assert.deepEqual(touchedBy([]), NONE);
 });
 

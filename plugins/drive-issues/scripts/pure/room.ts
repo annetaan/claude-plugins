@@ -92,6 +92,14 @@ export type RoomLine =
       readonly until: string;
     };
 
+export const waitWhyOf = (line: RoomLine & { readonly status: "wait" }): string => {
+  if (line.reason === "unread") {
+    return "cannot read the usage";
+  }
+  const fiveHour = line.fiveHour === null ? "" : `5-hour ${line.fiveHour.usedPercent}%, `;
+  return `no room (${fiveHour}7-day ${line.sevenDay.usedPercent}%)`;
+};
+
 export const KEEP_DEFAULT = 10;
 
 export const keepOf = (text: string): number | null => {

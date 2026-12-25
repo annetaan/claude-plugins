@@ -1,5 +1,5 @@
 import type { Change, Wait } from "../../../../scripts/pure/deps-graph.ts";
-import { SETTINGS_PATH } from "../../../../scripts/pure/settings-file.ts";
+import { SETTINGS_PATH } from "../../../../scripts/pure/drive-settings.ts";
 import { squeeze } from "../../../../scripts/pure/text.ts";
 
 export type UrlOf = (issue: number) => string;

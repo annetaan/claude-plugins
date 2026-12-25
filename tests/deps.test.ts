@@ -13,13 +13,10 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DEPS_MARKER, DEPS_RECORD } from "../plugins/drive-issues/scripts/pure/comment-markers.ts";
+import { DEPS_MARKER, DEPS_RECORD } from "../plugins/drive-issues/scripts/pure/drive-comments.ts";
 import { triesOf } from "../plugins/drive-issues/scripts/pure/deps-dashboard.ts";
-import {
-  fingerprintOf,
-  renderRecord,
-  type FileTouch,
-} from "../plugins/drive-issues/scripts/pure/deps-record.ts";
+import { renderRecord, type FileTouch } from "../plugins/drive-issues/scripts/pure/deps-record.ts";
+import { fingerprintOf } from "../plugins/drive-issues/scripts/pure/file-list.ts";
 import { designComment } from "../plugins/annetaan/scripts/pure/design-review.ts";
 import {
   callsPath,

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { SkillEntry } from "../plugins/drive-issues/scripts/pure/settings-file.ts";
+import type { SkillEntry } from "../plugins/drive-issues/scripts/pure/drive-settings.ts";
 import {
   machinesOf,
   parseHeartbeats,

@@ -11,9 +11,11 @@ import {
 } from "node:fs";
 import { basename, dirname, isAbsolute, join, normalize } from "node:path";
 import { environment, git, run, type RunOptions, type RunResult } from "./command.ts";
-import { excludePaths, realPath, worktreeList } from "./clone.ts";
+import { worktreeList } from "./clone.ts";
+import { excludePaths } from "./exclude.ts";
 import { withCloneLock } from "./fetch.ts";
 import { tryLock, unlock } from "./lock.ts";
+import { realPath } from "./worktree-paths.ts";
 import {
   IMPOSSIBLE_FILE,
   IMPOSSIBLE_REASONS,
@@ -73,7 +75,8 @@ import {
   type PhaseEvent,
 } from "./pure/phases.ts";
 import { mergeAfterChecks, readMerge } from "./pr-merge.ts";
-import { field, mergeFlags } from "./pure/pr-checks.ts";
+import { field } from "./pure/json.ts";
+import { mergeFlags } from "./pure/pr-checks.ts";
 import {
   DISAGREE,
   draftText,

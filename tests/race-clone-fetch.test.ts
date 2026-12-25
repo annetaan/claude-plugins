@@ -5,7 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 
-const scripts = join(import.meta.dirname, "../plugins/annetaan/scripts");
+const plugins = join(import.meta.dirname, "../plugins");
+const scripts = join(plugins, "annetaan/scripts");
+const driveSettings = join(plugins, "drive-issues/skills/settings/scripts");
 
 const tmp = mkdtempSync(join(tmpdir(), "clone-fetch-"));
 after(() => {
@@ -53,7 +55,7 @@ const runAsync = (cwd: string, args: readonly string[]) =>
 
 const RUNS = 6;
 
-test(`${RUNS} creates and ${RUNS} settings shows from linked worktrees, all at once, fetch without a ref lock failure`, async () => {
+test(`${RUNS} creates of annetaan, ${RUNS} of drive-issues and ${RUNS} settings shows from linked worktrees, all at once, fetch without a ref lock failure`, async () => {
   const origin = join(tmp, "origin.git");
   git(tmp, "init", "-q", "--bare", "-b", "main", origin);
   git(tmp, "init", "-q", "-b", "main", join(tmp, "work"));
@@ -71,23 +73,44 @@ test(`${RUNS} creates and ${RUNS} settings shows from linked worktrees, all at o
   git(join(tmp, "other"), "push", "-q", "origin", "main");
   const tip = git(join(tmp, "other"), "rev-parse", "HEAD").trim();
 
+  type Printed = Readonly<Record<string, unknown>>;
+  const kinds: readonly {
+    readonly what: string;
+    readonly args: (n: number) => readonly string[];
+    readonly good: (printed: Printed) => boolean;
+  }[] = [
+    {
+      what: "create of annetaan",
+      args: () => [join(scripts, "worktree.sh"), "create", "main", "--kind", "run"],
+      good: (d) => d["status"] === "ready" && d["head"] === tip,
+    },
+    {
+      what: "create of drive-issues",
+      args: () => [join(driveSettings, "worktree.sh"), "create", "main"],
+      good: (d) =>
+        d["status"] === "ready" && git(String(d["worktree"]), "rev-parse", "HEAD").trim() === tip,
+    },
+    {
+      what: "show",
+      args: (n) => [join(scripts, "settings.sh"), "show", join(tmp, `linked-${n}`)],
+      good: (d) => d["warning"] === null && d["ref"] === "origin/main",
+    },
+  ];
   const runs = await Promise.all(
-    Array.from({ length: RUNS }, (_, i) => [
-      runAsync(main, [join(scripts, "worktree.sh"), "create", "main", "--kind", "run"]),
-      runAsync(main, [join(scripts, "settings.sh"), "show", join(tmp, `linked-${i + 1}`)]),
-    ]).flat(),
+    Array.from({ length: RUNS }, (_, i) =>
+      kinds.map(async ({ what, args, good }) => ({
+        what: `${what} ${i + 1}`,
+        good,
+        ran: await runAsync(main, args(i + 1)),
+      })),
+    ).flat(),
   );
-  const bad = runs.flatMap((run, i) => {
-    const what = `${i % 2 === 0 ? "create" : "show"} ${Math.floor(i / 2) + 1}`;
+  const bad = runs.flatMap(({ what, good, ran }) => {
+    const said = `${what}: ${ran.stdout}${ran.stderr}`;
     try {
-      const d = JSON.parse(run.stdout) as Readonly<Record<string, unknown>>;
-      const good =
-        i % 2 === 0
-          ? d["status"] === "ready" && d["head"] === tip
-          : d["warning"] === null && d["ref"] === "origin/main";
-      return good ? [] : [`${what}: ${run.stdout}${run.stderr}`];
+      return good(JSON.parse(ran.stdout) as Printed) ? [] : [said];
     } catch {
-      return [`${what}: ${run.stdout}${run.stderr}`];
+      return [said];
     }
   });
   assert.deepEqual(bad, [], `parallel creates and shows in one clone:\n${bad.join("\n")}`);

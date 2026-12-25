@@ -1,4 +1,4 @@
-import { DIGIT, WORD, escapeRegExp, wordBoundary } from "./text.ts";
+import { DIGIT, WORD, escapeRegExp, wordBoundary } from "../../../../scripts/pure/text.ts";
 
 export type Language = "shell" | "python" | "js" | "ts" | "go" | "rust" | "css" | "html";
 

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { askClaude } from "../../../scripts/ask-claude.ts";
-import { run } from "../../../scripts/command.ts";
+import { run, runOk } from "../../../scripts/command.ts";
 import {
   bodyEdited,
   bodyOf,
@@ -24,11 +24,10 @@ import {
   originDefault,
   readGithub,
   repo,
-  runOk,
 } from "../../../scripts/open-issues.ts";
-import { settingsAt } from "../../../scripts/settings.ts";
+import { settingsAt } from "../../../scripts/drive-settings.ts";
 import { ownVersion } from "../../../scripts/plugin-copy.ts";
-import { DEPS_MARKER } from "../../../scripts/pure/comment-markers.ts";
+import { DEPS_MARKER } from "../../../scripts/pure/drive-comments.ts";
 import {
   attempted,
   DEPS_LOCK_TTL_MS,
@@ -51,7 +50,11 @@ import {
   type Plan,
 } from "../../../scripts/pure/deps-graph.ts";
 import { type DepsRecord, renderRecord } from "../../../scripts/pure/deps-record.ts";
-import { problemsOf, SETTINGS_PATH, type SkillEntry } from "../../../scripts/pure/settings-file.ts";
+import {
+  problemsOf,
+  SETTINGS_PATH,
+  type SkillEntry,
+} from "../../../scripts/pure/drive-settings.ts";
 import { needsLabel } from "../../../scripts/pure/skill-labels.ts";
 import type { PluginVersion } from "../../../scripts/pure/version.ts";
 import { Failure, UsageError, entry, statusLine, stop } from "../../../scripts/status.ts";

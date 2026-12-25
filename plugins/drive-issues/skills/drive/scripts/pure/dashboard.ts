@@ -1,5 +1,5 @@
-import type { SkillEntry } from "../../../../scripts/pure/settings-file.ts";
-import { DRIVE_HEARTBEAT_PREFIX } from "../../../../scripts/pure/comment-markers.ts";
+import type { SkillEntry } from "../../../../scripts/pure/drive-settings.ts";
+import { DRIVE_HEARTBEAT_PREFIX } from "../../../../scripts/pure/drive-comments.ts";
 import {
   BODY_LIMIT,
   linesWithin,

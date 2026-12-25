@@ -1,4 +1,4 @@
-import { DRIVE_MARKER, STOP_COMMENT } from "../../../../scripts/pure/comment-markers.ts";
+import { DRIVE_MARKER, STOP_COMMENT } from "../../../../scripts/pure/drive-comments.ts";
 import type { DashboardComment } from "../../../../scripts/pure/dashboards.ts";
 import { sameLogin } from "./claim.ts";
 import type { Run } from "./give-back.ts";

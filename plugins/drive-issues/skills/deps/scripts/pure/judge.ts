@@ -1,6 +1,6 @@
 import type { Judgement } from "../../../../scripts/pure/deps-graph.ts";
 import type { DepsRecord, FileTouch } from "../../../../scripts/pure/deps-record.ts";
-import type { SkillEntry } from "../../../../scripts/pure/settings-file.ts";
+import type { SkillEntry } from "../../../../scripts/pure/drive-settings.ts";
 import { entriesOn, needsLabel } from "../../../../scripts/pure/skill-labels.ts";
 import { escapeRegExp, squeeze, WORD, wordBoundary } from "../../../../scripts/pure/text.ts";
 

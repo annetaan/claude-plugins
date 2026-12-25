@@ -1,6 +1,6 @@
 import { DIGIT, splitLines } from "./text.ts";
 import { FENCE, ordered, type LintCode, type LintReason } from "./review-file.ts";
-import { fencedLines } from "./mentions.ts";
+import { fencedLines } from "./fences.ts";
 import { HEAD_LINE } from "./run-record.ts";
 
 export const DECISIONS = "decisions.md";
