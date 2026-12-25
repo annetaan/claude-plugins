@@ -32,6 +32,7 @@ export const TIERS: Readonly<Record<string, Tier>> = {
   "drive-issues-settings.test.ts": "full",
   "drive-let-go.test.ts": "ci",
   "drive-loop.test.ts": "ci",
+  "drive-memory.test.ts": "ci",
   "drive-move.test.ts": "ci",
   "drive-pick.test.ts": "ci",
   "drive-replay.sh": "replay",

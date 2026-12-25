@@ -19,10 +19,10 @@ import {
   type Step,
 } from "../plugins/drive-issues/skills/drive/scripts/pure/move.ts";
 import {
+  memoryOf,
   MOVES_LABEL,
   movesLine,
-  movesOf,
-} from "../plugins/drive-issues/skills/drive/scripts/pure/herdr.ts";
+} from "../plugins/drive-issues/skills/drive/scripts/pure/memory.ts";
 
 const NOW = Date.parse("2026-12-18T00:00:00Z");
 
@@ -320,9 +320,9 @@ test("whyOf makes one capped line with no backtick of any text", () => {
   assert.equal(whyOf("x".repeat(300)).length, 200);
 });
 
-test("movesOf reads back what movesLine writes, and nothing from other text", () => {
+test("memoryOf reads back what movesLine writes, and nothing from other text", () => {
   const of = (text: string | null): Moves =>
-    movesOf({ labels: text === null ? {} : { [MOVES_LABEL]: text } });
+    memoryOf({ labels: text === null ? {} : { [MOVES_LABEL]: text } }).moves;
   const moves: Moves = { seen: "0.12.0", update: failed("0.10.0", 1), come: [failed("0.11.0", 2)] };
   assert.deepEqual(of(movesLine(moves)), moves);
   assert.equal(movesLine(NONE), "");

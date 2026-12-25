@@ -13,7 +13,8 @@ import { needsLabel } from "../../../../scripts/pure/skill-labels.ts";
 import { versionText, type PluginVersion } from "../../../../scripts/pure/version.ts";
 import { assignedTo, byHand, sameLogin } from "./claim.ts";
 import type { Member, RunStart } from "./deal.ts";
-import { DEPS_START, shortFingerprint, type DriveTerminal, type Start } from "./herdr.ts";
+import { DEPS_START, type DriveTerminal, type Start } from "./herdr.ts";
+import { shortFingerprint } from "./memory.ts";
 import type { ReturnOutcome } from "./return-comment.ts";
 import { resolveSkill } from "./skills.ts";
 import { standingOf, takenFrom, type Holds, type Standing } from "./standing.ts";
@@ -300,8 +301,8 @@ const STARTABLE: readonly Standing[] = ["free", "orphan", "silent"];
 const isOneOf = (kinds: readonly Standing[], standing: Standing | undefined): boolean =>
   standing !== undefined && kinds.includes(standing);
 
-export const roundOf = (state: TickState): Round => {
-  const judged: readonly Judged[] = state.terminals.map((terminal) => ({
+export const judgedOf = (state: TickState): readonly Judged[] =>
+  state.terminals.map((terminal) => ({
     terminal,
     outcome: outcomeOf(
       terminal,
@@ -311,6 +312,12 @@ export const roundOf = (state: TickState): Round => {
       state.contested,
     ),
   }));
+
+export const takenByHandOf = (issues: readonly OpenIssue[]): ReadonlySet<number> =>
+  numbersOf(issues.filter(({ labels }) => byHand(labels) && labels.includes("driving")));
+
+export const roundOf = (state: TickState): Round => {
+  const judged = judgedOf(state);
   const issuesWhere = (holding: (outcome: Outcome) => boolean): ReadonlySet<number> =>
     new Set(
       judged.flatMap((j) =>
@@ -356,9 +363,7 @@ export const roundOf = (state: TickState): Round => {
     free: Math.max(0, state.runs - goingRuns),
     deps: depsPhase(judged, stale, state),
     standings,
-    takenByHand: numbersOf(
-      state.issues.filter((issue) => byHand(issue.labels) && issue.labels.includes("driving")),
-    ),
+    takenByHand: takenByHandOf(state.issues),
     stale,
     ambiguous,
     missingSkills: startable.flatMap((issue) => {
@@ -718,8 +723,7 @@ const urlsIn = (
   unlabelled: issues.filter(isJudged).map(({ url }) => url),
 });
 
-export const waitsOf = (state: TickState): readonly Wait[] => {
-  const round = roundOf(state);
+export const waitsOf = (state: TickState, round: Round): readonly Wait[] => {
   const unjudged = round.stale.filter((issue) => triedOut(state, issue));
   const unread = round.stale.filter((issue) => startedOut(state, issue) && !triedOut(state, issue));
   return [

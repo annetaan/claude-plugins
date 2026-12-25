@@ -3,7 +3,7 @@ import {
   renderDepsLock,
   type DepsLock,
 } from "../plugins/drive-issues/scripts/pure/deps-dashboard.ts";
-import type { PluginVersion } from "../plugins/drive-issues/scripts/pure/version.ts";
+import { versionText, type PluginVersion } from "../plugins/drive-issues/scripts/pure/version.ts";
 import type { AgentState } from "../plugins/drive-issues/skills/drive/scripts/pure/drive-terminal.ts";
 import {
   claimWinner,
@@ -17,13 +17,14 @@ import {
   type Announcement,
   type MachineHeartbeat,
 } from "../plugins/drive-issues/skills/drive/scripts/pure/dashboard.ts";
+import type { DriveTerminal } from "../plugins/drive-issues/skills/drive/scripts/pure/herdr.ts";
 import {
   DEPS_STARTS_LABEL,
+  depsStartsIn,
   depsStartsLine,
-  depsStartsOf,
+  memoryOf,
   shortFingerprint,
-  type DriveTerminal,
-} from "../plugins/drive-issues/skills/drive/scripts/pure/herdr.ts";
+} from "../plugins/drive-issues/skills/drive/scripts/pure/memory.ts";
 import {
   newestKnown,
   stepOf,
@@ -460,8 +461,12 @@ const depsStartsFrom = ({
   const counted = new Map(
     [...starts].map(([number, tries]) => [number, { number, fingerprint, tries }] as const),
   );
-  const line = depsStartsLine(counted, pluginVersionFrom(countedIn));
-  return depsStartsOf({ labels: { [DEPS_STARTS_LABEL]: line } }, pluginVersionFrom(version));
+  const line = depsStartsLine({
+    version: versionText(pluginVersionFrom(countedIn)),
+    starts: counted,
+  });
+  const { depsStarts } = memoryOf({ labels: { [DEPS_STARTS_LABEL]: line } });
+  return depsStartsIn(depsStarts, pluginVersionFrom(version));
 };
 
 const NO_MOVES: Moves = { seen: null, update: null, come: [] };

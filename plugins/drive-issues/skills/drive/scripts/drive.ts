@@ -20,6 +20,7 @@ import {
   keptDashboard,
   labelEnsured,
   lowestOpenDashboard,
+  type Dashboard,
   type DashboardSpec,
 } from "../../../scripts/dashboards.ts";
 import { LABELS } from "../../../scripts/pure/labels.ts";
@@ -49,7 +50,7 @@ import {
   triesOf,
   type DepsLock,
 } from "../../../scripts/pure/deps-dashboard.ts";
-import { ROLE_LABEL, roleOf, type CoreDetail } from "./pure/drive-terminal.ts";
+import { CLONE_LABEL, ROLE_LABEL, type CoreDetail } from "./pure/drive-terminal.ts";
 import { field, isObject, parseJson } from "../../../scripts/pure/json.ts";
 import {
   problemsOf,
@@ -67,51 +68,42 @@ import { versionOf, versionText, type PluginVersion } from "../../../scripts/pur
 import { ended, entry, Failure, statusLine, stop, UsageError } from "../../../scripts/status.ts";
 import {
   childRun,
-  CLONE_LABEL,
-  DEFAULT_RUNS,
   DRIVE_AGENT,
   DRIVE_TAB,
-  driveLabels,
   driveTerminalOf,
-  HELD_LABEL,
-  heldLineOf,
-  KEEP_LABEL,
-  keepLabelOf,
   localIsoOf,
   loopArgv,
   POLL_SECONDS,
   remoteName,
-  RUNS_LABEL,
-  SHOWN_LABEL,
   shownOf,
   spaceOf,
   topicOf,
-  FAILING_LABEL,
-  FAILING_LIMIT_MS,
-  failingOf,
-  failingStep,
-  DEPS_STARTS_LABEL,
-  depsStartsLine,
-  depsStartsOf,
-  movesLine,
-  movesOf,
-  MOVES_LABEL,
-  PLUGIN_LABEL,
-  STOP_LABEL,
-  stopStateOf,
-  UNSTARTED_LABEL,
-  unstartedLine,
-  unstartedOf,
   WINDOW_SILENT,
   windowSilent,
   waitStep,
   type HcAnswer,
-  type HeldLine,
   type WaitAnswer,
   type WokeBy,
   type AppSpace,
   type DriveTerminal,
+  type Start,
 } from "./pure/herdr.ts";
+import {
+  changedFrom,
+  DEFAULT_RUNS,
+  depsStartsIn,
+  FAILING_LIMIT_MS,
+  failingStep,
+  KEEP_LABEL,
+  labelsOf,
+  memoryOf,
+  PLUGIN_LABEL,
+  RUNS_LABEL,
+  STOP_LABEL,
+  type HeldLine,
+  type Memory,
+  type MemoryChange,
+} from "./pure/memory.ts";
 import {
   assignedTo,
   byHand,
@@ -167,19 +159,22 @@ import {
   cutAtOf,
   holdingOf,
   holdWaits,
+  judgedOf,
   plan,
   readinessOf,
-  roundOf,
   runWaitsOf,
   sharedCandidatesOf,
   sharedRoundOf,
   startWaitOf,
   stillUnstarted,
   depsStartCounted,
+  takenByHandOf,
   waitsOf,
   withStarted,
   type AmbiguousIssue,
   type IssueEnd,
+  type Judged,
+  type Plan,
   type TickState,
 } from "./pure/pick.ts";
 import {
@@ -215,6 +210,7 @@ import {
   stopCommentOf,
 } from "./pure/return-comment.ts";
 import {
+  endingOf,
   hasEvents,
   localTimeOf,
   reportKeyOf,
@@ -223,17 +219,14 @@ import {
   STOP_MEANINGS,
   stopMessage,
   stopText,
-  type Digest,
   type FailedItem,
   type FailedStep,
   type FailingReport,
   type Going,
   type GoodReport,
-  type LetGoNews,
   type Listing,
   type Merged,
   type Report,
-  type Returned,
   type RoundEvents,
   type Started,
   type StopReason,
@@ -380,6 +373,13 @@ const asTerminal = (address: string): RunOptions => ({
   env: environment({ HC_TERMINAL_ID: address }),
 });
 
+const remember = (address: string, change: MemoryChange, options: RunOptions = {}): void => {
+  const labels = labelsOf(change);
+  if (labels.length > 0) {
+    core(["label", address, ...labels], options);
+  }
+};
+
 type Listed = {
   readonly address: string;
   readonly agent?: string | null;
@@ -465,23 +465,20 @@ const runningReport = (
   asked: ReturnType<typeof askedOf>,
   all: readonly AppSpace[],
 ): string | null => {
-  const isDrive = (detail: CoreDetail): boolean => roleOf(detail) === "drive";
-  const before = core<CoreDetail>(["get", address]);
-  if (!isDrive(before)) {
+  const before = memoryOf(core<CoreDetail>(["get", address]));
+  if (before.role !== "drive") {
     return null;
   }
-  const tookBack = stopStateOf(before) === "asked";
-  const relabels = [
-    ...(asked.runs === null ? [] : [`${RUNS_LABEL}=${asked.runs}`]),
-    ...(asked.keep === null ? [] : [`${KEEP_LABEL}=${asked.keep}`, `${HELD_LABEL}=`]),
-    ...(tookBack ? [`${STOP_LABEL}=`] : []),
-  ];
-  if (relabels.length > 0) {
-    core(["label", address, ...relabels]);
-  }
+  const tookBack = before.stop === "asked";
+  remember(address, {
+    ...(asked.runs === null ? {} : { runs: asked.runs }),
+    ...(asked.keep === null ? {} : { keep: asked.keep, held: null }),
+    ...(tookBack ? { stop: null } : {}),
+  });
   const detail = core<CoreDetail>(["get", address]);
-  if (!isDrive(detail)) {
-    core(["label", address, `${STOP_LABEL}=stopped`]);
+  const memory = memoryOf(detail);
+  if (memory.role !== "drive") {
+    remember(address, { stop: "stopped" });
     return null;
   }
   return startText(
@@ -489,8 +486,8 @@ const runningReport = (
       status: "running",
       terminal: address,
       space: spaceOf(all, address)?.name ?? null,
-      runs: countOf(detail.labels?.[RUNS_LABEL]) ?? DEFAULT_RUNS,
-      keep: keepLabelOf(detail),
+      runs: memory.runs,
+      keep: memory.keep,
       tookBack,
       woken: woken(detail),
     },
@@ -568,7 +565,7 @@ const start = (args: readonly string[]): string => {
       focus: false,
     }),
   ]);
-  core(["label", terminal, ...driveLabels(main, runs, keep, plugin)]);
+  remember(terminal, { role: "drive", clone: main, runs, keep, plugin });
   const status = dead === undefined ? "started" : "restarted";
   return statusLine({
     status,
@@ -596,12 +593,13 @@ const stopDrive = (args: readonly string[]): string => {
   const drives = driveTerminalsOf(main);
   const live = liveIn(drives);
   const detail = live === undefined ? null : core<CoreDetail>(["get", live.address]);
-  if (detail === null || roleOf(detail) !== "drive") {
+  const memory = detail === null ? null : memoryOf(detail);
+  if (detail === null || memory?.role !== "drive") {
     refuseSession(drives);
     return statusLine({ status: "none", report: stopText({ status: "none" }) });
   }
-  if (stopStateOf(detail) !== "asked") {
-    core(["label", detail.address, `${STOP_LABEL}=asked`]);
+  if (memory.stop !== "asked") {
+    remember(detail.address, { stop: "asked" });
   }
   return statusLine({
     status: "stopping",
@@ -1155,7 +1153,7 @@ const ambiguousReturned = (
   return { issue: number, url, labels: pick.labels };
 };
 
-type Drive = { readonly own: CoreDetail; readonly main: string };
+type Drive = { readonly main: string; readonly memory: Memory };
 
 const selfOf = (): string => {
   const self = process.env["HC_TERMINAL_ID"];
@@ -1164,14 +1162,15 @@ const selfOf = (): string => {
 
 const driveOf = (self: string, options: RunOptions = {}): Drive => {
   const own = core<CoreDetail>(["get", self], options);
-  const main = own.labels?.[CLONE_LABEL];
-  if (roleOf(own) !== "drive" && stopStateOf(own) === "stopped") {
+  const memory = memoryOf(own);
+  const { role, clone: main, stop: stopState } = memory;
+  if (role !== "drive" && stopState === "stopped") {
     return halt("stopped", "");
   }
-  if (roleOf(own) !== "drive" || main === undefined) {
+  if (role !== "drive" || main === null) {
     return halt("not-drive", `terminal ${self} is not the drive terminal of a clone`);
   }
-  return own.status?.app === SESSION_AGENT ? halt("session", "") : { own, main };
+  return own.status?.app === SESSION_AGENT ? halt("session", "") : { main, memory };
 };
 
 const heldLineFrom = (
@@ -1192,8 +1191,8 @@ const heldLineFrom = (
 
 const localIsoAt = (ms: number): string => localIsoOf(ms, -new Date(ms).getTimezoneOffset());
 
-const labelledOf = (own: CoreDetail): Labelled | null => {
-  const dir = own.labels?.[PLUGIN_LABEL] ?? "";
+const labelledOf = (memory: Memory): Labelled | null => {
+  const dir = memory.plugin ?? "";
   const version = basename(dir);
   return versionOf(version) === null ? null : { version, dir, there: existsSync(dir) };
 };
@@ -1223,7 +1222,9 @@ const updatedTo = (
 };
 
 const stopAsked = (self: string): boolean =>
-  stopStateOf(core<CoreDetail>(["get", self], nobody())) === "asked";
+  memoryOf(core<CoreDetail>(["get", self], nobody())).stop === "asked";
+
+const NO_MOVES: Moves = { seen: null, update: null, come: [] };
 
 type FailedRound = {
   readonly status: "failed";
@@ -1232,83 +1233,184 @@ type FailedRound = {
   readonly failed: readonly FailedItem[];
 };
 
-const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
-  const closed: Listing[] = [];
-  const superseded: Listing[] = [];
-  const cut: Listing[] = [];
-  const ambiguous: AmbiguousIssue[] = [];
-  const returned: Returned[] = [];
-  const cleaned: LetGoNews[] = [];
-  const started: Started[] = [];
-  const failed: FailedItem[] = [];
-  try {
-    const runs = countOf(own.labels?.[RUNS_LABEL]) ?? DEFAULT_RUNS;
-    const looked = appResult<Spaces>(["ls"]);
-    if ("failed" in looked && !windowSilent(looked.failed)) {
-      return halt("herdr", looked.failed);
+type Ledger = {
+  readonly tell: <K extends keyof RoundEvents>(kind: K, item: RoundEvents[K][number]) => void;
+  readonly attempted: (
+    step: FailedStep,
+    issue: number | null,
+    url: string | null,
+    item: () => void,
+  ) => boolean;
+  readonly failedStill: (items: readonly FailedItem[]) => void;
+  readonly events: () => RoundEvents;
+  readonly failed: () => readonly FailedItem[];
+};
+
+const newLedger = (): Ledger => {
+  let events: RoundEvents = {
+    started: [],
+    closed: [],
+    returned: [],
+    superseded: [],
+    cut: [],
+    ambiguous: [],
+    letGo: [],
+  };
+  let failed: readonly FailedItem[] = [];
+  const failedStill = (items: readonly FailedItem[]): void => {
+    failed = [...failed, ...items];
+  };
+  return {
+    tell: (kind, item) => {
+      events = { ...events, [kind]: [...events[kind], item] };
+    },
+    attempted: (step, issue, url, item) => {
+      try {
+        item();
+        return true;
+      } catch (error) {
+        if (error instanceof Halt) {
+          throw error;
+        }
+        failedStill([{ step, issue, url, error: messageOf(error) }]);
+        return false;
+      }
+    },
+    failedStill,
+    events: () => events,
+    failed: () => failed,
+  };
+};
+
+type Found = {
+  readonly self: string;
+  readonly main: string;
+  readonly memory: Memory;
+  readonly place: Place;
+  readonly space: AppSpace;
+  readonly branch: string;
+  readonly issues: readonly Issue[];
+  readonly state: TickState;
+  readonly missingHere: readonly string[];
+  readonly letGoes: ReturnType<typeof readLetGo>;
+  readonly heartbeats: readonly MachineHeartbeat[];
+  readonly dashboard: Dashboard;
+  readonly queue: {
+    readonly dashboard: Dashboard;
+    readonly entries: ReturnType<typeof queueOf>;
+  };
+  readonly move: {
+    readonly labelled: Labelled | null;
+    readonly installed: Installed;
+    readonly moves: Moves;
+    readonly due: Step;
+    readonly stepFor: (copy: Installed, moves: Moves) => Step;
+  };
+  readonly askEnsured: () => void;
+};
+
+const spacesAround = (
+  self: string,
+): { readonly all: readonly AppSpace[]; readonly space: AppSpace | null } => {
+  const looked = appResult<Spaces>(["ls"]);
+  if ("failed" in looked) {
+    return windowSilent(looked.failed) ? { all: [], space: null } : halt("herdr", looked.failed);
+  }
+  const all = looked.ok.spaces;
+  return {
+    all,
+    space:
+      spaceOf(all, self) ?? halt("herdr", `the drive terminal ${self} is in no space of Herdr.app`),
+  };
+};
+
+const askEnsurer = (exists: boolean): (() => void) => {
+  let askExists = exists;
+  return () => {
+    if (!askExists) {
+      labelEnsured("ask", ...LABELS.ask);
+      askExists = true;
     }
-    const all = "ok" in looked ? looked.ok.spaces : [];
-    const space = spaceOf(all, self);
-    if ("ok" in looked && space === undefined) {
-      return halt("herdr", `the drive terminal ${self} is in no space of Herdr.app`);
-    }
-    const full = repo();
-    const login = gh(["api", "user", "--jq", ".login"]).trim();
-    const now = Date.now();
-    const dashboard = keptDashboard(full, DRIVE_DASHBOARD);
-    const version = ownVersion(plugin);
-    const machine = machineRefreshed(full, dashboard.number, login, version, now);
-    if (space === undefined) {
-      throw new Failure(`herdr-app ls: ${WINDOW_SILENT}`);
-    }
-    const origin = originDefault(main);
-    const { excludeLabels, settledFiles, skills } = driveSettingsAt(main, origin.sha);
-    const mapped = [...new Set(skills.map(({ skill }) => skill))];
-    const skillsHere = installedSkills(main, mapped);
-    const missingHere = mapped.filter((skill) => !skillsHere.has(skill));
-    const letGoes = readLetGo(main);
-    const comments = commentsOf(full, dashboard.number);
-    const lock = depsLockNow(full, now);
-    const heartbeats = parseHeartbeats(comments, now, HEARTBEAT_STALE_MS);
-    const heartbeat = heartbeats.find((hb) => hb.commentId === machine.id);
-    const contested = contestedIssuesOf(heartbeats, login);
-    const queueDashboard = keptDashboard(full, QUEUE_DASHBOARD);
-    const entries = queueOf(commentsOf(full, queueDashboard.number));
-    const github = readGithub(full, excludeLabels);
-    const terminals = childrenOf(main, self);
-    const taken = github.issues
-      .filter(
-        (issue) =>
-          issue.inSet &&
-          (byHand(issue.labels) ||
-            contested.has(issue.number) ||
-            assignedTo(issue.assignees, login)),
-      )
-      .map((issue) => issue.number);
-    const ends = readEnds(full, login, [
-      ...new Set([
-        ...terminals.flatMap((t) => (t.issue === null ? [] : [t.issue])),
-        ...taken,
-        ...letGoes.map((entry) => entry.issue),
-      ]),
-    ]);
-    const depsBody = depsDashboardBody(github.issues);
-    const lastRun = lastRunOf(depsBody);
-    const known = newestKnown(heartbeats, lock, lastRun);
-    const labelled = labelledOf(own);
-    const stepFor = (copy: Installed, moves: Moves): Step =>
-      stepOf(version, labelled, copy, known, moves, Date.now());
-    const installed = installedCopy(plugin, main);
-    const keptMoves = seenIn(installed, version.version, movesOf(own));
-    const due = stepFor(installed, keptMoves);
-    const state: TickState = {
-      runs,
+  };
+};
+
+const issuesToRead = (
+  issues: readonly Issue[],
+  terminals: readonly DriveTerminal[],
+  letGoes: Found["letGoes"],
+  contested: TickState["contested"],
+  login: string,
+): readonly number[] => {
+  const taken = issues.filter(
+    (issue) =>
+      issue.inSet &&
+      (byHand(issue.labels) || contested.has(issue.number) || assignedTo(issue.assignees, login)),
+  );
+  return [
+    ...new Set([
+      ...terminals.flatMap((t) => (t.issue === null ? [] : [t.issue])),
+      ...taken.map((issue) => issue.number),
+      ...letGoes.map((entry) => entry.issue),
+    ]),
+  ];
+};
+
+const ownHeartbeat = (
+  heartbeats: readonly MachineHeartbeat[],
+  { announcer }: Place,
+): MachineHeartbeat | undefined => heartbeats.find((hb) => hb.commentId === announcer.own.id);
+
+const readRound = (self: string, { main, memory }: Drive): Found => {
+  const { all, space } = spacesAround(self);
+  const full = repo();
+  const login = gh(["api", "user", "--jq", ".login"]).trim();
+  const now = Date.now();
+  const dashboard = keptDashboard(full, DRIVE_DASHBOARD);
+  const version = ownVersion(plugin);
+  const own = machineRefreshed(full, dashboard.number, login, version, now);
+  const place: Place = { full, login, announcer: { dashboard: dashboard.number, own, now } };
+  if (space === null) {
+    throw new Failure(`herdr-app ls: ${WINDOW_SILENT}`);
+  }
+  const origin = originDefault(main);
+  const { excludeLabels, settledFiles, skills } = driveSettingsAt(main, origin.sha);
+  const mapped = [...new Set(skills.map(({ skill }) => skill))];
+  const skillsHere = installedSkills(main, mapped);
+  const letGoes = readLetGo(main);
+  const comments = commentsOf(full, dashboard.number);
+  const lock = depsLockNow(full, now);
+  const heartbeats = parseHeartbeats(comments, now, HEARTBEAT_STALE_MS);
+  const contested = contestedIssuesOf(heartbeats, login);
+  const queueDashboard = keptDashboard(full, QUEUE_DASHBOARD);
+  const entries = queueOf(commentsOf(full, queueDashboard.number));
+  const { issues, askExists } = readGithub(full, excludeLabels);
+  const terminals = childrenOf(main, self);
+  const ends = readEnds(full, login, issuesToRead(issues, terminals, letGoes, contested, login));
+  const depsBody = depsDashboardBody(issues);
+  const lastRun = lastRunOf(depsBody);
+  const known = newestKnown(heartbeats, lock, lastRun);
+  const labelled = labelledOf(memory);
+  const stepFor = (copy: Installed, moves: Moves): Step =>
+    stepOf(version, labelled, copy, known, moves, Date.now());
+  const installed = installedCopy(plugin, main);
+  const moves = seenIn(installed, version.version, memory.moves);
+  const due = stepFor(installed, moves);
+  return {
+    self,
+    main,
+    memory,
+    place,
+    space,
+    branch: origin.branch,
+    issues,
+    state: {
+      runs: memory.runs,
       terminals,
       ends,
       shown: shownOf(all),
-      issues: github.issues,
+      issues,
       tries: triesOf(depsBody),
-      depsStarts: depsStartsOf(own, version),
+      depsStarts: depsStartsIn(memory.depsStarts, version),
       version,
       depsVersion: lastRun?.version ?? null,
       behind: due.kind !== "current",
@@ -1317,506 +1419,579 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
       silent: silentMachinesOf(heartbeats, login),
       depsLocked: lock !== null,
       others: othersOf(heartbeats, login),
-      passed: heartbeat?.passed ?? new Map(),
+      passed: ownHeartbeat(heartbeats, place)?.passed ?? new Map(),
       contested,
       settledFiles,
       skills,
       installedSkills: skillsHere,
       readySince: readySinceOf(entries),
-      unstarted: unstartedOf(own),
+      unstarted: memory.unstarted,
       unclosed: new Set(),
       nowMs: now,
-    };
-    const round = roundOf(state);
-    const urlOf = (issue: number | null): string | null =>
-      issue === null
-        ? null
-        : (ends.get(issue)?.url ??
-          github.issues.find((found) => found.number === issue)?.url ??
-          null);
-    const listing = (terminal: DriveTerminal): Listing => ({
-      kind: terminal.kind,
-      issue: terminal.issue,
-      url: urlOf(terminal.issue),
-      skill: terminal.skill,
-      terminal: terminal.terminal,
+    },
+    missingHere: mapped.filter((skill) => !skillsHere.has(skill)),
+    letGoes,
+    heartbeats,
+    dashboard,
+    queue: { dashboard: queueDashboard, entries },
+    move: { labelled, installed, moves, due, stepFor },
+    askEnsured: askEnsurer(askExists),
+  };
+};
+
+const urlIn = ({ ends, issues }: TickState, issue: number | null): string | null =>
+  issue === null
+    ? null
+    : (ends.get(issue)?.url ?? issues.find((found) => found.number === issue)?.url ?? null);
+
+const listingIn = (state: TickState, terminal: DriveTerminal): Listing => ({
+  kind: terminal.kind,
+  issue: terminal.issue,
+  url: urlIn(state, terminal.issue),
+  skill: terminal.skill,
+  terminal: terminal.terminal,
+});
+
+type Settled = {
+  readonly state: TickState;
+  readonly unfinished: readonly DriveTerminal[];
+};
+
+const terminalSettled = (
+  { main, place, state, askEnsured }: Found,
+  judged: Judged,
+  ledger: Ledger,
+): boolean => {
+  const { terminal } = judged;
+  const n = terminal.issue;
+  const url = urlIn(state, n);
+  const listing = listingIn(state, terminal);
+  const end = n === null ? undefined : state.ends.get(n);
+  const way = wayOf(judged, end, state.shown);
+  if (way.to === "goes-on") {
+    if (
+      n !== null &&
+      end !== undefined &&
+      (!end.labels.includes("driving") || end.labels.includes("ask"))
+    ) {
+      ledger.attempted("labels", n, url, () => {
+        labelsRepaired(place.full, place.login, n);
+      });
+    }
+    return true;
+  }
+  if (way.to === "close") {
+    return ledger.attempted("close", n, url, () => {
+      for (const action of way.actions) {
+        closing(main, terminal, action);
+      }
+      if (way.told !== null) {
+        ledger.tell(way.told, listing);
+      }
     });
-    const attempted = (step: FailedStep, issue: number | null, item: () => void): boolean => {
-      try {
-        item();
-        return true;
-      } catch (error) {
-        if (error instanceof Halt) {
-          throw error;
-        }
-        failed.push({ step, issue, url: urlOf(issue), error: messageOf(error) });
-        return false;
-      }
-    };
-    const place: Place = {
-      full,
-      login,
-      announcer: { dashboard: dashboard.number, own: machine, now },
-    };
-    let askExists = github.askExists;
-    const askEnsured = (): void => {
-      if (!askExists) {
-        labelEnsured("ask", ...LABELS.ask);
-        askExists = true;
-      }
-    };
-    for (const n of round.takenByHand) {
-      attempted("unmark", n, () => {
-        gh(["issue", "edit", String(n), "--remove-label", "driving"]);
-      });
+  }
+  return ledger.attempted(way.kind === "Release" ? "release" : "return", n, url, () => {
+    const body =
+      way.kind === "Return"
+        ? renderReturnComment(returnContextOf(way.outcome, way.run, returnSourcesOf(end, way.run)))
+        : "";
+    const ended = gaveBack(place, main, way.run, way.kind, body, askEnsured);
+    const told = ended === "unreturned" && way.kind === "Finish" ? way.unreturned : ended;
+    if (told === "superseded") {
+      ledger.tell("superseded", listing);
+    } else if (told === "returned" && way.kind !== "Release") {
+      ledger.tell("returned", { ...listing, outcome: way.outcome });
+    } else if (told === "released" && way.kind === "Release" && way.told === "cut") {
+      ledger.tell("cut", listing);
     }
-    const toldAs = { closed, superseded, cut };
-    const unfinished: DriveTerminal[] = [];
-    for (const judged of round.judged) {
-      const { terminal } = judged;
-      const n = terminal.issue;
-      const end = n === null ? undefined : ends.get(n);
-      const way = wayOf(judged, end, state.shown);
-      if (way.to === "goes-on") {
-        if (
-          n !== null &&
-          end !== undefined &&
-          (!end.labels.includes("driving") || end.labels.includes("ask"))
-        ) {
-          attempted("labels", n, () => {
-            labelsRepaired(full, login, n);
-          });
-        }
-      } else if (way.to === "close") {
-        const done = attempted("close", n, () => {
-          for (const action of way.actions) {
-            closing(main, terminal, action);
-          }
-          if (way.told !== null) {
-            toldAs[way.told].push(listing(terminal));
-          }
-        });
-        if (!done) {
-          unfinished.push(terminal);
-        }
-      } else {
-        const done = attempted(way.kind === "Release" ? "release" : "return", n, () => {
-          const body =
-            way.kind === "Return"
-              ? renderReturnComment(
-                  returnContextOf(way.outcome, way.run, returnSourcesOf(end, way.run)),
-                )
-              : "";
-          const ended = gaveBack(place, main, way.run, way.kind, body, askEnsured);
-          const told = ended === "unreturned" && way.kind === "Finish" ? way.unreturned : ended;
-          if (told === "superseded") {
-            superseded.push(listing(terminal));
-          } else if (told === "returned" && way.kind !== "Release") {
-            returned.push({ ...listing(terminal), outcome: way.outcome });
-          } else if (told === "released" && way.kind === "Release" && way.told === "cut") {
-            cut.push(listing(terminal));
-          }
-        });
-        if (!done) {
-          unfinished.push(terminal);
+  });
+};
+
+const letGoesSettled = (
+  { main, place: { login }, branch, state, letGoes, heartbeats }: Found,
+  ledger: Ledger,
+): void => {
+  const machines = new Set(heartbeats.map((hb) => hb.login.toLowerCase()));
+  for (const entry of letGoes) {
+    const url = urlIn(state, entry.issue);
+    const step = letGoStep(entry, state.ends.get(entry.issue), login, machines, state.contested);
+    ledger.attempted("cleanup", entry.issue, url, () => {
+      if (step === "drop") {
+        dropLetGo(main, entry);
+      } else if (step === "clean") {
+        const news = cleanLetGo(main, entry, login, branch, url);
+        if (news !== null) {
+          ledger.tell("letGo", news);
         }
       }
+    });
+  }
+};
+
+const settleRuns = (found: Found, ledger: Ledger): Settled => {
+  const { self, state } = found;
+  for (const n of takenByHandOf(state.issues)) {
+    ledger.attempted("unmark", n, urlIn(state, n), () => {
+      gh(["issue", "edit", String(n), "--remove-label", "driving"]);
+    });
+  }
+  const unfinished: DriveTerminal[] = [];
+  for (const judged of judgedOf(state)) {
+    if (!terminalSettled(found, judged, ledger)) {
+      unfinished.push(judged.terminal);
     }
-    const machines = new Set(heartbeats.map((hb) => hb.login.toLowerCase()));
-    for (const entry of letGoes) {
-      const step = letGoStep(entry, ends.get(entry.issue), login, machines, contested);
-      attempted("cleanup", entry.issue, () => {
-        if (step === "drop") {
-          dropLetGo(main, entry);
-        } else if (step === "clean") {
-          const news = cleanLetGo(main, entry, login, origin.branch, urlOf(entry.issue));
-          if (news !== null) {
-            cleaned.push(news);
-          }
-        }
-      });
-    }
-    const stopping = stopAsked(self);
-    const handled: TickState = {
+  }
+  letGoesSettled(found, ledger);
+  return {
+    state: {
       ...state,
-      stopping,
+      stopping: stopAsked(self),
       unclosed: new Set(
-        failed.flatMap(({ step, issue }) => (step === "close" && issue !== null ? [issue] : [])),
+        ledger
+          .failed()
+          .flatMap(({ step, issue }) => (step === "close" && issue !== null ? [issue] : [])),
       ),
-    };
-    const planned = plan(handled);
-    const issueOf = (n: number): Issue | undefined =>
-      github.issues.find(({ number }) => number === n);
-    const isOrphan = (n: number): boolean => planned.round.standings.get(n) === "orphan";
-    if (!stopping && !handled.behind) {
-      for (const { issue: n } of planned.round.ambiguous) {
-        const issue = issueOf(n);
-        if (issue !== undefined) {
-          attempted("ambiguous", n, () => {
-            const told = ambiguousReturned(place, issue, skills, isOrphan(n), askEnsured);
-            if (told !== null) {
-              ambiguous.push(told);
-            }
-          });
+    },
+    unfinished,
+  };
+};
+
+type Begun = {
+  readonly started: readonly Started[];
+  readonly tried: ReadonlySet<number>;
+  readonly claimFailed: boolean;
+  readonly free: number;
+  readonly held: HeldLine | null;
+  readonly heldUntil: string | null;
+  readonly weekly: Weekly | null;
+  readonly left: Deal["left"];
+  readonly passed: Deal["passed"];
+};
+
+const isOrphan = ({ round }: Plan, n: number): boolean => round.standings.get(n) === "orphan";
+
+const issueIn = ({ issues }: Found, n: number): Issue | undefined =>
+  issues.find(({ number }) => number === n);
+
+const unstartableHandedBack = (
+  found: Found,
+  { state }: Settled,
+  planned: Plan,
+  ledger: Ledger,
+): void => {
+  const { place, askEnsured } = found;
+  const { ambiguous, missingSkills } = planned.round;
+  for (const { issue: n } of state.stopping || state.behind ? [] : ambiguous) {
+    const issue = issueIn(found, n);
+    if (issue !== undefined) {
+      ledger.attempted("ambiguous", n, urlIn(state, n), () => {
+        const orphan = isOrphan(planned, n);
+        const told = ambiguousReturned(place, issue, state.skills, orphan, askEnsured);
+        if (told !== null) {
+          ledger.tell("ambiguous", told);
         }
-      }
+      });
     }
-    for (const { issue: n } of planned.round.missingSkills.filter((each) => isOrphan(each.issue))) {
-      const issue = issueOf(n);
-      if (issue !== undefined) {
-        attempted("release", n, () => {
-          orphanReleased(place, issue);
-        });
-      }
+  }
+  for (const { issue: n } of missingSkills.filter((each) => isOrphan(planned, each.issue))) {
+    const issue = issueIn(found, n);
+    if (issue !== undefined) {
+      ledger.attempted("release", n, urlIn(state, n), () => {
+        orphanReleased(place, issue);
+      });
     }
-    const goingJudged = planned.round.judged.filter((j) => j.outcome === "going");
-    const goingOf = (terminal: DriveTerminal): Going => ({
-      ...listing(terminal),
-      status: terminal.status ?? "none",
-    });
-    const going = goingJudged.map(({ terminal }) => goingOf(terminal));
-    const waitedFor = [...going, ...unfinished.map(goingOf)];
-    const stop: Stop | null = !stopping
-      ? null
-      : terminals.length === 0
-        ? { kind: "stopped" }
-        : { kind: "stopping", waitsFor: waitsForOf(waitedFor) };
-    const offered = handled.behind || stopping ? 0 : planned.round.free;
-    const keptWeekly = heartbeat?.weekly ?? null;
-    const keptHeldUntil =
-      !stopping &&
-      heartbeat !== undefined &&
-      heartbeat.heldUntil !== null &&
-      Date.parse(heartbeat.heldUntil) > now
-        ? heartbeat.heldUntil
+  }
+};
+
+const slotsOffered = ({ behind, stopping }: TickState, { round }: Plan): number =>
+  behind || stopping ? 0 : round.free;
+
+type Room = Pick<Begun, "held" | "heldUntil" | "weekly" | "passed" | "left"> & {
+  readonly keptHeld: HeldLine | null;
+  readonly starts: Deal["starts"];
+};
+
+const readRoom = (
+  { memory, place, heartbeats, missingHere }: Found,
+  { state }: Settled,
+  planned: Plan,
+): Room => {
+  const { login, stopping, nowMs: now } = state;
+  const heartbeat = ownHeartbeat(heartbeats, place);
+  const keptWeekly = heartbeat?.weekly ?? null;
+  const keptHeldUntil =
+    !stopping &&
+    heartbeat !== undefined &&
+    heartbeat.heldUntil !== null &&
+    Date.parse(heartbeat.heldUntil) > now
+      ? heartbeat.heldUntil
+      : null;
+  const canStart = planned.starts.length > 0 || planned.shared.length > 0;
+  const keptHeld =
+    !stopping &&
+    memory.held !== null &&
+    Date.parse(memory.held.until) > now &&
+    now - Date.parse(memory.held.readAt) < READING_FRESH_MS
+      ? memory.held
+      : null;
+  const reads = canStart
+    ? keptHeld === null
+    : needsReading(
+        slotsOffered(state, planned),
+        planned.round.deps,
+        keptWeekly,
+        keptHeldUntil,
+        now,
+      );
+  const room = reads ? roomCheck(memory.keep) : null;
+  const readAtMs = Date.now();
+  const waitUntil =
+    room !== null && room.status === "wait" ? localIsoAt(Date.parse(room.until)) : null;
+  const heldNow =
+    room === null
+      ? keptHeld
+      : room.status === "wait" && waitUntil !== null
+        ? heldLineFrom(room, waitUntil, new Date(readAtMs).toISOString())
         : null;
-    const canStart = planned.starts.length > 0 || planned.shared.length > 0;
-    const labelHeld = heldLineOf(own);
-    const keptHeld =
-      !stopping &&
-      labelHeld !== null &&
-      Date.parse(labelHeld.until) > now &&
-      now - Date.parse(labelHeld.readAt) < READING_FRESH_MS
-        ? labelHeld
-        : null;
-    const reads = canStart
-      ? keptHeld === null
-      : needsReading(offered, planned.round.deps, keptWeekly, keptHeldUntil, now);
-    const room = reads ? roomCheck(keepLabelOf(own)) : null;
-    const readAtMs = Date.now();
-    const weekly =
+  const deal: Deal =
+    room !== null && room.status === "room"
+      ? dealt(
+          planned.shared,
+          {
+            login,
+            free: planned.slots - planned.starts.length,
+            weekly: weeklyOf(room.sevenDay, room.keep, readAtMs),
+            missingSkills: missingHere,
+          },
+          state.others,
+          planned.passed,
+          now,
+        )
+      : { starts: [], left: [], passed: planned.passed };
+  return {
+    ...deal,
+    keptHeld,
+    held: canStart ? heldNow : null,
+    heldUntil: room === null ? (keptHeld?.until ?? keptHeldUntil) : waitUntil,
+    weekly:
       room !== null && "sevenDay" in room
         ? weeklyOf(room.sevenDay, room.keep, readAtMs)
-        : keptWeekly;
-    const waitUntil =
-      room !== null && room.status === "wait" ? localIsoAt(Date.parse(room.until)) : null;
-    const held: HeldLine | null = !canStart
-      ? null
-      : room === null
-        ? keptHeld
-        : room.status === "wait" && waitUntil !== null
-          ? heldLineFrom(room, waitUntil, new Date(readAtMs).toISOString())
-          : null;
-    const deal: Deal =
-      room !== null && room.status === "room"
-        ? dealt(
-            planned.shared,
-            {
-              login,
-              free: planned.slots - planned.starts.length,
-              weekly: weeklyOf(room.sevenDay, room.keep, readAtMs),
-              missingSkills: missingHere,
-            },
-            state.others,
-            planned.passed,
-            now,
-          )
-        : { starts: [], left: [], passed: planned.passed };
-    const tried = new Set<number>();
-    if (held !== null) {
-      if (held !== keptHeld) {
-        core(["label", self, `${HELD_LABEL}=${JSON.stringify(held)}`]);
-      }
-    } else {
-      if (own.labels?.[HELD_LABEL] !== undefined) {
-        core(["label", self, `${HELD_LABEL}=`]);
-      }
-      for (const s of [...planned.starts, ...deal.starts]) {
-        if (started.length >= planned.round.free || stopAsked(self)) {
-          break;
-        }
-        const run = (): void => {
-          started.push({
-            ...s,
-            terminal: core<{ readonly address: string }>(
-              childRun(main, space, s, process.env["PATH"] ?? "", randomUUID()),
-            ).address,
-            session: remoteName(space.name, topicOf(s)),
-          });
-        };
-        if (s.kind === "deps") {
-          const counted = depsStartsLine(depsStartCounted(handled, planned.round), version);
-          core(["label", self, `${DEPS_STARTS_LABEL}=${counted}`]);
-          run();
-          continue;
-        }
-        tried.add(s.issue);
-        const issue = issueOf(s.issue);
-        if (issue === undefined) {
-          continue;
-        }
-        attempted("claim", s.issue, () => {
-          if (claimTried(place, issue, state.silent, isOrphan(s.issue)) === "started") {
-            run();
-          }
-        });
-      }
+        : keptWeekly,
+  };
+};
+
+const startsTried = (
+  found: Found,
+  { state }: Settled,
+  planned: Plan,
+  starts: readonly Start[],
+  ledger: Ledger,
+): ReadonlySet<number> => {
+  const { self, main, place, space } = found;
+  const tried = new Set<number>();
+  for (const s of starts) {
+    if (ledger.events().started.length >= planned.round.free || stopAsked(self)) {
+      break;
     }
-    const claimsFailed = failed.filter(({ step }) => step === "claim");
-    const unstarted = stillUnstarted(handled, planned, tried);
-    const unstartedText = unstartedLine(
-      new Map([
-        ...unstarted,
-        ...claimsFailed.flatMap(({ issue, error }) =>
-          issue === null ? [] : [[issue, error] as const],
-        ),
-      ]),
-    );
-    if (unstartedText !== (own.labels?.[UNSTARTED_LABEL] ?? "")) {
-      core(["label", self, `${UNSTARTED_LABEL}=${unstartedText}`]);
-    }
-    failed.push(
-      ...[...unstarted].map(([issue, error]): FailedItem => ({
-        step: "claim",
-        issue,
-        url: urlOf(issue),
-        error,
-      })),
-    );
-    const startedRuns = started.flatMap((s) => (s.kind === "deps" ? [] : [s.issue]));
-    const readiness = readinessOf(handled, planned.round, tried, new Set(startedRuns));
-    const { posts, deletes } = queueChanges(entries, readiness);
-    for (const { issue, commentId } of deletes) {
-      attempted("queue", issue, () => {
-        commentDeleted(full, commentId);
+    const run = (): void => {
+      ledger.tell("started", {
+        ...s,
+        terminal: core<{ readonly address: string }>(
+          childRun(main, space, s, process.env["PATH"] ?? "", randomUUID()),
+        ).address,
+        session: remoteName(space.name, topicOf(s)),
       });
-    }
-    let posted = false;
-    for (const issue of posts) {
-      attempted("queue", issue, () => {
-        commentPosted(full, queueDashboard.number, readyComment(issue));
-        posted = true;
-      });
-    }
-    const rows = queueRowsOf(
-      posted ? queueOf(commentsOf(full, queueDashboard.number)) : entries,
-      readiness,
-      handled.issues,
-    );
-    const queueBody = renderQueueBody(rows);
-    if (queueBody !== queueDashboard.body) {
-      bodyEdited(full, queueDashboard.number, queueBody);
-    }
-    const { step, moves }: Stepped =
-      due.kind === "update" && !stopping && installed.kind === "installed"
-        ? updatedTo(due.to, main, installed, keptMoves, stepFor)
-        : { step: due, moves: keptMoves };
-    const movesText = step.kind === "current" ? "" : movesLine(moves);
-    if (!stopping && movesText !== (own.labels?.[MOVES_LABEL] ?? "")) {
-      core(["label", self, `${MOVES_LABEL}=${movesText}`]);
-    }
-    const needs = !stopping && step.kind === "held" ? { version: step.needs, why: step.why } : null;
-    const versions: Versions = {
-      version: versionText(version),
-      needs,
-      movesTo: !stopping && step.kind === "move" ? step.to : null,
-      moved:
-        labelled !== null && isAbove(version.version, labelled.version)
-          ? { from: labelled.version, to: version.version }
-          : null,
     };
-    const since = new Date(now - MERGED_WINDOW_MS).toISOString();
-    const merged = mergedSince(origin.branch, since);
-    const runElsewhere = runElsewhereOf(heartbeats, login);
-    const working = [...going, ...started];
-    const free = Math.max(0, offered - startedRuns.length);
-    const heldUntil = room === null ? (keptHeld?.until ?? keptHeldUntil) : waitUntil;
-    const hasFree = free > 0 && heldUntil === null;
-    const afterStarts = withStarted(planned.round, new Set(startedRuns));
-    const sharedAfterStarts = withStarted(sharedRoundOf(handled), new Set(startedRuns));
-    const allRuns = new Set([
+    if (s.kind === "deps") {
+      const counted = depsStartCounted(state, planned.round);
+      remember(self, { depsStarts: { version: versionText(state.version), starts: counted } });
+      run();
+      continue;
+    }
+    tried.add(s.issue);
+    const issue = issueIn(found, s.issue);
+    if (issue === undefined) {
+      continue;
+    }
+    ledger.attempted("claim", s.issue, urlIn(state, s.issue), () => {
+      if (claimTried(place, issue, state.silent, isOrphan(planned, s.issue)) === "started") {
+        run();
+      }
+    });
+  }
+  return tried;
+};
+
+const startedRunsOf = (started: readonly Started[]): ReadonlySet<number> =>
+  new Set(started.flatMap((s) => (s.kind === "deps" ? [] : [s.issue])));
+
+const startRuns = (found: Found, settled: Settled, planned: Plan, ledger: Ledger): Begun => {
+  const { self, memory } = found;
+  const { state } = settled;
+  unstartableHandedBack(found, settled, planned, ledger);
+  const { keptHeld, starts, held, heldUntil, weekly, left, passed } = readRoom(
+    found,
+    settled,
+    planned,
+  );
+  if (held === null || held !== keptHeld) {
+    remember(self, changedFrom(memory, { held }));
+  }
+  const tried = startsTried(
+    found,
+    settled,
+    planned,
+    held === null ? [...planned.starts, ...starts] : [],
+    ledger,
+  );
+  const claimsFailed = ledger.failed().filter(({ step }) => step === "claim");
+  const unstarted = stillUnstarted(state, planned, tried);
+  const unstartedNow = new Map([
+    ...unstarted,
+    ...claimsFailed.flatMap(({ issue, error }) =>
+      issue === null ? [] : [[issue, error] as const],
+    ),
+  ]);
+  remember(self, changedFrom(memory, { unstarted: unstartedNow }));
+  ledger.failedStill(
+    [...unstarted].map(([issue, error]): FailedItem => ({
+      step: "claim",
+      issue,
+      url: urlIn(state, issue),
+      error,
+    })),
+  );
+  const { started } = ledger.events();
+  return {
+    started,
+    tried,
+    claimFailed: claimsFailed.length > 0,
+    free: Math.max(0, slotsOffered(state, planned) - startedRunsOf(started).size),
+    held,
+    heldUntil,
+    weekly,
+    left,
+    passed,
+  };
+};
+
+const queuePublished = (
+  { place: { full }, queue: { dashboard, entries } }: Found,
+  { state }: Settled,
+  { round }: Plan,
+  { tried, started }: Begun,
+  ledger: Ledger,
+): number => {
+  const readiness = readinessOf(state, round, tried, startedRunsOf(started));
+  const { posts, deletes } = queueChanges(entries, readiness);
+  for (const { issue, commentId } of deletes) {
+    ledger.attempted("queue", issue, urlIn(state, issue), () => {
+      commentDeleted(full, commentId);
+    });
+  }
+  let posted = false;
+  for (const issue of posts) {
+    ledger.attempted("queue", issue, urlIn(state, issue), () => {
+      commentPosted(full, dashboard.number, readyComment(issue));
+      posted = true;
+    });
+  }
+  const rows = queueRowsOf(
+    posted ? queueOf(commentsOf(full, dashboard.number)) : entries,
+    readiness,
+    state.issues,
+  );
+  const body = renderQueueBody(rows);
+  if (body !== dashboard.body) {
+    bodyEdited(full, dashboard.number, body);
+  }
+  return rows.length;
+};
+
+const updateTried = (
+  { self, main, memory, move: { labelled, installed, moves: kept, due, stepFor } }: Found,
+  { state: { stopping, version } }: Settled,
+): Versions => {
+  const { step, moves }: Stepped =
+    due.kind === "update" && !stopping && installed.kind === "installed"
+      ? updatedTo(due.to, main, installed, kept, stepFor)
+      : { step: due, moves: kept };
+  if (!stopping) {
+    remember(self, changedFrom(memory, { moves: step.kind === "current" ? NO_MOVES : moves }));
+  }
+  return {
+    version: versionText(version),
+    needs: !stopping && step.kind === "held" ? { version: step.needs, why: step.why } : null,
+    movesTo: !stopping && step.kind === "move" ? step.to : null,
+    moved:
+      labelled !== null && isAbove(version.version, labelled.version)
+        ? { from: labelled.version, to: version.version }
+        : null,
+  };
+};
+
+type Working = {
+  readonly going: readonly Going[];
+  readonly waitedFor: readonly Going[];
+  readonly stop: Stop | null;
+  readonly working: readonly (Going | Started)[];
+  readonly allRuns: ReadonlySet<number>;
+  readonly runElsewhere: ReadonlySet<number>;
+  readonly hasFree: boolean;
+};
+
+const workingNow = (
+  { heartbeats }: Found,
+  { state, unfinished }: Settled,
+  { round }: Plan,
+  { started, free, heldUntil }: Begun,
+): Working => {
+  const goingOf = (terminal: DriveTerminal): Going => ({
+    ...listingIn(state, terminal),
+    status: terminal.status ?? "none",
+  });
+  const going = round.judged
+    .filter((j) => j.outcome === "going")
+    .map(({ terminal }) => goingOf(terminal));
+  const waitedFor = [...going, ...unfinished.map(goingOf)];
+  const working = [...going, ...started];
+  const runElsewhere = runElsewhereOf(heartbeats, state.login);
+  return {
+    going,
+    waitedFor,
+    stop: !state.stopping
+      ? null
+      : state.terminals.length === 0
+        ? { kind: "stopped" }
+        : { kind: "stopping", waitsFor: waitsForOf(waitedFor) },
+    working,
+    allRuns: new Set([
       ...working.flatMap(({ issue }) => (issue === null ? [] : [issue])),
       ...runElsewhere,
-    ]);
-    const sharedCandidates = sharedCandidatesOf(handled, sharedAfterStarts);
-    const machinesNow = machinesOf(heartbeats, {
-      commentId: machine.id,
-      login,
-      version,
-      needs,
-      stop,
-      missingSkills: missingHere,
-    });
-    const body = renderDashboardBody(
-      snapshotOf(
-        github.issues.filter((issue) => !issue.dashboard),
-        startWaitOf(
-          state.others.length > 0 || hasFree,
-          state.depsLocked,
-          runWaitsOf(handled, sharedAfterStarts, sharedCandidates, allRuns),
-        ),
-        skillWaitsOf(sharedCandidates, skills, machinesNow),
-        holdingOf(handled, planned.round, sharedCandidatesOf(handled, planned.round), runElsewhere),
-        holdWaits(handled.issues),
-        merged.map((pr) => ({ number: pr.number, title: pr.title, url: pr.url })),
-        { count: rows.length, number: queueDashboard.number },
-        machinesNow,
+    ]),
+    runElsewhere,
+    hasFree: free > 0 && heldUntil === null,
+  };
+};
+
+const dashboardBodyOf = (
+  { issues, place, heartbeats, missingHere, queue }: Found,
+  { state }: Settled,
+  { round }: Plan,
+  { started }: Begun,
+  { stop, allRuns, runElsewhere, hasFree }: Working,
+  needs: Versions["needs"],
+  queued: number,
+  merged: readonly Merged[],
+): string => {
+  const afterStarts = withStarted(sharedRoundOf(state), startedRunsOf(started));
+  const candidates = sharedCandidatesOf(state, afterStarts);
+  const machines = machinesOf(heartbeats, {
+    commentId: place.announcer.own.id,
+    login: state.login,
+    version: state.version,
+    needs,
+    stop,
+    missingSkills: missingHere,
+  });
+  return renderDashboardBody(
+    snapshotOf(
+      issues.filter((issue) => !issue.dashboard),
+      startWaitOf(
+        state.others.length > 0 || hasFree,
+        state.depsLocked,
+        runWaitsOf(state, afterStarts, candidates, allRuns),
       ),
-    );
-    if (body !== dashboard.body) {
-      bodyEdited(full, dashboard.number, body);
-    }
-    const heartbeatBody = renderHeartbeat({
-      login,
-      version,
-      needs,
+      skillWaitsOf(candidates, state.skills, machines),
+      holdingOf(state, round, sharedCandidatesOf(state, round), runElsewhere),
+      holdWaits(state.issues),
+      merged.map((pr) => ({ number: pr.number, title: pr.title, url: pr.url })),
+      { count: queued, number: queue.dashboard.number },
+      machines,
+    ),
+  );
+};
+
+const publishRound = (
+  found: Found,
+  settled: Settled,
+  planned: Plan,
+  begun: Begun,
+  ledger: Ledger,
+): GoodReport => {
+  const { place, dashboard, missingHere } = found;
+  const { state } = settled;
+  const { round } = planned;
+  const { free, held, claimFailed, left } = begun;
+  const { runs, nowMs: now } = state;
+  const queued = queuePublished(found, settled, planned, begun, ledger);
+  const versions = updateTried(found, settled);
+  const since = new Date(now - MERGED_WINDOW_MS).toISOString();
+  const merged = mergedSince(found.branch, since);
+  const present = workingNow(found, settled, planned, begun);
+  const { going, waitedFor, stop, working, allRuns, runElsewhere, hasFree } = present;
+  const { needs } = versions;
+  const body = dashboardBodyOf(found, settled, planned, begun, present, needs, queued, merged);
+  if (body !== dashboard.body) {
+    bodyEdited(place.full, dashboard.number, body);
+  }
+  const heartbeatBody = renderHeartbeat({
+    login: state.login,
+    version: state.version,
+    needs,
+    stop,
+    runs,
+    free,
+    heldUntil: begun.heldUntil,
+    weekly: begun.weekly,
+    passed: begun.passed,
+    missingSkills: missingHere,
+    going: working.map((t) => ({ kind: t.kind, issue: t.issue, url: t.url })),
+    updatedAtIso: new Date(now).toISOString(),
+  });
+  commentEdited(place.full, place.announcer.own.id, heartbeatBody);
+  const { started, ...events } = ledger.events();
+  const startedRuns = startedRunsOf(started);
+  const afterStarts = withStarted(round, startedRuns);
+  return {
+    ...versions,
+    ...events,
+    failed: ledger.failed(),
+    holding:
+      stop?.kind !== "stopping" && round.free > startedRuns.size
+        ? holdingOf(state, round, startableIssuesOf(state, round), runElsewhere)
+        : [],
+    missingSkills: stop === null ? round.missingSkills : [],
+    dashboard: { number: dashboard.number, url: dashboard.url },
+    ...endingOf({
+      runs,
+      free,
+      startWait: startWaitOf(
+        hasFree,
+        round.deps === "going" || started.some(({ kind }) => kind === "deps"),
+        runWaitsOf(state, afterStarts, startableIssuesOf(state, afterStarts), allRuns),
+      ),
       stop,
-      runs,
-      free,
-      heldUntil,
-      weekly,
-      passed: deal.passed,
-      missingSkills: missingHere,
-      going: working.map((t) => ({ kind: t.kind, issue: t.issue, url: t.url })),
-      updatedAtIso: new Date(now).toISOString(),
-    });
-    commentEdited(full, machine.id, heartbeatBody);
-    const shown = { number: dashboard.number, url: dashboard.url };
-    const holding =
-      stop?.kind !== "stopping" && planned.round.free > startedRuns.length
-        ? holdingOf(handled, planned.round, startableIssuesOf(handled, planned.round), runElsewhere)
-        : [];
-    const startWait = startWaitOf(
-      hasFree,
-      planned.round.deps === "going" || started.some(({ kind }) => kind === "deps"),
-      runWaitsOf(handled, afterStarts, startableIssuesOf(handled, afterStarts), allRuns),
-    );
-    const digestNow = (): Digest => ({
-      since,
-      merged,
-      waits: waitsOf(handled),
-    });
-    if (stop !== null) {
-      const told = {
-        ...versions,
-        holding,
-        missingSkills: [],
-        closed,
-        returned,
-        superseded,
-        cut,
-        ambiguous,
-        letGo: cleaned,
-        failed,
-        dashboard: shown,
-      };
-      return stop.kind === "stopped"
-        ? { status: "stopped", ...told, digest: digestNow() }
-        : { status: "stopping", ...told, going: waitedFor };
-    }
-    if (held !== null) {
-      return {
-        status: "held",
-        runs,
-        ...versions,
-        holding,
-        missingSkills: planned.round.missingSkills,
-        keep: held.keep,
-        ...(held.reason === "usage"
-          ? {
-              reason: held.reason,
-              until: held.until,
-              fiveHour: held.fiveHour,
-              sevenDay: held.sevenDay,
-            }
-          : { reason: held.reason, until: held.until }),
-        closed,
-        returned,
-        superseded,
-        cut,
-        ambiguous,
-        letGo: cleaned,
-        failed,
-        going,
-        dashboard: shown,
-      };
-    }
-    if (
-      going.length === 0 &&
-      started.length === 0 &&
-      deal.left.length > 0 &&
-      claimsFailed.length === 0
-    ) {
-      return {
-        status: "waiting",
-        runs,
-        free,
-        startWait,
-        ...versions,
-        holding,
-        missingSkills: planned.round.missingSkills,
-        left: deal.left,
-        closed,
-        returned,
-        superseded,
-        cut,
-        ambiguous,
-        letGo: cleaned,
-        failed,
-        dashboard: shown,
-      };
-    }
-    if (!planned.idle) {
-      return {
-        status: "going",
-        runs,
-        free,
-        startWait,
-        ...versions,
-        holding,
-        missingSkills: planned.round.missingSkills,
-        started,
-        left: deal.left,
-        closed,
-        returned,
-        superseded,
-        cut,
-        ambiguous,
-        letGo: cleaned,
-        failed,
-        going,
-        dashboard: shown,
-      };
-    }
-    return {
-      status: "idle",
-      runs,
-      free,
-      startWait,
-      ...versions,
-      holding,
-      missingSkills: planned.round.missingSkills,
-      started: [],
-      closed,
-      returned,
-      superseded,
-      cut,
-      ambiguous,
-      letGo: cleaned,
-      failed,
-      dashboard: shown,
-      digest: digestNow(),
-    };
+      held,
+      idle: planned.idle,
+      claimFailed,
+      going,
+      waitedFor,
+      started,
+      left,
+      digest: { since, merged, waits: waitsOf(state, round) },
+    }),
+  };
+};
+
+const tick = (self: string, drive: Drive): GoodReport | FailedRound => {
+  const ledger = newLedger();
+  try {
+    const found = readRound(self, drive);
+    const settled = settleRuns(found, ledger);
+    const planned = plan(settled.state);
+    const begun = startRuns(found, settled, planned, ledger);
+    return publishRound(found, settled, planned, begun, ledger);
   } catch (error) {
     if (error instanceof Halt) {
       throw error;
@@ -1824,19 +1999,19 @@ const tick = (self: string, { own, main }: Drive): GoodReport | FailedRound => {
     return {
       status: "failed",
       error: messageOf(error),
-      events: { started, closed, returned, superseded, cut, ambiguous, letGo: cleaned },
-      failed,
+      events: ledger.events(),
+      failed: ledger.failed(),
     };
   }
 };
 
 const failingReport = (
   self: string,
-  own: CoreDetail,
+  memory: Memory,
   { error, events, failed }: FailedRound,
   beganMs: number,
 ): FailingReport => {
-  const { status, failing } = failingStep(failingOf(own), { beganMs, endedMs: Date.now(), error });
+  const { status, failing } = failingStep(memory.failing, { beganMs, endedMs: Date.now(), error });
   const sinceMs = Date.parse(failing.since);
   const report: FailingReport = {
     status: "failing",
@@ -1853,7 +2028,7 @@ const failingReport = (
       reportText(report, "events"),
     );
   }
-  core(["label", self, `${FAILING_LABEL}=${JSON.stringify(failing)}`]);
+  remember(self, { failing });
   return report;
 };
 
@@ -1861,18 +2036,16 @@ const roundReport = (self: string, drive: Drive): Report => {
   const beganMs = Date.now();
   const round = tick(self, drive);
   if (round.status === "failed") {
-    return failingReport(self, drive.own, round, beganMs);
+    return failingReport(self, drive.memory, round, beganMs);
   }
-  if (drive.own.labels?.[FAILING_LABEL] !== undefined) {
-    core(["label", self, `${FAILING_LABEL}=`]);
-  }
+  remember(self, changedFrom(drive.memory, { failing: null }));
   return round;
 };
 
 const NONE_SHOWN = "none";
 
-const tellingOf = (shown: string | undefined, key: string | null): Telling => {
-  if (shown === undefined) {
+const tellingOf = (shown: string | null, key: string | null): Telling => {
+  if (shown === null) {
     return "first";
   }
   if (key === null || shown === key) {
@@ -1881,17 +2054,13 @@ const tellingOf = (shown: string | undefined, key: string | null): Telling => {
   return shown === NONE_SHOWN ? "first" : "full";
 };
 
-const toldLine = (self: string, own: CoreDetail, report: Report): string => {
-  const shown = own.labels?.[SHOWN_LABEL];
+const toldLine = (self: string, { shown }: Memory, report: Report): string => {
   const key = report.status === "failing" || report.movesTo !== null ? null : reportKeyOf(report);
   const now = key ?? shown ?? NONE_SHOWN;
-  const labels = [
-    ...(now === shown ? [] : [`${SHOWN_LABEL}=${now}`]),
-    ...(report.status !== "failing" && report.moved !== null ? [`${PLUGIN_LABEL}=${plugin}`] : []),
-  ];
-  if (labels.length > 0) {
-    core(["label", self, ...labels]);
-  }
+  remember(self, {
+    ...(now === shown ? {} : { shown: now }),
+    ...(report.status !== "failing" && report.moved !== null ? { plugin } : {}),
+  });
   return statusLine({
     status: report.status,
     report: reportText(report, tellingOf(shown, key)),
@@ -1920,9 +2089,9 @@ const nobody = (): RunOptions => ({
   ),
 });
 
-const look = (self: string, own: CoreDetail, heldWakes: boolean): WokeBy => {
+const look = (self: string, memory: Memory, heldWakes: boolean): WokeBy => {
   const began = Date.now();
-  const held = heldWakes ? heldLineOf(own) : null;
+  const held = heldWakes ? memory.held : null;
   const heldIn = held === null ? null : Date.parse(held.until) - began;
   const answers: WaitAnswer[] = [];
   for (;;) {
@@ -1954,19 +2123,19 @@ const comeFailedNow = (self: string, moves: Moves, to: string, why: string): Mov
     why: whyOf(`plugin ${to} did not come up: ${why}`),
     atMs: Date.now(),
   });
-  core(["label", self, `${MOVES_LABEL}=${movesLine(failed)}`], nobody());
+  remember(self, { moves: failed }, nobody());
   return failed;
 };
 
-const newerCopy = (self: string, { own, main }: Drive): Copy | null => {
+const newerCopy = (self: string, { main, memory }: Drive): Copy | null => {
   const copies = candidatesOf(
     { version: ownVersion(plugin).version, dir: plugin },
-    labelledOf(own),
+    labelledOf(memory),
     installedCopy(plugin, main),
-    movesOf(own),
+    memory.moves,
     Date.now(),
   );
-  let moves = movesOf(own);
+  let { moves } = memory;
   for (const copy of copies) {
     const why = copy.dir === plugin ? null : upFailure(copy);
     if (why === null) {
@@ -1982,30 +2151,25 @@ const servedBy = (self: string, { version, dir }: Copy): string => {
   if (isObject(parseJson(result.stdout))) {
     return result.stdout;
   }
-  comeFailedNow(self, movesOf(driveOf(self, nobody()).own), version, saidBy(result));
+  comeFailedNow(self, driveOf(self, nobody()).memory.moves, version, saidBy(result));
   return statusLine({ status: "failing", report: "" });
 };
 
 const lastRound = (self: string, report: Report & { readonly status: "stopped" }): string => {
   if (stopAsked(self)) {
-    core(["label", self, `${STOP_LABEL}=stopped`, `${ROLE_LABEL}=`]);
+    remember(self, { stop: "stopped", role: null });
     throw new Halt("stopped", "", reportText(report, "full"));
   }
-  core([
-    "label",
-    self,
-    `${SHOWN_LABEL}=`,
-    ...(report.moved === null ? [] : [`${PLUGIN_LABEL}=${plugin}`]),
-  ]);
+  remember(self, { shown: null, ...(report.moved === null ? {} : { plugin }) });
   return statusLine({ status: "idle", report: reportText(report, "events") });
 };
 
-const rounds = (self: string, first: CoreDetail): string => {
-  let own = first;
+const rounds = (self: string, first: Memory): string => {
+  let memory = first;
   for (;;) {
-    const fresh = own.labels?.[SHOWN_LABEL] === undefined;
-    const by = fresh ? null : look(self, own, failingOf(own) === null);
-    const news = by === "news" || (by === "held" && heldLineOf(own)?.reason === "usage");
+    const fresh = memory.shown === null;
+    const by = fresh ? null : look(self, memory, memory.failing === null);
+    const news = by === "news" || (by === "held" && memory.held?.reason === "usage");
     const drive = driveOf(self);
     const report = roundReport(self, drive);
     if (report.status === "stopped") {
@@ -2015,14 +2179,14 @@ const rounds = (self: string, first: CoreDetail): string => {
     const changed =
       report.status !== "failing" &&
       !moving &&
-      (news || reportKeyOf(report) !== drive.own.labels?.[SHOWN_LABEL]);
+      (news || reportKeyOf(report) !== drive.memory.shown);
     if (fresh || changed || hasEvents(report)) {
-      return toldLine(self, drive.own, report);
+      return toldLine(self, drive.memory, report);
     }
     if (moving) {
       return statusLine({ status: report.status, report: "" });
     }
-    own = driveOf(self, nobody()).own;
+    memory = driveOf(self, nobody()).memory;
   }
 };
 
@@ -2033,7 +2197,7 @@ const serve = (args: readonly string[]): string => {
   const self = selfOf();
   const drive = driveOf(self, nobody());
   const newer = newerCopy(self, drive);
-  return newer === null ? rounds(self, drive.own) : servedBy(self, newer);
+  return newer === null ? rounds(self, drive.memory) : servedBy(self, newer);
 };
 
 const up = (args: readonly string[]): string => {
@@ -2168,7 +2332,7 @@ const main = (argv: readonly string[]): string => {
       throw error;
     }
     if (command === "serve" && error.reason !== "not-drive" && error.reason !== "session") {
-      run(["hc", "label", "--json", selfOf(), `${FAILING_LABEL}=`, `${SHOWN_LABEL}=`]);
+      run(["hc", "label", "--json", selfOf(), ...labelsOf({ failing: null, shown: null })]);
     }
     const message = stopMessage(error.reason, command, error.detail);
     if (command === "up") {

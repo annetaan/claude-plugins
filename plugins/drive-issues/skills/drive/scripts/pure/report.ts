@@ -5,15 +5,10 @@ import type { Percent } from "../../../../scripts/pure/room.ts";
 import { DRIVE_MARKER } from "../../../../scripts/pure/drive-comments.ts";
 import { SETTINGS_PATH } from "../../../../scripts/pure/drive-settings.ts";
 import { DEPS_TRIES } from "../../../../scripts/pure/deps-dashboard.ts";
-import { waitsForOf, type Needs } from "./dashboard.ts";
+import { waitsForOf, type Needs, type Stop } from "./dashboard.ts";
 import type { LeftIssue } from "./deal.ts";
-import {
-  DEPS_COMMAND,
-  FAILING_LIMIT_MS,
-  POLL_SECONDS,
-  type DriveTerminal,
-  type Start,
-} from "./herdr.ts";
+import { DEPS_COMMAND, POLL_SECONDS, type DriveTerminal, type Start } from "./herdr.ts";
+import { FAILING_LIMIT_MS, type HeldLine } from "./memory.ts";
 import { MOVE_RETRY_MS } from "./move.ts";
 import type { AmbiguousIssue, Holding, MissingSkill, PrRef, StartWait, Wait } from "./pick.ts";
 import type { ReturnOutcome } from "./return-comment.ts";
@@ -103,44 +98,84 @@ export type Versions = {
 
 type FreeSlots = { readonly free: number; readonly startWait: StartWait | null };
 
-export type GoodReport = Failures &
-  Versions & {
+type Told = Failures &
+  Versions &
+  Events & {
     readonly holding: readonly Holding[];
     readonly missingSkills: readonly MissingSkill[];
-  } & (
-    | ({
-        readonly status: "going";
-        readonly runs: number;
-        readonly started: readonly Started[];
-        readonly left: readonly LeftIssue[];
-      } & FreeSlots &
-        Events & { readonly going: readonly Going[]; readonly dashboard: Shown })
-    | ({
-        readonly status: "waiting";
-        readonly runs: number;
-        readonly left: readonly LeftIssue[];
-      } & FreeSlots &
-        Events & { readonly dashboard: Shown })
-    | ({ readonly status: "held"; readonly runs: number; readonly keep: number } & HeldWhy &
-        Events & { readonly going: readonly Going[]; readonly dashboard: Shown })
-    | ({
-        readonly status: "idle";
-        readonly runs: number;
-        readonly started: readonly [];
-      } & FreeSlots &
-        Events & {
-          readonly dashboard: Shown;
-          readonly digest: Digest;
-        })
-    | ({ readonly status: "stopping" } & Events & {
-          readonly going: readonly Going[];
-          readonly dashboard: Shown;
-        })
-    | ({ readonly status: "stopped" } & Events & {
-          readonly dashboard: Shown;
-          readonly digest: Digest;
-        })
-  );
+    readonly dashboard: Shown;
+  };
+
+export type Ending =
+  | ({
+      readonly status: "going";
+      readonly runs: number;
+      readonly started: readonly Started[];
+      readonly left: readonly LeftIssue[];
+      readonly going: readonly Going[];
+    } & FreeSlots)
+  | ({
+      readonly status: "waiting";
+      readonly runs: number;
+      readonly left: readonly LeftIssue[];
+    } & FreeSlots)
+  | ({
+      readonly status: "held";
+      readonly runs: number;
+      readonly keep: number;
+      readonly going: readonly Going[];
+    } & HeldWhy)
+  | ({
+      readonly status: "idle";
+      readonly runs: number;
+      readonly started: readonly [];
+      readonly digest: Digest;
+    } & FreeSlots)
+  | { readonly status: "stopping"; readonly going: readonly Going[] }
+  | { readonly status: "stopped"; readonly digest: Digest };
+
+export type GoodReport = Told & Ending;
+
+const heldWhyOf = (held: HeldLine): HeldWhy =>
+  held.reason === "usage"
+    ? {
+        reason: held.reason,
+        until: held.until,
+        fiveHour: held.fiveHour,
+        sevenDay: held.sevenDay,
+      }
+    : { reason: held.reason, until: held.until };
+
+export const endingOf = (round: {
+  readonly runs: number;
+  readonly free: number;
+  readonly startWait: StartWait | null;
+  readonly stop: Stop | null;
+  readonly held: HeldLine | null;
+  readonly idle: boolean;
+  readonly claimFailed: boolean;
+  readonly going: readonly Going[];
+  readonly waitedFor: readonly Going[];
+  readonly started: readonly Started[];
+  readonly left: readonly LeftIssue[];
+  readonly digest: Digest;
+}): Ending => {
+  const { runs, free, startWait, stop, held, going, started, left, digest } = round;
+  if (stop !== null) {
+    return stop.kind === "stopped"
+      ? { status: "stopped", digest }
+      : { status: "stopping", going: round.waitedFor };
+  }
+  if (held !== null) {
+    return { status: "held", runs, keep: held.keep, ...heldWhyOf(held), going };
+  }
+  if (going.length === 0 && started.length === 0 && left.length > 0 && !round.claimFailed) {
+    return { status: "waiting", runs, free, startWait, left };
+  }
+  return round.idle
+    ? { status: "idle", runs, free, startWait, started: [], digest }
+    : { status: "going", runs, free, startWait, started, left, going };
+};
 
 export type RoundEvents = { readonly started: readonly Started[] } & Events;
 
