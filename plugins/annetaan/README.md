@@ -40,8 +40,8 @@ worktree of its own.
 issue labelled `planned` and blocked by the issues it waits on. It writes no code. From there a planned issue is carried like
 any other: `/annetaan:workflow #<issue>` carries it in one run and one pull request, one commit per task, the merge closes
 the issue, and `/annetaan:cleanup` tidies up after the run. In a repository that turned express mode on, `ex-workflow`
-or a drive of the [drive-issues](../drive-issues/README.md) plugin runs it without you. A run that a drive started may also call `plan-issues` itself, to cut its
-issue into parts that run in parallel.
+or a drive of the [drive-issues](../drive-issues/README.md) plugin runs it without you. A run that a drive started may also cut its
+issue into planned issues that run in parallel.
 
 `cleanup` also tidies up after a `settings` or `.worktreeinclude` proposal.
 
@@ -484,7 +484,7 @@ opus at the same effort. At `standard` the review has one seat; at `high` it has
 dropout: the round goes on with the seats that reported.
 Three agents can run on `agy` when their runner is `agy` (see [The settings file](#the-settings-file)): `annetaan:workflow-design`, in
 `workflow`, `annetaan:workflow-design-reviewer`, in its standalone design review, and `annetaan:issue-planner`, in
-`plan-issues`. `agy` then uses the model of its own settings, not the level's.
+`plan-issues` and in a `workflow` run that cuts its issue. `agy` then uses the model of its own settings, not the level's.
 
 | Agent | Model | Effort | Role |
 | --- | --- | --- | --- |
@@ -492,7 +492,7 @@ Three agents can run on `agy` when their runner is `agy` (see [The settings file
 | `annetaan:workflow-design-reviewer` | opus | medium | design review of a standalone run. reads the issue before the design, then the design and the code, and returns what the design misreads and which of its premises about the code a command shows false. writes no file |
 | `annetaan:workflow-worker` | opus | medium | implementation, one session for the whole run, through each task of the plan in turn. picks the files and steps of each task, shows each acceptance criterion by running it and writes the evidence file |
 | `annetaan:workflow-reviewer` | opus | high | review, one session per seat the level runs, for the whole run: each task, a merge, and for seat a the decisions at the finish. tries to break the change and proves each finding by a run of a probe it wrote |
-| `annetaan:issue-planner` | opus | medium | planning for `plan-issues`. the planned issues, their designs and the waits between them. tries a doubtful point in a throwaway experiment |
+| `annetaan:issue-planner` | opus | medium | planning for `plan-issues`, and for a `workflow` run that cuts its issue. the planned issues, their designs and the waits between them. tries a doubtful point in a throwaway experiment |
 | `annetaan:experience-video-producer` | fable | medium | production for `experience-video`. fills in the cuts, fragments and music of a story, renders it, and checks its frames |
 | `annetaan:pr-humans-writer` | sonnet | medium | one comment for `pr-humans`. reads only the gathered files. drafts how people took part in one pull request |
 | `annetaan:try-it-builder` | opus | medium | one option for `try-it`. builds the smallest page or command that shows it, and changes nothing in the repository |

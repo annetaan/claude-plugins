@@ -9,8 +9,8 @@ The planned issue and its body are in `format.md`, next to this file.
 
 | Skill | What it does |
 | --- | --- |
-| `plan-issues` | designs one initiative or other large request in broad strokes, cuts it into planned issues, and files them, with blocked-by relationships between them, and, for a request that is a roadmap entry, the `Roadmap:` line on one planned issue of the last stage; in a run that a drive started, cuts that run's issue into planned issues that can run in parallel, with no approval |
-| `workflow` | carries one issue, planned or any other, in one run and one pull request that closes it; a run that a drive started may have `plan-issues` cut the issue instead |
+| `plan-issues` | designs one initiative or other large request in broad strokes, cuts it into planned issues, and files them, with blocked-by relationships between them, and, for a request that is a roadmap entry, the `Roadmap:` line on one planned issue of the last stage |
+| `workflow` | carries one issue, planned or any other, in one run and one pull request that closes it; a run that a drive started may cut the issue instead, into planned issues that can run in parallel, with no approval |
 | `ex-workflow` | runs `workflow` in express mode, merges its pull request and cleans up |
 | `cleanup` | runs once the user has merged a run's pull request, and tidies up what the run left behind |
 
@@ -78,7 +78,7 @@ Every comment a skill's main session posts starts with a bold marker, then the t
 | Marker | Posted by |
 | --- | --- |
 | `**[workflow]**` | `workflow`, on the issue of a standalone run: its design, as one comment starting with `**[workflow]** Design` that `issue.sh design` posts and rewrites in place; and one starting with `**[workflow]** Nothing left` that `issue.sh nothing-left` posts before it closes an issue that was cut and has nothing left to build |
-| `**[plan-issues]**` | `plan-issues`, on an issue it cut in an express run: one comment starting with `**[plan-issues]** Cut` that lists the planned issues, which `issue.sh cut` posts and rewrites in place |
+| `**[plan-issues]**` | `workflow`, on an issue that a run a drive started cut: one comment starting with `**[plan-issues]** Cut` that lists the planned issues, which `issue.sh cut` posts and rewrites in place |
 | `**[stopped]**` | any skill that carries an issue, `workflow` in an express run, through `issue.sh stopped`: why the run stops without a merge, or what it asks. The return comment of a drive links the latest one of the run |
 | `**[explain-decision]**` | `explain-decision`, one comment with a picture per open `decision` issue, whose last line `annetaan <plugin version> / explain-decision <version>` names the plugin version and the version of the explanations; one of a newer version replaces it, and the user who runs the skill then has their own older ones deleted |
 

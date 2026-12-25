@@ -95,32 +95,6 @@ const JUDGEMENT_DESIGN: ReadTarget = {
   ],
 };
 
-const PLAN_ISSUES_EXPRESS: readonly ReadTarget[] = [
-  { path: `${PP}/SKILL.md` },
-  { path: `${PP}/express.md` },
-  {
-    path: `${SH}/format.md`,
-    sections: [
-      "Planned issues",
-      "Relationships",
-      "The planned issue body",
-      "Writing bodies",
-      "The roadmap file",
-    ],
-  },
-  { path: `${SH}/between-skills.md`, sections: ["Writing to GitHub"] },
-  {
-    path: `${SH}/judgement.md`,
-    sections: [
-      "What a human is asked",
-      "Assumptions",
-      "Why existing behaviour is there",
-      "Where to split",
-      "No transitional code",
-    ],
-  },
-];
-
 export const ROLES: readonly RoleSpec[] = [
   {
     name: "workflow standalone",
@@ -134,7 +108,7 @@ export const ROLES: readonly RoleSpec[] = [
     ],
     may: [
       { path: `${WF}/express.md` },
-      ...PLAN_ISSUES_EXPRESS,
+      { path: `${WF}/cut.md` },
       { path: `${WF}/ask.md` },
       { path: `${WF}/merge-task.md` },
       { path: `${WF}/recover.md` },
@@ -145,12 +119,7 @@ export const ROLES: readonly RoleSpec[] = [
         sections: ["Commands", "Issues in a report", "Labels", "A question to try"],
       },
     ],
-    notRead: [
-      `${WF}/from-pr.md`,
-      `${WF}/from-resume.md`,
-      `${WF}/roles/work.md`,
-      `${PP}/roles/plan.md`,
-    ],
+    notRead: [`${WF}/from-pr.md`, `${WF}/from-resume.md`, `${WF}/roles/work.md`],
   },
   {
     name: "ex-workflow main",
@@ -165,7 +134,7 @@ export const ROLES: readonly RoleSpec[] = [
       { path: `${SH}/settings.md` },
     ],
     may: [
-      ...PLAN_ISSUES_EXPRESS,
+      { path: `${WF}/cut.md` },
       { path: `${WF}/from-pr.md` },
       { path: `${WF}/merge-task.md` },
       { path: `${WF}/recover.md` },
@@ -177,7 +146,7 @@ export const ROLES: readonly RoleSpec[] = [
       },
       { path: `${SKILLS}/cleanup/SKILL.md`, sections: ["Report to the user"] },
     ],
-    notRead: [`${WF}/ask.md`, `${WF}/from-resume.md`, `${WF}/roles/work.md`, `${PP}/roles/plan.md`],
+    notRead: [`${WF}/ask.md`, `${WF}/from-resume.md`, `${WF}/roles/work.md`],
   },
   {
     name: "workflow from-pr",
@@ -197,6 +166,7 @@ export const ROLES: readonly RoleSpec[] = [
     ],
     notRead: [
       `${WF}/standalone.md`,
+      `${WF}/cut.md`,
       `${WF}/express.md`,
       `${WF}/ask.md`,
       `${WF}/from-resume.md`,
@@ -215,7 +185,7 @@ export const ROLES: readonly RoleSpec[] = [
     may: [
       { path: `${WF}/standalone.md` },
       { path: `${WF}/express.md` },
-      ...PLAN_ISSUES_EXPRESS,
+      { path: `${WF}/cut.md` },
       { path: `${WF}/ask.md` },
       { path: `${WF}/from-pr.md` },
       { path: `${WF}/loop.md` },
@@ -229,7 +199,7 @@ export const ROLES: readonly RoleSpec[] = [
         sections: ["Commands", "Issues in a report", "Labels", "A question to try"],
       },
     ],
-    notRead: [`${WF}/roles/work.md`, `${PP}/roles/plan.md`],
+    notRead: [`${WF}/roles/work.md`],
   },
   {
     name: "plan-issues main",
@@ -259,7 +229,7 @@ export const ROLES: readonly RoleSpec[] = [
         ],
       },
     ],
-    notRead: [`${PP}/express.md`, `${PP}/roles/plan.md`],
+    notRead: [`${PP}/roles/plan.md`],
   },
   {
     name: "design",

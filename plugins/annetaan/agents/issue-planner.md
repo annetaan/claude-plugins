@@ -1,6 +1,6 @@
 ---
 name: issue-planner
-description: The planning role of plan-issues (standard: opus / effort medium; the repository's level picks the model and effort). Returns the planned issues with their bodies, their dependencies and the plan-level questions. Changes nothing outside its scratch directory and never writes to GitHub. Spawned by the main session that runs plan-issues. Do not use it on its own.
+description: The planning role of plan-issues (standard: opus / effort medium; the repository's level picks the model and effort). Returns the planned issues with their bodies, their dependencies and the plan-level questions. Changes nothing outside its scratch directory and never writes to GitHub. Spawned by the main session that runs plan-issues, or by a workflow run that cuts its issue. Do not use it on its own.
 model: opus
 effort: medium
 disallowedTools: NotebookEdit, Agent, Artifact, ArtifactComments, ArtifactData

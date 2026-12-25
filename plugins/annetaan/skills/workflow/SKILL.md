@@ -5,7 +5,7 @@ description: Runs one implementation end to end: design and a plan of tasks, the
 
 # workflow
 
-**A run is an ordered plan of tasks.** The design session writes the design and `<WORKDIR>/plan.md`, the tasks in order, each one a reviewer can judge without reading the others, and a request with nothing to gain from a split is a plan of one task. One implementation session implements the tasks in order, the review rounds read each task on its own, and each approved task becomes one commit (`loop.md`). A request too large for one review is carried as several tasks in one run and one pull request. Only a drive's run may hand its issue to `plan-issues` instead, when parts of it can run in parallel (**A cut, or nothing left** in `standalone.md`).
+**A run is an ordered plan of tasks.** The design session writes the design and `<WORKDIR>/plan.md`, the tasks in order, each one a reviewer can judge without reading the others, and a request with nothing to gain from a split is a plan of one task. One implementation session implements the tasks in order, the review rounds read each task on its own, and each approved task becomes one commit (`loop.md`). A request too large for one review is carried as several tasks in one run and one pull request. Only a drive's run may cut its issue instead, into parts that can run in parallel (`cut.md`).
 
 You are the main session, and you are the **orchestrator.** Sub-agents design, implement and review. You pass work between them and you are the only window onto the human.
 
@@ -27,7 +27,7 @@ A request to resolve a conflict is a request to do it: never answer it with a re
 
 **`<plugin>` below means `$FLOW/../..`**, the plugin's directory. Write it as the real absolute path with the `..` collapsed.
 
-Parts of this skill live in files next to this one, named by their bare name from here on: `$FLOW/merge-task.md`, `$FLOW/from-pr.md`, `$FLOW/from-resume.md`, `$FLOW/worktree.md`, `$FLOW/finish.md`, `$FLOW/standalone.md`, `$FLOW/loop.md`, `$FLOW/recover.md`.
+Parts of this skill live in files next to this one, named by their bare name from here on: `$FLOW/merge-task.md`, `$FLOW/from-pr.md`, `$FLOW/from-resume.md`, `$FLOW/worktree.md`, `$FLOW/finish.md`, `$FLOW/standalone.md`, `$FLOW/cut.md`, `$FLOW/loop.md`, `$FLOW/recover.md`.
 
 The scripts are `<plugin>/scripts/<name>.sh`, written by their bare name in this skill's files (`flow.sh`,
 `worktree.sh`, `settings.sh`, `include.sh`, `issue.sh`, `cleanup.sh`, `agy-agent.sh`), with `<WT>` and every file they
@@ -94,7 +94,8 @@ They ship with this plugin, as do `annetaan:workflow-design` for the design sess
 `level` of `run.json`: a seat's from `seats.<seat>`, the decisions' from `seats.a`, and any other call's from its
 agent's `agents.<agent>`. A call whose prompt is written by hand, a fresh design session's turn under **Sending to
 the design session**, takes them from
-`agents.workflow-design` of the `settings.sh show` JSON (**The settings**), which `flow.sh status <WT>` prints too.
+`agents.workflow-design` of the `settings.sh show` JSON (**The settings**), which `flow.sh status <WT>` prints too,
+and the planner of `cut.md` from `agents.issue-planner` there.
 
 **Seat `b` that cannot start**, at the level that runs it (a weekly limit, a rate limit, the model is unavailable), is
 spawned again as `<plugin>/shared/settings.md` says, as `annetaan:workflow-reviewer` with the same prompt file and the
@@ -210,7 +211,7 @@ files of `<WORKDIR>`, each with one writer.
 | --- | --- | --- |
 | `<WORKDIR>/run.json` | `flow.sh begin`, `flow.sh design-session` for its `designSession`, and `begin`, `design-session`, `prompt`, `seats`, `round` and `record` for its `phases` | once, at **Begin**, its `designSession` when the design session starts, and its `phases` when a phase starts or ends |
 | `<WORKDIR>/design.md` | the design session | **Design** in `standalone.md`, and again when the answers come back |
-| `<WORKDIR>/nothing-left.md` | the design session | in place of the design, when nothing is left of an issue that was cut (**A cut, or nothing left** in `standalone.md`) |
+| `<WORKDIR>/nothing-left.md` | the design session | in place of the design, when nothing is left of an issue that was cut (**Nothing left** in `standalone.md`) |
 | `<WORKDIR>/plan.md` | the design session | with the design, and again when **When the plan breaks** in `loop.md` redraws the remaining tasks |
 | `<WORKDIR>/detail/task-<k>.md` | the design session | task 1 with the design, each later task during the commit of the task before (**Commit** in `loop.md`) |
 | `<WORKDIR>/design-review.md` | the main session, from the design reviewer's answer | standalone: once, in **Design review** in `standalone.md` |

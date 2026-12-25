@@ -104,7 +104,7 @@ const RETIRED: ReadonlyMap<string, ReadonlySet<string>> = new Map([
       "plugins/annetaan/shared/format.md",
       "plugins/drive-issues/README.md",
       "plugins/drive-issues/skills/drive/model/README.md",
-      "plugins/annetaan/skills/plan-issues/express.md",
+      "plugins/annetaan/skills/workflow/cut.md",
     ]),
   ],
   ["parent issue", anywhere],

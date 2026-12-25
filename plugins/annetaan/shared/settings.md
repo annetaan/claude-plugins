@@ -30,5 +30,5 @@ whether `<level>` comes from the args.
    entry it was spawned from is not null, spawn it again with the same prompt and `fallback`'s `model` and `effort`.
    With a null `fallback`, the failure is handled as the skill says for that agent.
 7. **Running an agent on agy.** `workflow-design` in `workflow`, `workflow-design-reviewer` in its standalone design
-   review, and `issue-planner` in `plan-issues` start by their runner, `runners.<role>`, as
+   review, and `issue-planner` in `plan-issues` and in the cut of a `workflow` run start by their runner, `runners.<role>`, as
    `<plugin>/scripts/agy-agent.sh --help` says, with the `<dir>` the skill names.

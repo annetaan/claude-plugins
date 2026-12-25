@@ -267,7 +267,7 @@ the findings still open. `ex-workflow` merges no draft.
 
 A run that a drive of the [drive-issues](../../../drive-issues/README.md) plugin started may also hand its issue over.
 When the design session finds
-parts that can run in parallel, [plan-issues](../plan-issues/SKILL.md) files them as planned issues without an approval,
+parts that can run in parallel, the planner of [plan-issues](../plan-issues/SKILL.md) cuts them into planned issues, the run files these without an approval,
 the issue waits for them, and the run ends with nothing to merge. The next run on the issue, once they are merged,
 builds what is left, or closes the issue with the evidence when nothing is. A run you start with
 `/annetaan:workflow` never cuts its issue.
@@ -326,6 +326,9 @@ work-reports/2026-09-19-1346-a1b2c3d/
                  by flow.sh lint
   detail/        task-<k>.md, what has to hold for task k against the code the earlier tasks left, written by the
                  design session: task 1 with the design, each later one while the task before it is committed
+  cut/           in a run that cuts its issue: PI<j>.md, the body of each planned issue, and cut.json, the plan
+                 issue.sh cut reads, and on agy prompt.md and reply-<i>.md, the turns to the planner, written by the
+                 main session
   design-review.md the design reviewer's review of a standalone run's design, written by the main session
   checks.md      the check wanted: lines of the commit reports, written by the main session
   restarts.md    one line each time the implementation session's context ran out, written by the main session
@@ -348,7 +351,8 @@ work-reports/2026-09-19-1346-a1b2c3d/
   drafts/        the draft of each round file, under the round file's name, written by flow.sh verify from the reruns,
                  and the judgement of each round, `<scope>-round-<r>-judgement.md`, written by the main session, or by
                  flow.sh verify when the round holds nothing to judge
-  scratch/       throwaway files: design/ of the design session, work/ of the implementation session
+  scratch/       throwaway files: design/ of the design session, work/ of the implementation session,
+                 plan/ of the planner of a cut
   before.png     before and after, when the change shows on screen
   after.png
 ```
@@ -426,6 +430,7 @@ In the pull request the before and after sit side by side, and a portrait shot i
 | `SKILL.md` | the procedure for the orchestrator, which is the main session: which file each of the three entries reads, **Begin**, the run's files, the agents, the prompts and the rules every entry shares |
 | `standalone.md` | the standalone run: design, the open questions and the start message, the branch, bringing the base in, recording a stop in `IMPOSSIBLE.md` and the report |
 | `express.md` | what an express run does in place of the base question, the `.worktreeinclude` questions, the open questions, the round cap and the question after a stop |
+| `cut.md` | how a run that a drive started has its issue cut into planned issues and files them, with no approval |
 | `ask.md` | what a run with `decisions: ask` does: the open questions, the `Decision:` findings asked in review, no decision issues, and the report |
 | `loop.md` | the loop every entry runs: implement, review, respond, commit, a broken design and the round cap |
 | `from-pr.md` | resolving the conflicts of a pull request that is already open |
