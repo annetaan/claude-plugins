@@ -197,6 +197,11 @@ const REASONS: readonly Exclude<LintCode, "name">[] = [
 
 export const isScope = (text: string): text is Scope => SCOPE_NAME.test(text);
 
+export const noSuchScope = (word: string): string => `no such scope: ${word}`;
+
+export const taskNumber = (scope: Scope): number | null =>
+  scope === "merge" ? null : Number(scope.slice("task-".length));
+
 const baseName = (key: string): string => key.slice(key.lastIndexOf("/") + 1);
 
 export const words = (text: string): readonly string[] => {

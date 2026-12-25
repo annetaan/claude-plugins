@@ -84,6 +84,7 @@ export const TIERS: Readonly<Record<string, Tier>> = {
   "planned-issue-lint.test.ts": "full",
   "planned-issue-roadmap.test.ts": "full",
   "planned-issue-view.test.ts": "ci",
+  "prompt-kinds.test.ts": "ci",
   "prompt-template.test.ts": "ci",
   "proposal.test.ts": "ci",
   "race-clone-fetch.test.ts": "verify",
