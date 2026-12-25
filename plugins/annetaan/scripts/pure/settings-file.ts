@@ -113,9 +113,6 @@ const parseRunners = (
   fields: ReadonlyMap<string, string>,
   entries: readonly (readonly [string, string])[],
 ): { readonly runners: Runners; readonly unknownRoles: readonly string[] } | string => {
-  if (fields.has("runner")) {
-    return "runner is replaced by runners";
-  }
   if ((fields.get("runners") ?? "") !== "") {
     return "runners must be a role mapping";
   }
@@ -197,7 +194,6 @@ const mergeResolverOf = (entries: Entries): string | null => {
 const SETTINGS_SKILL_KEYS: ReadonlySet<string> = new Set([
   "level",
   "runners",
-  "runner",
   "express",
   "decisions",
   "evaluated",

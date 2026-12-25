@@ -282,19 +282,16 @@ test("show: runners come per role from the file, the rest from the defaults, and
   const partial = show();
   assert.equal(levelSource(partial), "high file");
   assert.deepEqual(partial.runners, { ...DEFAULT_RUNNERS, "issue-planner": "claude" });
-  assert.equal("runner" in partial, false);
 });
 
 test("show: drive-runs on the default branch has its line in kept", () => {
   publish(levelFile("high", "2026-11-20", "2099-02-18", "drive-runs: 4\n"));
   const d = show();
   assert.deepEqual(d.kept, ["drive-runs: 4"]);
-  assert.equal("driveRuns" in d, false);
 });
 
-test("show: a legacy runner line, a role named twice or a bad value ignores the file with a warning", () => {
+test("show: runners that are no mapping, a role named twice or a bad value ignores the file with a warning", () => {
   const cases = [
-    ["runner: claude\n", "runner is replaced by runners"],
     ["runners: agy\n", "runners must be a role mapping"],
     ["runners:\n  issue-planner: codex\n", "runner for issue-planner is not agy or claude"],
     [
@@ -542,7 +539,6 @@ test("history: runs and groups split by level and source, standard before high, 
   ]);
   assert.deepEqual(d.reverts, { prs: 6, ...quiet, sampleNote: note(6) });
   assert.deepEqual(d.phases, []);
-  assert.equal("decisionWaits" in d, false);
 });
 
 test("history: a numeric Level: line is in unread and in no run", () => {

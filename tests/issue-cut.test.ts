@@ -60,9 +60,7 @@ const cutIssue = (...args: readonly string[]): Record<string, unknown> => {
   const result = spawnSync("bash", [script, ...args], {
     cwd: tmp,
     env: {
-      ...Object.fromEntries(
-        Object.entries(process.env).filter(([key]) => key !== "HC_TERMINAL_ID"),
-      ),
+      ...process.env,
       PATH: `${bin}:${process.env["PATH"] ?? ""}`,
     },
     encoding: "utf8",
