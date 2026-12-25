@@ -165,6 +165,10 @@ const decided = (decisions = "issue"): string => {
 echo "$PWD $*" >> '${fake}/gh.log'
 case "$1 $2" in
   "label create")
+    if [ -e '${fake}/fail-label' ]; then
+      echo "HTTP 403: no access" >&2
+      exit 1
+    fi
     if grep -qxF -- "$3" '${fake}/labels'; then
       echo "label with name \\"$3\\" already exists; use \\\`--force\\\` to update its color and description" >&2
       exit 1
@@ -341,6 +345,21 @@ test("decisions: a missing Area: question entry stops malformed with questions b
   d = filing();
   assert.equal(d.status, "ok");
   assert.equal(flowJson("lint", join(W, "decisions.md")).ok, true);
+});
+
+test("decisions: a label that cannot be created stops gh and files no issue", () => {
+  const W = decided();
+  decisionsFile(join(W, "decisions.md"));
+  writeFileSync(join(fake, "fail-label"), "");
+  const d = filing();
+  assert.deepEqual([d.status, d.reason], ["stop", "gh"]);
+  assert.equal(
+    d.message,
+    "cannot create the label decision: HTTP 403: no access; filed before: none",
+  );
+  assert.equal(lines(ghLog()).length, 1, ghLog());
+  assert.match(ghLog(), /label create decision /u);
+  assert.ok(!existsSync(join(W, "decisions.json")), "a failed label wrote decisions.json");
 });
 
 test("decisions: a failed gh call stops gh, and the next run files only the rest", () => {

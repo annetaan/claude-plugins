@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { codesOf } from "./lint-codes.ts";
-import { LABELS } from "../plugins/annetaan/scripts/issue.ts";
+import { LABELS } from "../plugins/annetaan/scripts/pure/github-issue.ts";
 import { cutComment, cutStanceOf, readCutMark } from "../plugins/annetaan/scripts/pure/cut.ts";
 
 const script = join(import.meta.dirname, "../plugins/annetaan/scripts/issue.sh");
