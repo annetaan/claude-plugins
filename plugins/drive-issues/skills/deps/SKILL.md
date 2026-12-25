@@ -49,7 +49,7 @@ interpreter in front. `deps.sh --help` gives the details.
   whatever else it carries. Only a person moves one on. An issue a hold blocks, directly or through open blockers,
   waits on the user. The user holds an issue back by blocking it by an `ask` issue, and closes the `ask` issue once
   answered.
-- **The record**: one comment per judged issue that starts with `**[ex-deps]** Dependencies`. It says what the
+- **The record**: one comment per judged issue that starts with `**[deps]** Dependencies`. It says what the
   judgement was made from, the files the issue changes and how much of each, the issues it needs first and why, the
   edges this skill drew, and the edges a person removed, which stay off until the title or body of either issue
   changes. A run that judges an issue only for its label keeps them off. A file with nothing after its path changes in a
@@ -71,7 +71,7 @@ interpreter in front. `deps.sh --help` gives the details.
   A drive of another plugin version can read a text as not judged that a run reads as judged, and `Stale` counts
   nothing then. So each drive also counts its own starts, and stops after 2 for one text.
   Every run judges every stale issue, whatever its count.
-- **The lock** is one comment on the dashboard, `**[ex-deps]** Lock: <login> (updated <time>, plugin <version>)`. A run
+- **The lock** is one comment on the dashboard, `**[deps]** Lock: <login> (updated <time>, plugin <version>)`. A run
   posts it, refreshes it after each call of the judge, and deletes it when the run ends, whatever the end. It lapses 10
   minutes after its last refresh, so a run whose machine stopped holds no one back for longer. The judge gets 8 minutes
   in all, less than that. One run holds the lock at a time, whether a person started it or `drive` did, also among

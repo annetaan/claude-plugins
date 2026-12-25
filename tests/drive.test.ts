@@ -659,13 +659,13 @@ const saveFake = (value: FakeState): void => {
 const queueIssue = (number: number, more: Partial<FakeIssue> = {}): FakeIssue =>
   plain(number, { title: "drive queue dashboard", labels: ["queue-dashboard"], ...more });
 
-const DEPS_LOCK = "**[ex-deps]** Lock: ";
+const DEPS_LOCK = "**[deps]** Lock: ";
 
 const lockNotes = (): readonly Note[] =>
   fakeState().notes.filter((n) => n.body.startsWith(DEPS_LOCK) || / lock: /u.test(n.body));
 
 const heartbeatOf = (login: string): Note | undefined =>
-  fakeState().notes.find((n) => n.login === login && n.body.startsWith("**[ex-drive]** Machine: "));
+  fakeState().notes.find((n) => n.login === login && n.body.startsWith("**[drive]** Machine: "));
 
 const note = (
   id: number,
@@ -2532,7 +2532,7 @@ test("a round returns a stopped run with a comment, ask, and no assignee or driv
   const posted = fakeState().notes.filter((n) => n.issue === 5);
   assert.equal(posted.length, 1);
   const body = posted[0]?.body ?? "";
-  assert.ok(body.startsWith("**[ex-drive]** Returned: the run stopped."));
+  assert.ok(body.startsWith("**[drive]** Returned: the run stopped."));
   assert.match(body, /^- https:\/\/github\.com\/o\/r\/pull\/50 \(draft\)$/mu);
   assert.doesNotMatch(body, /Do you want to proceed/u);
   assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [[], ["ask"]]);
@@ -2601,7 +2601,7 @@ test("a return comment holds nothing of the terminal", () => {
       argv: ["claude", "--session-id", SESSION, "--", "/annetaan:ex-workflow https://x/5"],
     });
     assert.deepEqual(body.split("\n\n").slice(0, 3), [
-      "**[ex-drive]** Returned: the run stopped.",
+      "**[drive]** Returned: the run stopped.",
       sentences[outcome],
       `To open the run's session, run \`claude --resume ${SESSION}\` in this repository's clone on the machine that ran it.`,
     ]);
@@ -2867,7 +2867,7 @@ test("a round reopens a closed dashboard and closes a duplicate", () => {
   const closed = serveAsked();
   assert.ok(
     ghLines(closed.calls).includes(
-      "issue close 61 --reason not planned --comment **[ex-drive]** Closed as a duplicate of #60.",
+      "issue close 61 --reason not planned --comment **[drive]** Closed as a duplicate of #60.",
     ),
   );
   assert.equal(issueNow(61)?.state, "CLOSED");
@@ -3037,7 +3037,7 @@ const hubIssues = (): FakeIssue[] =>
   judged([plain(5), plain(6), plain(7), dashboardIssue(50)], HUB_FILES);
 
 const readyOn = (id: number, issue: number, agoMs: number, login = ME): Note =>
-  note(id, 70, login, `**[ex-drive]** Ready: #${issue}`, agoMs);
+  note(id, 70, login, `**[drive]** Ready: #${issue}`, agoMs);
 
 const readyNotes = (queue = 70): readonly (readonly [number, string])[] =>
   fakeState()
@@ -3045,7 +3045,7 @@ const readyNotes = (queue = 70): readonly (readonly [number, string])[] =>
     .map((n) => [n.id, n.body] as const);
 
 const readyIssues = (queue = 70): readonly string[] =>
-  readyNotes(queue).map(([, body]) => body.replace("**[ex-drive]** Ready: ", ""));
+  readyNotes(queue).map(([, body]) => body.replace("**[drive]** Ready: ", ""));
 
 const queueRows = (queue = 70): readonly string[] =>
   (issueNow(queue)?.body ?? "").split("\n").filter((line) => line.startsWith("- "));
@@ -3120,14 +3120,14 @@ test("an issue whose text changed keeps its Ready comment and its row until deps
     depsDashboardIssue(60),
   ]);
   serveAsked();
-  assert.deepEqual(readyNotes()[0], [5, "**[ex-drive]** Ready: #5"]);
+  assert.deepEqual(readyNotes()[0], [5, "**[drive]** Ready: #5"]);
   assert.match(queueRows()[0] ?? "", /^- #5 Issue 5 /u);
 });
 
 test("a round keeps the oldest of the Ready comments two drives posted for one issue", () => {
   queued([readyOn(6, 5, 60_000), readyOn(5, 5, 120_000, "rival")]);
   serveAsked();
-  assert.deepEqual(readyNotes(), [[5, "**[ex-drive]** Ready: #5"]]);
+  assert.deepEqual(readyNotes(), [[5, "**[drive]** Ready: #5"]]);
 });
 
 test("a drive that goes on after another one stopped keeps its Ready comment", () => {
@@ -3136,7 +3136,7 @@ test("a drive that goes on after another one stopped keeps its Ready comment", (
     readyOn(5, 5, 3 * 3_600_000, "rival"),
   ]);
   assert.deepEqual(startedIssues(serveAsked().out), [6, 7]);
-  assert.deepEqual(readyNotes(), [[5, "**[ex-drive]** Ready: #5"]]);
+  assert.deepEqual(readyNotes(), [[5, "**[drive]** Ready: #5"]]);
 });
 
 test("a Ready comment that cannot be written does not fail the round", () => {
@@ -3194,7 +3194,7 @@ test("a round opens a closed queue dashboard again with its Ready comments", () 
   });
   serveAsked();
   assert.equal(issueNow(70)?.state, "OPEN");
-  assert.deepEqual(readyNotes(), [[5, "**[ex-drive]** Ready: #5"]]);
+  assert.deepEqual(readyNotes(), [[5, "**[drive]** Ready: #5"]]);
   assert.match(queueRows()[0] ?? "", /^- #5 Issue 5 /u);
 });
 
@@ -3545,7 +3545,7 @@ test("a round edits its machine comment before it reads the comments and then th
   assert.ok(!known.some((line) => line.includes("\nTaking over: ")));
   afterDeps({ issues });
   const first = ghLines(serveAsked().calls);
-  const post = "api repos/o/r/issues/50/comments -f body=**[ex-drive]** Machine: me";
+  const post = "api repos/o/r/issues/50/comments -f body=**[drive]** Machine: me";
   inOrder(orderOf(first, post));
   assert.equal(first.filter((line) => line.startsWith(post)).length, 1);
   assert.ok(first.some((line) => line.startsWith(`${edit}${heartbeatOf(ME)?.id} `)));
@@ -3911,7 +3911,7 @@ const stoppedRun = (more: Partial<Parameters<typeof setup>[0]> = {}): void => {
   });
 };
 
-const RETURN = "**[ex-drive]** Returned: the run stopped.";
+const RETURN = "**[drive]** Returned: the run stopped.";
 
 test("a return whose ask edit failed once keeps its tab, goes on, and posts its comment once", () => {
   stoppedRun({ notes: [note(7, 5, ME, RETURN, 3_600_000), note(8, 5, "rival", RETURN, 1_000)] });
@@ -4650,7 +4650,7 @@ test("cleaning a lost run closes its pull request, deletes its branches and work
   assert.equal(hasLocal("feat/own"), false);
   assert.ok(
     ghLines(second.calls).includes(
-      "pr close 9 --comment **[ex-drive]** Closed: another machine runs #5 now.",
+      "pr close 9 --comment **[drive]** Closed: another machine runs #5 now.",
     ),
   );
   assert.deepEqual(writesTo([...first.calls, ...second.calls], 5), []);
@@ -4908,7 +4908,7 @@ const labelEvent = (event: string, actor: string, more: Partial<LabelEvent> = {}
 const LOST_RETURN: readonly LabelEvent[] = [
   labelEvent("assigned", ME),
   labelEvent("labeled", ME, { label: "driving" }),
-  labelEvent("commented", "rival", { body: "**[ex-drive]** Returned: the run stopped." }),
+  labelEvent("commented", "rival", { body: "**[drive]** Returned: the run stopped." }),
   labelEvent("commented", "ann", { body: "hello" }),
   labelEvent("labeled", "rival", { label: "ask" }),
   labelEvent("unlabeled", "rival", { label: "driving" }),
@@ -6309,7 +6309,7 @@ test("an issue with two registered labels comes back with ask and one comment", 
     });
     const first = serveAsked();
     const comment = renderAmbiguousComment(BOTH);
-    assert.ok(comment.startsWith("**[ex-drive]** Labels: "), comment);
+    assert.ok(comment.startsWith("**[drive]** Labels: "), comment);
     assert.match(comment, /`bug` and `docs`[^]*remove the others, then remove the `ask` label/u);
     assert.deepEqual(promptsIn(first.calls), []);
     assert.deepEqual(notesOn(5), [comment]);
@@ -6486,14 +6486,14 @@ test("a machine without the skill leaves the issue and says so", () => {
         dashboardIssue(50),
         queueIssue(61),
       ]),
-      notes: [note(2, 61, "rival", "**[ex-drive]** Ready: #5", 60_000)],
+      notes: [note(2, 61, "rival", "**[drive]** Ready: #5", 60_000)],
       skillPlugins: ACME_WITHOUT_DOCS,
     });
     for (const starts of [[`/acme:fix ${issueUrl(6)}`], []]) {
       const got = serveAsked();
       assert.deepEqual(promptsIn(got.calls), starts);
       assert.deepEqual(writesTo(got.calls, 5), []);
-      assert.ok(notesOn(61).includes("**[ex-drive]** Ready: #5"));
+      assert.ok(notesOn(61).includes("**[drive]** Ready: #5"));
       assert.match(
         reportOf(got.out),
         /^- This machine does not have the skill "acme:docs", .*: https:\/\/github\.com\/o\/r\/issues\/5$/mu,

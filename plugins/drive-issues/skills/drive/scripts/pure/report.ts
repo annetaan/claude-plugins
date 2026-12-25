@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { MacSleep } from "../../../../scripts/pmset.ts";
 import type { AgentState } from "./drive-terminal.ts";
 import type { Percent } from "../../../../scripts/pure/room.ts";
+import { DRIVE_MARKER } from "../../../../scripts/pure/comment-markers.ts";
 import { SETTINGS_PATH } from "../../../../scripts/pure/settings-file.ts";
 import { DEPS_TRIES } from "../../../../scripts/pure/deps-dashboard.ts";
 import { waitsForOf, type Needs } from "./dashboard.ts";
@@ -266,7 +267,7 @@ const closedLine = (closed: Listing): string =>
 const returnedLine = (returned: Returned): string =>
   [
     `- Handed back the run${onIssue(returned)} with the label ask: ${OUTCOMES[returned.outcome]}.`,
-    "  Read the **[ex-drive]** comment on it, update the issue and remove ask to give it back to the drives.",
+    `  Read the ${DRIVE_MARKER} comment on it, update the issue and remove ask to give it back to the drives.`,
   ].join("\n");
 
 const supersededLine = (superseded: Listing): string =>

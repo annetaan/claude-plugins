@@ -141,7 +141,7 @@ const event = (name: string, actor: string | null, more: Partial<LabelEvent> = {
   ...more,
 });
 
-const RETURNED = event("commented", "rival", { body: "**[ex-drive]** Returned: the run stopped." });
+const RETURNED = event("commented", "rival", { body: "**[drive]** Returned: the run stopped." });
 const ask = (actor: string | null): LabelEvent => event("labeled", actor, { label: "ask" });
 
 test("askOfLostReturn holds for an ask another login added right after its return comment", () => {
@@ -165,6 +165,6 @@ test("askOfLostReturn fails for every other ask", () => {
   for (const events of cases) {
     assert.equal(askOfLostReturn(events, ME), false, JSON.stringify(events));
   }
-  const mine = event("commented", ME, { body: "**[ex-drive]** Returned: mine." });
+  const mine = event("commented", ME, { body: "**[drive]** Returned: mine." });
   assert.equal(askOfLostReturn([mine, ask(ME)], ME), false);
 });

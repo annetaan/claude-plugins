@@ -89,8 +89,8 @@ its runs through and then ends by itself.
   issue into planned issues, when it handed the stopped run back on its issue, or when another machine or
   person holds the issue now or is taking it over.
 - On GitHub the drive writes only its claims, the `drive-dashboard` issue's body and its own machine comment there, the
-  `queue-dashboard` issue's body and the `**[ex-drive]** Ready:` comments there, a stopped run's return comment and
-  labels, and on an issue with two or more labels of `skills` one `**[ex-drive]** Labels:` comment and `ask`. It writes
+  `queue-dashboard` issue's body and the `**[drive]** Ready:` comments there, a stopped run's return comment and
+  labels, and on an issue with two or more labels of `skills` one `**[drive]** Labels:` comment and `ask`. It writes
   nothing on an issue another machine or person holds, except that comment and `ask` on an issue of a silent machine, and
   that it takes `driving` off an issue labelled `doing`. It takes your account and `driving` off an issue it holds and
   has no run on when it carries two or more labels of `skills` or its skill is not installed on this machine. On an issue

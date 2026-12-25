@@ -1,6 +1,6 @@
-export const DRIVE_MARKER = "**[ex-drive]**";
+export const DRIVE_MARKER = "**[drive]**";
 
-export const DEPS_MARKER = "**[ex-deps]**";
+export const DEPS_MARKER = "**[deps]**";
 
 export const DEPS_LOCK_PREFIX = `${DEPS_MARKER} Lock: `;
 

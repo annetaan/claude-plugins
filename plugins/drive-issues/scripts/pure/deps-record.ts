@@ -34,7 +34,7 @@ export type Fingerprinted = {
 const HEADINGS = [
   "Files it changes:",
   "Needs first:",
-  "Blocked by ex-deps:",
+  "Blocked by deps:",
   "Kept off by a person:",
 ] as const;
 

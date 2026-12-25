@@ -61,7 +61,7 @@ so that more runs fit side by side, then by number.
 Which skill that is comes from the `skills` list of the [settings file](#the-settings-file). It needs the list: without
 it no drive opens, and one that runs stops. With one entry it is that entry's skill, and with more it is the one whose
 label the issue carries. An issue that carries the labels of two or more entries comes back to you: the drive posts one
-`**[ex-drive]** Labels:` comment that names them, and adds `ask`. It starts no deps for an issue it hands back this way.
+`**[drive]** Labels:` comment that names them, and adds `ask`. It starts no deps for an issue it hands back this way.
 Keep one of them, remove the others and then `ask`, and the drive starts the skill of the one you kept. When it still
 carries several once you remove `ask`, `ask` comes back, with no second comment while nobody has commented since. A run
 that already goes is not touched when labels or the list change. When the skill of an issue is not installed on this
@@ -110,7 +110,7 @@ turn ended, or the time a hold for usage ends came. A run that ends its turn aft
 cleaned up, unless the issue is assigned to another account by then: the drive closes its tab. A run that cut its issue
 ends with the issue open: the drive takes your account and `driving` off it, closes the tab and writes nothing else on
 it. Any other run that asks a question, stops on an error, ends with its issue open, or whose Claude Code exits is
-handed back to you on its issue. When the issue is still yours, the drive posts one `**[ex-drive]**` comment there with
+handed back to you on its issue. When the issue is still yours, the drive posts one `**[drive]**` comment there with
 which kind of stop it was, such as a question, a permission prompt or the usage limit, the open pull requests, a link to
 the run's own `**[stopped]**` comment, and the `claude --resume` command that opens its session. In that comment the run
 says what it needs from you: the questions nobody answered, the review findings left open, or why it stopped with no
@@ -156,7 +156,7 @@ not an installed copy, which newer version a drive needs and why it starts nothi
 drive lacks, and that a drive is stopping and what it waits for, or has stopped. A second one, labelled
 `queue-dashboard`, lists the issues that are ready and not started, the longest wait first, each with the time its wait
 began. A wait goes on while the drives are stopped, hold for usage or are full, and ends when a run starts on the issue
-or it can start no more, such as when another issue blocks it or you take it. It is one `**[ex-drive]** Ready: #<n>`
+or it can start no more, such as when another issue blocks it or you take it. It is one `**[drive]** Ready: #<n>`
 comment there: when you delete one, the wait begins again. The drive creates both issues, or opens them again when
 someone closed them, and edits their bodies whenever they changed. It keeps one of each: when several are open, the
 lowest number stays and the drive closes the others.
@@ -233,7 +233,7 @@ true to what each one needs merged first, and records the files each one changes
 judge, a Claude session of its own on opus, that reads each issue whose text changed since its last judgement, and the
 code at origin's default branch. The command checks the answer, such as that each section the judge names is in the
 file, and sends what is wrong back once. It records what the judge found in one
-`**[ex-deps]** Dependencies` comment per issue, draws the edges that follow from the needs, and lists what it added
+`**[deps]** Dependencies` comment per issue, draws the edges that follow from the needs, and lists what it added
 and removed and the issues that wait on you. An issue it could not judge keeps its old record and is named with the
 reason, and the others are written all the same. Run again with nothing changed, it starts no judge and changes no
 edge, record or label.
@@ -258,7 +258,7 @@ Its body shows the state the last run that ended well left: what each issue need
 likely to conflict, and the issues not judged yet, or still without the label they need, with how often a run
 tried and what went wrong
 the last time, as far as the body has room. Its line `Last run:` says who ran it, when, at which commit and with which
-plugin version. A run holds a lock there, one `**[ex-deps]** Lock: <login>` comment, which also names the plugin
+plugin version. A run holds a lock there, one `**[deps]** Lock: <login>` comment, which also names the plugin
 version, from its read to its last write, so one deps run works at a time, whether you started it or a drive did. A
 run that finds the lock held stops, naming who holds it and when it lapses, and writes nothing. A run deletes its lock
 when it ends; the lock of a run whose machine stopped lapses 10 minutes after its last refresh. The judge gets 8
@@ -415,7 +415,7 @@ Each member of a team can run one drive, in their own clone on their own machine
 gh logged in there; two drives on one account are not supported. The drives build no server and share no file: what they
 share lives on GitHub, on the `drive-dashboard` issue, which also shows by whom each issue is in progress, and on the
 `queue-dashboard` issue, whose waits belong to no machine and outlast the drive that wrote them. Each machine keeps one
-`**[ex-drive]** Machine: <login>` comment on the `drive-dashboard` issue with its plugin version, the newer one it
+`**[drive]** Machine: <login>` comment on the `drive-dashboard` issue with its plugin version, the newer one it
 needs, whether it is stopping or has stopped, the skills of the [settings file](#the-settings-file) that are not
 installed on it, its runs, the issues they work on, its free slots, the issues it left to
 other members, and the member's 7-day usage window, the spare first, then the values it is computed from: how many
@@ -488,8 +488,8 @@ of `scripts/pure/` those import. A mismatch prints a `Replay:` command that runs
 ## Coming from `/annetaan:ex-drive`
 
 `/annetaan:ex-drive` and `/annetaan:ex-deps` of the annetaan plugin are now `/drive-issues:drive` and
-`/drive-issues:deps`. What they wrote on GitHub stays as it is: the labels, the comments, the blocked-by relationships
-and the three dashboards carry over, and no issue is judged again because of the move.
+`/drive-issues:deps`. The labels, the blocked-by relationships and the three dashboards they left on GitHub carry over.
+Their comments are not read, so deps judges each open issue again.
 
 **End the old drive before you start the new one.** The new drive neither sees nor ends a terminal the old one opened,
 and two drives on one account would take each other's issues.
@@ -503,5 +503,6 @@ and two drives on one account would take each other's issues.
    request, then remove the four keys from the old file. `merge-resolver` itself stays there.
 4. The members start `/drive-issues:drive`.
 
-A drive of a member who still runs the old plugin starts nothing once a new one has written on GitHub, because it reads
-the version of drive-issues as a newer one of its own.
+A drive of a member who still runs the old plugin does not see the comments of a new drive. It starts nothing more only
+once a deps run of the new plugin has finished, because it reads the version of drive-issues on the `deps-dashboard`
+issue as a newer one of its own.

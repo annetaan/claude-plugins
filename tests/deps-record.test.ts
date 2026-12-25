@@ -27,7 +27,7 @@ const full: DepsRecord = {
 
 test("render and parse give back the same record", () => {
   const text = renderRecord(full);
-  assert.ok(text.startsWith("**[ex-deps]** Dependencies\n\nJudged: "), text);
+  assert.ok(text.startsWith("**[deps]** Dependencies\n\nJudged: "), text);
   assert.deepEqual(parseRecord(text), full);
   assert.deepEqual(parseRecord(text.replaceAll("\n", "\r\n")), full);
 });

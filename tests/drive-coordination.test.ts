@@ -539,7 +539,7 @@ test("renderHeartbeat writes the issues of the runs that go in ascending order, 
   assert.equal(
     body,
     [
-      "**[ex-drive]** Machine: me",
+      "**[drive]** Machine: me",
       "Version: 0.162.0",
       "Runs: 3 going, 1 of 2 free",
       "Weekly: not read",
@@ -563,7 +563,7 @@ test("renderHeartbeat writes the issues of the runs that go in ascending order, 
     [
       comment(7, "Me", body, 0, 60_000),
       comment(8, "dead", held, 0, HEARTBEAT_STALE_MS),
-      comment(9, "x", "**[ex-drive]** Machine: x\nRuns: 0 going", 0),
+      comment(9, "x", "**[drive]** Machine: x\nRuns: 0 going", 0),
     ],
     NOW,
     HEARTBEAT_STALE_MS,
@@ -601,7 +601,7 @@ test("the weekly reading, the held time and the issues left round-trip through t
   assert.equal(
     body,
     [
-      "**[ex-drive]** Machine: alice",
+      "**[drive]** Machine: alice",
       "Version: 0.162.0",
       "Runs: 1 going, 1 of 2 free",
       "Weekly: spare 23.53%/h, used 50%, resets 2026-12-18T11:00:00.000Z, keep 10 (read 2026-12-18T09:18:00.000Z)",
@@ -619,12 +619,12 @@ test("the weekly reading, the held time and the issues left round-trip through t
   assert.deepEqual([held?.free, held?.heldUntil, held?.weekly], [0, heldUntil, weekly]);
   assert.deepEqual(held?.passed, new Map());
   const older = parsedOf(
-    "**[ex-drive]** Machine: alice\nRuns: 0 going, 2 of 2 free\nIssues: none\nUpdated: 2026-12-17T12:00:00.000Z",
+    "**[drive]** Machine: alice\nRuns: 0 going, 2 of 2 free\nIssues: none\nUpdated: 2026-12-17T12:00:00.000Z",
   );
   assert.deepEqual([older?.free, older?.heldUntil, older?.weekly], [2, null, null]);
   assert.deepEqual(older?.passed, new Map());
   const oldLine = parsedOf(
-    "**[ex-drive]** Machine: alice\nRuns: 0 going, 2 of 2 free\nWeekly left: 40% (read 2026-12-17T11:58:00.000Z)\nIssues: none\nUpdated: 2026-12-17T12:00:00.000Z",
+    "**[drive]** Machine: alice\nRuns: 0 going, 2 of 2 free\nWeekly left: 40% (read 2026-12-17T11:58:00.000Z)\nIssues: none\nUpdated: 2026-12-17T12:00:00.000Z",
   );
   assert.deepEqual([oldLine?.free, oldLine?.weekly], [2, null]);
 });
@@ -790,7 +790,7 @@ test("parseHeartbeats ignores a line it does not know", () => {
 const readyNote = (id: number, issue: number, createdAtMs: number): DashboardComment => ({
   id,
   login: "me",
-  body: `**[ex-drive]** Ready: #${issue}`,
+  body: `**[drive]** Ready: #${issue}`,
   createdAtMs,
   updatedAtMs: createdAtMs + 1,
 });
@@ -799,10 +799,10 @@ test("queueOf reads only a comment that is a Ready comment and nothing else", ()
   const other = (id: number, body: string): DashboardComment => ({ ...readyNote(id, 5, 1), body });
   const comments = [
     readyNote(1, 5, 10),
-    other(2, "**[ex-drive]** Ready: #5 now"),
-    other(3, "**[ex-drive]** Ready: #0"),
-    other(4, "> **[ex-drive]** Ready: #5"),
-    other(5, "**[ex-drive]** Machine: me"),
+    other(2, "**[drive]** Ready: #5 now"),
+    other(3, "**[drive]** Ready: #0"),
+    other(4, "> **[drive]** Ready: #5"),
+    other(5, "**[drive]** Machine: me"),
     other(6, readyComment(7)),
   ];
   assert.deepEqual(queueOf(comments), [
@@ -1423,7 +1423,7 @@ test("parseHeartbeats reads the issues a machine runs, and runElsewhereOf leaves
       comment(3, "bob", said("bob", 20), 0),
       comment(4, "gone", said("gone", 30), 0, HEARTBEAT_STALE_MS),
       comment(5, "none", said("none"), 0),
-      comment(6, "bare", "**[ex-drive]** Machine: bare", 0),
+      comment(6, "bare", "**[drive]** Machine: bare", 0),
     ],
     NOW,
     HEARTBEAT_STALE_MS,
@@ -1545,7 +1545,7 @@ test("renderReturnComment is the stop, the pull requests, the details, the sessi
   for (const { outcome, stop, sentence } of cases) {
     for (const stopCommentUrl of [null, STOP_URL]) {
       const extra = stop === "question" && stopCommentUrl === null ? unposted : "";
-      const first = ["**[ex-drive]** Returned: the run stopped.", sentence];
+      const first = ["**[drive]** Returned: the run stopped.", sentence];
       const details = stopCommentUrl === null ? [] : [`Details: ${STOP_URL}`];
       assert.equal(
         renderReturnComment({ ...BARE, outcome, stop, stopCommentUrl }),

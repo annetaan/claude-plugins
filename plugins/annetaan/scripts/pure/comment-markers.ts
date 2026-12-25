@@ -1,4 +1,4 @@
-export const EXPLANATION = "**[explain-decisions]**";
+export const EXPLANATION = "**[explain-decision]**";
 
 export const DESIGN_COMMENT = "**[workflow]** Design";
 

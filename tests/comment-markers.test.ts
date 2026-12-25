@@ -19,10 +19,10 @@ test("each comment a skill posts starts with the text its reader looks for", () 
   assert.equal(NOTHING_LEFT_COMMENT, "**[workflow]** Nothing left");
   assert.equal(CUT_COMMENT, "**[plan-issues]** Cut");
   assert.equal(STOP_COMMENT, "**[stopped]**");
-  assert.equal(DEPS_RECORD, "**[ex-deps]** Dependencies");
-  assert.equal(DEPS_LOCK_PREFIX, "**[ex-deps]** Lock: ");
-  assert.equal(DRIVE_HEARTBEAT_PREFIX, "**[ex-drive]** Machine: ");
-  assert.equal(DRIVE_READY_PREFIX, "**[ex-drive]** Ready: ");
+  assert.equal(DEPS_RECORD, "**[deps]** Dependencies");
+  assert.equal(DEPS_LOCK_PREFIX, "**[deps]** Lock: ");
+  assert.equal(DRIVE_HEARTBEAT_PREFIX, "**[drive]** Machine: ");
+  assert.equal(DRIVE_READY_PREFIX, "**[drive]** Ready: ");
 });
 
 test("the marker of a stopped run is the same in both plugins", () => {

@@ -68,7 +68,7 @@ By what either command prints:
 
 A run leaves the issue's label and assignee whatever its end, also after **Ending with nothing changed** in
 `worktree.md`. When a drive's run stops or cuts its issue, or the user closes its tab, the drive takes `driving` and the
-assignee off, after a stop adding `ask` and an `**[ex-drive]**` comment saying why. **Labels** in
+assignee off, after a stop adding `ask` and a `**[drive]**` comment saying why. **Labels** in
 `<plugin>/shared/between-skills.md` explains `doing` and `driving`.
 
 ## Design

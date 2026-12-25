@@ -381,7 +381,7 @@ const EVENT_LINES = [
   `- /annetaan:ex-workflow on ${issue(11)} finished, and its tab is closed.`,
   "- /drive-issues:deps finished, and its tab is closed.",
   `- Handed back the run on ${issue(12)} with the label ask: the run asked a question.`,
-  "  Read the **[ex-drive]** comment on it, update the issue and remove ask to give it back to the drives.",
+  "  Read the **[drive]** comment on it, update the issue and remove ask to give it back to the drives.",
   `- Closed the tab on ${issue(13)} because another machine or a person holds that issue now, or another machine is taking it over.`,
   `- The run on ${issue(17)} cut the issue into planned issues. They are its sub-issues, and it starts again once they are merged.`,
   `- Handed back ${issue(18)} with the label ask: it carries "bug" and "docs", and only one label may pick its skill.`,

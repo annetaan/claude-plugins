@@ -549,7 +549,7 @@ test("design --design posts the marker, the fingerprint of the issue's title and
   );
   writeFileSync(
     join(fake, "comments"),
-    `${JSON.stringify({ id: 11, body: "**[ex-deps]** Dependencies\n" })}\n${JSON.stringify({ id: 21, body: "**[workflow]** Design\n\n# Design: retry\n" })}\n`,
+    `${JSON.stringify({ id: 11, body: "**[deps]** Dependencies\n" })}\n${JSON.stringify({ id: 21, body: "**[workflow]** Design\n\n# Design: retry\n" })}\n`,
   );
   clearLog();
   const reviewed = file(

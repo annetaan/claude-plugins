@@ -84,8 +84,7 @@ export const queueRowsOf = (
   });
 };
 
-const INTRO =
-  "This issue lists the issues the drives of this repository could start and have not started yet, the longest wait first. The drives keep it current; each comment below that starts `**[ex-drive]** Ready:` is the start of one issue's wait. An issue whose text changed keeps its place here while deps still has to judge it.\n\n";
+const INTRO = `This issue lists the issues the drives of this repository could start and have not started yet, the longest wait first. The drives keep it current; each comment below that starts \`${DRIVE_READY_PREFIX.trimEnd()}\` is the start of one issue's wait. An issue whose text changed keeps its place here while deps still has to judge it.\n\n`;
 
 export const renderQueueBody = (rows: readonly QueueRow[]): string => {
   const lines = rows
