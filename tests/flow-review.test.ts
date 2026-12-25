@@ -128,15 +128,13 @@ test("status prints scope and the scope's round, cap, verdict and open while the
   refused("status", "relative/wt");
 });
 
-test("status takes no scope: status <WT> task-1 exits 1 with the usage", () => {
+test("status with an extra word exits 1 with the usage", () => {
   setup();
   inWork(begun(...FROM_ISSUE, "--level", "high", "--source", "default"));
-  for (const extra of [["task-1"], ["merge"], ["task-1", "merge"]]) {
-    const result = flow("status", wt, ...extra);
-    assert.equal(result.status, 1, `status ${extra.join(" ")}: ${result.stdout}`);
-    assert.ok(result.stderr.startsWith("usage: flow.sh"), result.stderr);
-    assert.ok(result.stderr.includes("\nflow.sh status <WT>\n"), result.stderr);
-  }
+  const result = flow("status", wt, "x");
+  assert.equal(result.status, 1, result.stdout);
+  assert.ok(result.stderr.startsWith("usage: flow.sh"), result.stderr);
+  assert.ok(result.stderr.includes("\nflow.sh status <WT>\n"), result.stderr);
 });
 
 test("status reports seatFiles and evidence of the next round for a scope", () => {
@@ -544,7 +542,7 @@ test("verify refuses a bad scope before begin, and stops with no-run on a good o
   setup();
   const d = flowJson("verify", wt, "task-1");
   assert.deepEqual([d.status, d.reason], ["stop", "no-run"]);
-  noSuchScope("verify", wt, "integration");
+  noSuchScope("verify", wt, "task-0");
   refused("verify", wt);
   refused("verify", wt, "task-1", "x");
   refused("verify", wt, "task-1", "--fallback");

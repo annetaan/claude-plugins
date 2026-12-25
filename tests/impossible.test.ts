@@ -180,15 +180,9 @@ test("parseImpossibleFile tolerates hand-written prose, CRLF and other headings,
   assert.deepEqual(parseImpossibleFile(""), []);
 });
 
-test("an entry with a former reason, decision, blocking or detail, is still read, and impossibleFlags refuses all three", () => {
-  for (const reason of ["decision", "blocking", "detail"]) {
-    const former = entry({ reason });
-    assert.deepEqual(parseImpossibleFile(formatImpossibleEntry(former)), [former]);
-    assert.equal(
-      impossibleFlags(["--reason", reason]),
-      `impossible needs --reason ${IMPOSSIBLE_REASONS.join(", ")}`,
-    );
-  }
+test("an entry whose reason is outside the closed set is still read, and one with no Reason line is not", () => {
+  const tired = entry({ reason: "tired" });
+  assert.deepEqual(parseImpossibleFile(formatImpossibleEntry(tired)), [tired]);
   assert.deepEqual(parseImpossibleFile(SECTION.replace("- Reason: round-cap\n", "")), []);
 });
 

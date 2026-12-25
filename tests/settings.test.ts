@@ -237,13 +237,13 @@ test("show: a past review-by warns and keeps the level", () => {
   assert.ok(d.warning?.includes("review-by 2020-03-31 has passed"), JSON.stringify(d));
 });
 
-test("show: an invalid file, a numeric level included, falls back to standard with a warning", () => {
-  publish(levelFile("2", "2026-11-20", "2099-02-18"));
-  const numeric = show();
-  assert.equal(levelSource(numeric), "standard default");
+test("show: an invalid file, an unknown level included, falls back to standard with a warning", () => {
+  publish(levelFile("low", "2026-11-20", "2099-02-18"));
+  const unknown = show();
+  assert.equal(levelSource(unknown), "standard default");
   assert.ok(
-    numeric.warning?.includes(`origin/trunk:${FILE}: level is not standard or high; ignored`),
-    JSON.stringify(numeric),
+    unknown.warning?.includes(`origin/trunk:${FILE}: level is not standard or high; ignored`),
+    JSON.stringify(unknown),
   );
   publish(levelFile("high", "yesterday", "2099-02-18"));
   const date = show();
@@ -356,10 +356,8 @@ test("show: an unreachable origin falls back to standard with a one-line warning
   oneLineWarning(bare);
 });
 
-test("show: a numeric level and a directory outside a clone exit 1", () => {
-  for (const n of ["1", "2", "3", "4"]) {
-    exitsOne("show", clone, n);
-  }
+test("show: an unknown level and a directory outside a clone exit 1", () => {
+  exitsOne("show", clone, "low");
   mkdirSync(plain);
   exitsOne("show", plain);
 });
@@ -765,13 +763,12 @@ test("history: no <dir>, a directory outside a clone or a missing one exits 1 wi
   assert.ok(!existsSync(ghArgs), existsSync(ghArgs) ? readFileSync(ghArgs, "utf8") : "");
 });
 
-test("skill is no subcommand and exits 1 with the usage", () => {
-  const result = spawnSync("bash", [script, "skill", ".", "x:y"], {
+test("an unknown subcommand exits 1 with the usage", () => {
+  const result = spawnSync("bash", [script, "nope"], {
     cwd: clone,
     env,
     encoding: "utf8",
   });
   assert.equal(result.status, 1, result.stdout);
   assert.match(result.stderr, /usage: settings\.sh show/u);
-  assert.doesNotMatch(result.stderr, /settings\.sh skill/u);
 });

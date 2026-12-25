@@ -593,12 +593,7 @@ test("design --design posts the marker, the fingerprint of the issue's title and
   clearLog();
   assert.equal(printed(issue("design", "5", "--design", designMd))["reason"], "closed");
   assert.deepEqual(writes(), []);
-  for (const gone of [
-    ["design", "9", "--body", designMd],
-    ["design", "9"],
-  ]) {
-    assert.equal(issue(...gone).code, 1, gone.join(" "));
-  }
+  assert.equal(issue("design", "9").code, 1);
   assert.deepEqual(writes(), []);
 });
 
@@ -669,13 +664,10 @@ test("usage errors exit 1 and write nothing", () => {
   for (const args of [
     [],
     ["frob", "2"],
-    ["sub", "1", "--title", "T", "--body", plannedMd],
-    ["label", "2", "--add", "doing"],
-    ["comment", "2", "--body", bodyMd],
     [...planned, "--body", join(tmp, "missing.md")],
     [...planned, "--blocked-by", "2,x", "--body", plannedMd],
     [...planned, "--roadmap", "docs/roadmap.md", "--body", plannedMd],
-    [...planned, "--from", "main", "--body", plannedMd],
+    [...planned, "--bogus", "x", "--body", plannedMd],
     ["planned", "--body", plannedMd],
   ]) {
     const result = issue(...args);

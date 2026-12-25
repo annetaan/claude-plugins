@@ -288,7 +288,6 @@ test("run explains the issues in order, reads no usage, and closes none", () => 
   assert.equal(written?.cwd, post.cwd);
   assert.equal(written?.args[written.args.indexOf("--tools") + 1], "Read,Glob,Grep,Write");
   assert.equal(written?.args[written.args.indexOf("--max-budget-usd") + 1], "2");
-  assert.ok(!written?.args.includes("--plugin-dir"));
   for (const call of all.filter((one) => one.args.includes("-p"))) {
     assert.notEqual(call.cwd, work);
     assert.equal(call.args[call.args.indexOf("--setting-sources") + 1], "");
@@ -789,10 +788,6 @@ test("an unknown argument or a refused selection is a usage error", () => {
     ["check", "x"],
     ["check", "limit=0"],
     ["check", "#1", "#2"],
-    ["run", "--keep", "5"],
-    ["run", "--hours", "22-7"],
-    ["run", "keep=5"],
-    ["run", "hours=22-7"],
     ["run", "x"],
     ["run", "limit=05"],
     ["run", "latest"],

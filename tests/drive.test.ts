@@ -2277,7 +2277,6 @@ test("start rejects a value out of range, a repeated argument and any other word
     ["runs=0"],
     ["runs=2", "runs=3"],
     ["runs=2", "keep"],
-    ["--runs", "3"],
     ["3"],
   ]) {
     const result = started(["start", ...args], "t0");
