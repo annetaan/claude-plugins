@@ -213,9 +213,17 @@ export const framedPage = (html: string, height: number): string =>
 export const pageUrl = (html: string): string =>
   `data:text/html;charset=utf-8;base64,${Buffer.from(html).toString("base64")}`;
 
-export const heightOf = (dom: string): number | null => {
+export type Measurement =
+  | { readonly kind: "fits"; readonly height: number }
+  | { readonly kind: "too tall"; readonly height: number }
+  | { readonly kind: "not measurable" };
+
+export const measurementOf = (dom: string): Measurement => {
   const height = Number(/<title>(\d+)<\/title>/u.exec(dom)?.[1] ?? 0);
-  return height > 0 && height <= MAX_HEIGHT ? height : null;
+  if (height === 0) {
+    return { kind: "not measurable" };
+  }
+  return { kind: height <= MAX_HEIGHT ? "fits" : "too tall", height };
 };
 
 export const isWholeDom = (dom: string): boolean =>

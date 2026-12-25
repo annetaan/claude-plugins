@@ -30,7 +30,7 @@ export type FakeState = {
   readonly gh: string;
   readonly auth: boolean;
   readonly repo: boolean;
-  readonly height: string;
+  readonly heights: readonly string[];
   readonly chromeExit: number;
   readonly cuts: "nothing" | "dom" | "image" | "no image";
   readonly issues: readonly FakeIssue[];
@@ -187,11 +187,14 @@ const claude: Fake = (call) => {
     if (title.includes("broken")) {
       return failed("the model is down");
     }
-    writeFileSync(join(call.cwd, "explanation.html"), `<!DOCTYPE html><title>t</title><p>${title}`);
+    const before = files["explanation.html"];
+    const page =
+      before === undefined ? `<!DOCTYPE html><title>t</title><p>${title}` : `${before}, shorter`;
+    writeFileSync(join(call.cwd, "explanation.html"), page);
     return json({
       structured_output: {
-        verdict: title.includes("risky") ? "look" : "close",
-        line: `Because of ${title}`,
+        verdict: before !== undefined || title.includes("risky") ? "look" : "close",
+        line: `Because of ${page.slice(page.indexOf("<p>") + 3)}`,
       },
     });
   }
@@ -221,7 +224,9 @@ const chrome: Fake = (call) => {
   const valueOf = (flag: string): string | undefined =>
     call.args.find((arg) => arg.startsWith(`${flag}=`))?.slice(flag.length + 1);
   if (call.args.includes("--dump-dom")) {
-    const dom = `<html><head><title>${state.height}</title></head></html>`;
+    const [height = "900", ...later] = state.heights;
+    save(call, { ...state, heights: later });
+    const dom = `<html><head><title>${height}</title></head></html>`;
     return ended(state.cuts === "dom" ? dom.slice(0, -9) : dom);
   }
   const shot = valueOf("--screenshot");
