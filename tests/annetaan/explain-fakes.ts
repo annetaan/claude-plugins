@@ -38,6 +38,9 @@ export type FakeState = {
   readonly sources: readonly FakeIssue[];
   readonly nextComment: number;
   readonly down: "nothing" | "pr view" | "issue view" | "issue comment" | "api -X";
+  readonly refusedUploads?: readonly string[];
+  readonly dropsEdits?: boolean;
+  readonly editedMeanwhile?: { readonly url: string; readonly from: string; readonly to: string };
 };
 
 export type Call = {
@@ -84,6 +87,17 @@ const printed = (stdout: string): FakeAnswer => ({ code: 0, stdout, stderr: "" }
 const json = (value: unknown): FakeAnswer => printed(`${JSON.stringify(value)}\n`);
 const failed = (message: string): FakeAnswer => ({ code: 1, stdout: "", stderr: `${message}\n` });
 
+const withBody = (state: FakeState, url: string, change: (body: string) => string): FakeState => {
+  const changed = <T extends { readonly url: string; readonly body: string }>(one: T): T =>
+    one.url === url ? { ...one, body: change(one.body) } : one;
+  return {
+    ...state,
+    issues: state.issues.map(changed),
+    pulls: state.pulls.map(changed),
+    sources: state.sources.map(changed),
+  };
+};
+
 const pmset: Fake = (call) => {
   const state = opened("pmset", call);
   const said = call.args.join(" ");
@@ -122,7 +136,7 @@ const gh: Fake = (call) => {
     return failed("error connecting to api.github.com");
   }
   if (args[0] === "pr" && args[1] === "view") {
-    const pull = state.pulls.find((one) => String(one.number) === args[2]);
+    const pull = state.pulls.find((one) => [String(one.number), one.url].includes(args[2] ?? ""));
     if (pull === undefined) {
       return failed(
         `GraphQL: Could not resolve to a PullRequest with the number of ${args[2]}. (repository.pullRequest)`,
@@ -139,8 +153,29 @@ const gh: Fake = (call) => {
     });
   }
   if (args[0] === "issue" && args[1] === "view") {
-    const source = state.sources.find((one) => one.url === args[2]);
+    const source = [...state.sources, ...state.issues, ...state.pulls].find((one) =>
+      [String(one.number), one.url].includes(args[2] ?? ""),
+    );
     return source === undefined ? failed(`no issue ${args[2]}`) : json(source);
+  }
+  if (args[1] === "edit") {
+    const url = args[2] ?? "";
+    const image = valueOf("--attach");
+    const known = args[0] === "pr" ? state.pulls : [...state.issues, ...state.sources];
+    if (!known.some((one) => one.url === url) || !isPng(resolve(call.cwd, image))) {
+      return failed(`cannot edit ${url} with ${image}`);
+    }
+    if (state.refusedUploads?.includes(image) === true) {
+      return failed(`failed to upload ${image}`);
+    }
+    const body = call.input.replace(image, "https://github.com/user-attachments/assets/1");
+    if (state.dropsEdits !== true) {
+      save(
+        call,
+        withBody(state, url, () => body),
+      );
+    }
+    return printed(`${url}\n`);
   }
   if (args[0] === "issue" && args[1] === "comment") {
     const text = readFileSync(resolve(call.cwd, valueOf("--body-file")), "utf8");
@@ -236,6 +271,13 @@ const chrome: Fake = (call) => {
   if (state.cuts !== "no image") {
     const png = pngOf(960, Number(valueOf("--window-size")?.split(",")[1]) * 2);
     writeFileSync(resolve(call.cwd, shot), state.cuts === "image" ? png.subarray(0, -6) : png);
+  }
+  const edit = state.editedMeanwhile;
+  if (edit !== undefined) {
+    save(
+      call,
+      withBody(state, edit.url, (body) => body.replace(edit.from, edit.to)),
+    );
   }
   return ended("");
 };

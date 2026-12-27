@@ -253,9 +253,12 @@ same way, in place of the section up to the next # or ## heading or Phase: or Le
 decisions.json as []. None. calls no gh. A run in mode ask or from a pull request exits 1 before any gh call.
 It draws each figure into figures/<name>.png with Google Chrome or Chromium, or the program ANNETAAN_CHROME names,
 stops drawing after 180 seconds, and attaches the pictures with gh --attach. A figure that could not be drawn or
-uploaded stops nothing: the body gets the line > **Figure missing:** <alt text> in its place, then the hidden
-comment <!-- annetaan-figure 1 <name> gzip+base64, the HTML gzipped and in base64 on one line, and -->. A body
-over 65,000 characters goes without these comments. A second pr run whose section differs only in the targets of
+uploaded stops nothing: the body gets the line > **Figure missing:** <alt text> in its place, with a second quoted
+line that names /annetaan:explain-decision add-image #<n>, the command that adds it later, then the hidden
+comment <!-- annetaan-figure 1 <name> gzip+base64, the HTML gzipped and in base64 on one line, and -->. <n> is
+the issue or the pull request that holds the figure. An issue gets it in one read and one edit after it is filed,
+and when either fails the command stands without it. A body over 65,000 characters goes without these comments
+and commands. A second pr run whose section differs only in the targets of
 its images is unchanged.
 ok    {"status":"ok","filed":[{"title","number","url","missing"}...],"reported":[{"title","missing"}...],"body"},
       filed with earlier runs included, reported the entries a pr run put in the body, [] with --decisions issue;

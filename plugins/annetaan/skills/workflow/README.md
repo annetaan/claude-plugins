@@ -250,8 +250,9 @@ request back, and a run that could not file says why in its final message.
 An entry can show up to three figures, small pictures of the place in the product, of before and after, or of the
 options. Seat a writes each one as HTML, and the run draws it with Google Chrome or Chromium and attaches it. Without a
 browser, or when drawing or the upload fails, the decision is filed all the same: a line says which figure is missing,
-its HTML stands beside that line in a hidden comment, unless the body would be too long for GitHub, and the final
-message names it. The text is enough to decide without any figure.
+and the final message names it. Its HTML stands beside that line in a hidden comment, and the line names the command
+that draws it later on a machine with a browser, `/annetaan:explain-decision add-image #<n>`. A body that would be too
+long for GitHub goes without both. The text is enough to decide without any figure.
 
 With `decisions: pr` in the [settings file](../../README.md#the-settings-file), the run judges the same decisions but
 files no issue and creates no label. It writes each of them in full into the pull request body under
@@ -485,7 +486,7 @@ Workflow runs these from the plugin's `scripts/`:
 - [flow-prompts.ts](../../scripts/flow-prompts.ts): the prompt of each sub-agent call, for `flow.sh prompt` and `seats`
 - [flow-review.ts](../../scripts/flow-review.ts): the review rounds and the checks on the files a session writes, for `flow.sh find`, `mentions`, `lint`, `verify` and `round`
 - [flow-finish.ts](../../scripts/flow-finish.ts): the decision issues and the merge of the pull request, for `flow.sh decisions` and `merge`
-- [decision-figures.ts](../../scripts/decision-figures.ts): draws the figures of the decisions and publishes a decision with them, or without those that cannot be made, for `flow-finish.ts`
+- [decision-figures.ts](../../scripts/decision-figures.ts): draws the figures of the decisions and publishes a decision with them, or without those that cannot be made, for `flow-finish.ts`, and draws one figure for the `add-image` of `explain-decision`
 - [browser.ts](../../scripts/browser.ts): finds Google Chrome or Chromium and turns a page into a picture, for this skill and `explain-decision`
 - [temporary.ts](../../scripts/temporary.ts): a temporary directory that is removed after its use, for the same two
 - [seats.ts](../../scripts/seats.ts): the git worktrees of the review seats. It runs a probe in the worktree of a seat, at a snapshot of the working tree, and removes the seats of a run. `worktrees.ts` imports its `closeSeats`

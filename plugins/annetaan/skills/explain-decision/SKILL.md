@@ -1,6 +1,6 @@
 ---
 name: explain-decision
-description: Puts a picture explanation on open issues labelled `decision`, so the user can tell on a phone which ones to close, and replaces the ones an older version of the skill wrote. Takes `/annetaan:explain-decision [all | #<n> | limit=<n> [old|latest]]`: with nothing or `all` every such issue with no explanation of the present version, oldest first, with `#<n>` that one issue in any case, and with `limit=<n>` the oldest `<n>` of them, or the newest with `latest`. One script writes each explanation from the repository, the pull request the decision was made in and the issue behind it, with the architecture, the stage of development and the use cases it touches, and posts it as an image in a comment that starts with `Safe to close` or `Please look` and the reason and ends with the version. It deletes the user's own older explanations once the new one stands. Runs on macOS, asks the user to turn off sleep on AC power first and to put it back at the end, and closes no issue. Use it only when the user names this skill or invokes /annetaan:explain-decision, because it posts and deletes comments on GitHub and uses the user's Claude usage for hours.
+description: Puts a picture explanation on open issues labelled `decision`, so the user can tell on a phone which ones to close, and replaces the ones an older version of the skill wrote. Takes `/annetaan:explain-decision [all | #<n> | limit=<n> [old|latest]]`: with nothing or `all` every such issue with no explanation of the present version, oldest first, with `#<n>` that one issue in any case, and with `limit=<n>` the oldest `<n>` of them, or the newest with `latest`. One script writes each explanation from the repository, the pull request the decision was made in and the issue behind it, with the architecture, the stage of development and the use cases it touches, and posts it as an image in a comment that starts with `Safe to close` or `Please look` and the reason and ends with the version. It deletes the user's own older explanations once the new one stands. Explaining runs on macOS, asks the user to turn off sleep on AC power first and to put it back at the end, and closes no issue. `/annetaan:explain-decision add-image [#<n>]` instead draws the figures marked `Figure missing` in those issues, or in issue or pull request `<n>`, on any system with a browser. Use it only when the user names this skill or invokes /annetaan:explain-decision, because it posts and deletes comments and edits issues on GitHub, and explaining uses the user's Claude usage for hours.
 ---
 
 # explain-decision
@@ -13,6 +13,10 @@ Each comment ends with the version of the plugin and of the explanation, such as
 An issue waits until it holds an explanation of the present version or a higher one, by anybody. An older one is
 replaced: the script posts the new explanation, and once GitHub shows it, deletes the user's own other explanations of
 that issue. It deletes no comment of anybody else, and none on a closed issue.
+
+With `add-image` as the first word it explains nothing: it adds the figures a `workflow` run had to leave out.
+
+**When the user's first word is `add-image`, do section 5 and none of sections 1 to 4.**
 
 You talk to the user at the start and at the end. Between them one script does the work in the background, and it
 returns when the selection takes no more issues.
@@ -49,7 +53,8 @@ $EXPLAIN/scripts/explain.sh check '#111'
 ```
 
 - Exit 1 with a message starting `usage:`: say how to call this skill,
-  `/annetaan:explain-decision [all | #<n> | limit=<n> [old|latest]]`, and end.
+  `/annetaan:explain-decision [all | #<n> | limit=<n> [old|latest]]` or `/annetaan:explain-decision add-image [#<n>]`, and
+  end.
 - `stop`: say what is missing, from `message`, and end. Give a command in it on a line of its own.
 - `none`: say that there is nothing to explain and nothing to delete, ask for nothing, and end.
 - `ready` with `left` 0: only old explanations are left to delete, `leftover` of them. Say so, skip section 2 and go on
@@ -109,6 +114,27 @@ When it returns `stop` or exits 1, say why, then do point 3.
 
 **When the user stops it early**, stop the background call and do point 3. What was posted stays, and a new run goes
 on with the rest, the old explanations still to delete among it.
+
+## 5. Add missing figures
+
+A decision that `workflow` wrote without one of its figures holds a line `Figure missing` in its place, with the
+figure's HTML in a hidden comment. This section draws that HTML and puts the picture there. It runs on any system, and
+asks the user for nothing.
+
+As one Bash call with `run_in_background`, with the number in single quotes when the user gave one:
+
+```bash
+$EXPLAIN/scripts/explain.sh add-image '#41'
+```
+
+With no number it takes every open `decision` issue. With one it takes that issue or pull request, open or closed. **Do
+not poll it**: the call wakes you when it returns.
+
+- `ok`: list the figures in `added`, then those in `failed` with their `why`, each with the `url` of its issue or pull
+  request. Say that a failed figure is still marked there and that a new run tries it again. When both lists are empty,
+  say that no figure is missing.
+- `stop`: say what is missing, from `message`, and end.
+- Exit 1 with a message starting `usage:`: say how to call it, `/annetaan:explain-decision add-image [#<n>]`, and end.
 
 ## Rules
 

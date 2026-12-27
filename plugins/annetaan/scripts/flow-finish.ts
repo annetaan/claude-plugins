@@ -51,7 +51,7 @@ export const decisions = (wt: string, pr: number): StatusObject => {
             rewrite: (text, drawn) =>
               withRunDecisions(
                 text,
-                entries.map((one) => drawnEntry(one, drawn)),
+                entries.map((one) => drawnEntry(one, drawn, pr)),
               ),
             failed: (what, stderr) =>
               stop("gh", `cannot ${what} pull request #${pr}: ${stderr.trim()}`),
@@ -86,7 +86,7 @@ export const decisions = (wt: string, pr: number): StatusObject => {
       kind: "issue",
       args: ["create", "--title", one.title, "--label", "decision"],
       figures: figuresFor(one, figures),
-      write: (drawn) => withinLimit(decisionBody(drawnEntry(one, drawn), pr)),
+      write: (drawn) => withinLimit(decisionBody(drawnEntry(one, drawn, null), pr)),
     });
     if ("failure" in published) {
       return stop(

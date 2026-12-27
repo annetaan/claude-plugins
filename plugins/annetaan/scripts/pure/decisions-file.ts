@@ -155,12 +155,16 @@ export const byModelAnswers = (design: string): number =>
 export const figuresOf = (entry: DecisionEntry): readonly FigureLine[] =>
   TEXT_PARTS.flatMap((name) => figuresIn(entry.parts[name] ?? []));
 
-export const drawnEntry = (entry: DecisionEntry, figures: readonly Figure[]): DecisionEntry => ({
+export const drawnEntry = (
+  entry: DecisionEntry,
+  figures: readonly Figure[],
+  number: number | null,
+): DecisionEntry => ({
   ...entry,
   parts: {
     ...entry.parts,
     ...Object.fromEntries(
-      TEXT_PARTS.map((name) => [name, withFigures(entry.parts[name] ?? [], figures)]),
+      TEXT_PARTS.map((name) => [name, withFigures(entry.parts[name] ?? [], figures, number)]),
     ),
   },
 });
