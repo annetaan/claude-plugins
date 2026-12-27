@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { gunzipSync } from "node:zlib";
 import {
   begun,
   bin,
@@ -219,10 +220,85 @@ const LINKED = PR_BODY.replace(
 
 const PR_CALLS = [`${wt} pr view 7 --json body`, `${wt} pr edit 7 --body-file -`];
 
+const chrome = join(tmp, "chrome");
+writeFileSync(
+  chrome,
+  `#!/usr/bin/env node
+const fs = require("node:fs");
+const page = Buffer.from(process.argv.at(-1).split("base64,")[1], "base64").toString("utf8");
+const valueOf = (flag) => process.argv.find((arg) => arg.startsWith(flag + "="))?.slice(flag.length + 1);
+const image = valueOf("--screenshot");
+fs.appendFileSync(${JSON.stringify(join(fake, "chrome.log"))}, (image ?? "measure") + "\\n");
+if (image === undefined) {
+  const height = page.includes("no height") ? 0 : page.includes("too tall") ? 8001 : 100;
+  process.stdout.write("<html><head><title>" + height + "</title></head></html>");
+} else {
+  const side = (n) => n.toString(16).padStart(8, "0");
+  const height = Number(valueOf("--window-size").split(",")[1]) * 2;
+  const png = "89504e470d0a1a0a0000000d49484452" + side(960) + side(height) + "0802000000" + "0000000049454e44ae426082";
+  fs.writeFileSync(image, Buffer.from(page.includes("cut off") ? png.slice(0, -8) : png, "hex"));
+}
+`,
+  { mode: 0o755 },
+);
+
+const GH_FUNCTIONS = `left=0
+file_of() {
+  case "$1" in
+    */issues/*) echo '${fake}/body-'"\${1##*/}" ;;
+    *) echo '${fake}/pr-body' ;;
+  esac
+}
+refuse() {
+  case "$2" in
+    https:*) name="fail-$1-url" ;;
+    *) name="fail-$1" ;;
+  esac
+  if [ -e '${fake}/'"$name" ]; then
+    echo "HTTP 403: not allowed" >&2
+    exit 1
+  fi
+}
+shown() {
+  node -e 'process.stdout.write(JSON.stringify({ body: require("node:fs").readFileSync(process.argv[1], "utf8") }) + "\\n")' "$(file_of "$1")"
+}
+publish() {
+  out="$1"
+  shift
+  body="$(cat; echo .)"
+  count=0
+  while [ $# -gt 0 ]; do
+    if [ "$1" = --attach ]; then
+      count=$((count + 1))
+      if [ ! -s "$2" ]; then
+        echo "no file $2 in $PWD" >&2
+        exit 1
+      fi
+      if grep -qxF -- "$2" '${fake}/fail-upload' 2>/dev/null; then
+        left=1
+        echo "failed to upload $2" >&2
+      else
+        kept=1
+        target="($2)"
+        url="(https://github.com/user-attachments/assets/$count)"
+        body="\${body//"$target"/$url}"
+      fi
+      shift
+    fi
+    shift
+  done
+  if [ "$left" = 1 ] && [ -z "\${kept:-}" ]; then
+    exit 1
+  fi
+  printf '%s' "\${body%.}" > "$out"
+}
+`;
+
 const decided = (decisions = "issue"): string => {
   rmSync(fake, { recursive: true, force: true });
   mkdirSync(fake, { recursive: true });
   writeFileSync(join(fake, "gh.log"), "");
+  writeFileSync(join(fake, "chrome.log"), "");
   writeFileSync(join(fake, "labels"), "");
   writeFileSync(join(fake, "next"), "40\n");
   writeFileSync(join(fake, "pr-body"), PR_BODY);
@@ -231,7 +307,7 @@ const decided = (decisions = "issue"): string => {
     join(bin, "gh"),
     `#!/usr/bin/env bash
 echo "$PWD $*" >> '${fake}/gh.log'
-case "$1 $2" in
+${GH_FUNCTIONS}case "$1 $2" in
   "label create")
     if [ -e '${fake}/fail-label' ]; then
       echo "HTTP 403: no access" >&2
@@ -248,18 +324,19 @@ case "$1 $2" in
       exit 1
     fi
     n=$(( $(cat '${fake}/next') + 1 ))
+    publish "${fake}/body-$n" "$@"
     echo "$n" > '${fake}/next'
-    cat > '${fake}/body-'"$n"
     echo "Creating issue in o/r"
-    echo "https://github.com/o/r/issues/$n" ;;
-  "pr view")
-    node -e 'process.stdout.write(JSON.stringify({ body: require("node:fs").readFileSync(process.argv[1], "utf8") }) + "\\n")' '${fake}/pr-body' ;;
-  "pr edit")
-    if [ -e '${fake}/fail-edit' ]; then
-      echo "HTTP 403: not allowed" >&2
-      exit 1
-    fi
-    cat > '${fake}/pr-body' ;;
+    echo "https://github.com/o/r/issues/$n"
+    exit "$left" ;;
+  "issue view" | "pr view")
+    refuse view "$3"
+    shown "$3" ;;
+  "issue edit" | "pr edit")
+    refuse edit "$3"
+    publish "$(file_of "$3")" "$@"
+    if [ "$1" = pr ]; then echo "https://github.com/o/r/pull/7"; fi
+    exit "$left" ;;
   *) echo "unexpected gh $*" >&2; exit 1 ;;
 esac
 `,
@@ -275,12 +352,12 @@ esac
   );
 };
 
-const filing = () =>
+const filing = (browser = chrome) =>
   JSON.parse(
     printed(
       spawnSync("bash", [script, "decisions", wt, "7"], {
         cwd: main,
-        env: { ...env, PATH: fakePath },
+        env: { ...env, PATH: fakePath, ANNETAAN_CHROME: browser },
         encoding: "utf8",
       }),
     ),
@@ -624,7 +701,15 @@ test("decisions: a decisions pr run writes ## Run decisions after the head, file
   const d = filing();
   assert.deepEqual(
     [d.status, d.filed, d.reported, d.body],
-    ["ok", [], ["Session store: keep sessions in Redis", "Build: add the date library"], "written"],
+    [
+      "ok",
+      [],
+      [
+        { title: "Session store: keep sessions in Redis", missing: [] },
+        { title: "Build: add the date library", missing: [] },
+      ],
+      "written",
+    ],
   );
   assert.deepEqual(lines(ghLog()), PR_CALLS);
   assert.equal(read(join(fake, "labels")), "", "a pr run created a label");
@@ -668,4 +753,326 @@ test("decisions: a failed gh pr edit on a decisions pr run stops gh, writes no d
   assert.deepEqual([filing().body, read(join(W, "decisions.json"))], ["written", "[]\n"]);
   assert.ok(read(join(fake, "pr-body")).startsWith(REPORTED_HEAD));
   assert.equal(flowJson("status", wt).next, "done");
+});
+
+const PLACE = "Only the session store. Every later service reads sessions from it.";
+const DATES = "Dates are parsed with one library.";
+const HTML = "<p>セッション --> の場所</p>\n";
+
+const shows = (alt: string, name: string): string => `![${alt}](./figures/${name}.html)`;
+
+const figured = (W: string, pages: Readonly<Record<string, string>> = {}): void => {
+  const F = join(W, "decisions.md");
+  decisionsFile(F);
+  swap(
+    F,
+    [PLACE, `${PLACE}\n\n${shows("Where sessions live", "place")}`],
+    [
+      "Sessions move to a shared Redis instance.",
+      `Sessions move to a shared Redis instance.\n\n${shows("Before and after", "change")}`,
+    ],
+    [DATES, `${DATES}\n\n${shows("Dates today", "dates")}`],
+  );
+  for (const name of ["place", "change", "dates"]) {
+    write(join(W, "figures", `${name}.html`), pages[name] ?? HTML);
+  }
+};
+
+const missingBlock = (alt: string, name: string): RegExp =>
+  new RegExp(
+    `\\n\\n> \\*\\*Figure missing:\\*\\* ${alt}\\n\\n<!-- annetaan-figure 1 ${name} gzip\\+base64\\n([A-Za-z0-9+/=]+)\\n-->\\n\\n`,
+    "u",
+  );
+
+const holdsMissing = (body: string, alt: string, name: string): void => {
+  const encoded = missingBlock(alt, name).exec(body)?.[1];
+  assert.ok(encoded !== undefined, body);
+  assert.deepEqual(gunzipSync(Buffer.from(encoded, "base64")), Buffer.from(HTML));
+};
+
+type Missing = { readonly figure: string; readonly why: string };
+
+const missingOf = (list: readonly { readonly missing: readonly Missing[] }[]) =>
+  list.map(({ missing }) => missing.map(({ figure }) => figure));
+
+const ghCalls = (command: string): readonly string[] =>
+  lines(ghLog()).filter((line) => line.includes(` ${command} `));
+
+const uploaded = (n: number): string => `(https://github.com/user-attachments/assets/${n})`;
+
+const CREATE =
+  "issue create --title Session store: keep sessions in Redis --label decision --body-file -";
+const CREATE_DATES =
+  "issue create --title Build: add the date library --label decision --body-file -";
+const UPLOAD_FAILED = "failed to upload ./figures/";
+
+test("lint: decisions.md gives figure for each way a figure is wrong, and takes three figures of 8,000 bytes", () => {
+  const W = join(tmp, "lint/figures");
+  const F = join(W, "decisions.md");
+  figured(W, { place: "x".repeat(8000) });
+  write(join(W, "figures/third.html"), HTML);
+  write(join(W, "figures/fourth.html"), HTML);
+  const LAST = "Overturned, a deploy signs everyone out again.";
+  swap(F, [LAST, `${LAST}\n\n${shows("Third", "third")}`]);
+  passes(F, "decisions");
+  assert.match(
+    breaks(F, "figure", [LAST, `${LAST}\n\n${shows("Fourth", "fourth")}`]),
+    /`!\[<alt text>\]\(\.\/figures\/<name>\.html\)`/u,
+  );
+  for (const line of [
+    `See ${shows("Dates today", "dates")}`,
+    "![Dates [today]](./figures/dates.html)",
+    "![](./figures/dates.html)",
+    "![Dates today](./figures/Dates.html)",
+    "![Dates today](./figures/dates.png)",
+    "![Dates today](https://example.com/dates.png)",
+  ]) {
+    breaks(F, "figure", [shows("Dates today", "dates"), line]);
+  }
+  breaks(F, "figure", [shows("Dates today", "dates"), shows("Dates today", "place")]);
+  breaks(F, "figure", [shows("Dates today", "dates"), shows("Dates today", "nowhere")]);
+  breaks(F, "figure", [shows("Dates today", "dates"), "```mermaid\ngraph TD\n```"]);
+  for (const bad of ["", "x".repeat(8001)]) {
+    write(join(W, "figures/dates.html"), bad);
+    gives(F, ["figure"]);
+  }
+  write(join(W, "figures/dates.html"), HTML);
+  passes(F, "decisions");
+  swap(F, [`\n\n${shows("Dates today", "dates")}`, ""]);
+  swap(F, ["- `package.json`", `- \`package.json\`\n\n${shows("Dates today", "dates")}`]);
+  gives(F, ["figure", "landed"]);
+});
+
+test("decisions: each figure is drawn, attached from the work directory and stands at its place, and a second run draws nothing", () => {
+  const W = decided();
+  figured(W);
+  const d = filing();
+  assert.deepEqual([d.status, missingOf(d.filed)], ["ok", [[], []]]);
+  assert.deepEqual(ghCalls("issue create"), [
+    `${W} ${CREATE} --attach ./figures/place.png --attach ./figures/change.png`,
+    `${W} ${CREATE_DATES} --attach ./figures/dates.png`,
+  ]);
+  assert.deepEqual(lines(ghLog()).slice(-2), PR_CALLS);
+  const body = read(join(fake, "body-41"));
+  assert.ok(
+    body.includes(`${PLACE}\n\n![Where sessions live]${uploaded(1)}\n\n## What was decided`),
+    body,
+  );
+  assert.ok(body.includes(`![Before and after]${uploaded(2)}\n\n## Options compared`), body);
+  assert.ok(read(join(fake, "body-42")).includes(`![Dates today]${uploaded(1)}`));
+  assert.deepEqual(
+    lines(read(join(fake, "chrome.log"))),
+    ["place", "change", "dates"].flatMap((name) => ["measure", join(W, "figures", `${name}.png`)]),
+  );
+  writeFileSync(join(fake, "chrome.log"), "");
+  writeFileSync(join(fake, "gh.log"), "");
+  assert.deepEqual(filing().filed, d.filed);
+  assert.equal(read(join(fake, "chrome.log")), "");
+  assert.deepEqual(ghCalls("issue create"), []);
+});
+
+test("decisions: with no figure no browser is started", () => {
+  const W = decided();
+  decisionsFile(join(W, "decisions.md"));
+  assert.deepEqual(missingOf(filing().filed), [[], []]);
+  assert.equal(read(join(fake, "chrome.log")), "");
+  assert.ok(!ghLog().includes("--attach"));
+});
+
+test("decisions: without a browser every issue is filed with its missing figures, which decisions.json keeps", () => {
+  const W = decided();
+  figured(W);
+  const d = filing(join(tmp, "no-chrome"));
+  assert.deepEqual([d.status, triples(d.filed)], ["ok", FILED]);
+  assert.deepEqual(ghCalls("issue create"), [`${wt} ${CREATE}`, `${wt} ${CREATE_DATES}`]);
+  const why = "no Google Chrome or Chromium was found";
+  assert.deepEqual(
+    d.filed.map(({ missing }: { missing: readonly Missing[] }) => missing),
+    [
+      [
+        { figure: "Where sessions live", why },
+        { figure: "Before and after", why },
+      ],
+      [{ figure: "Dates today", why }],
+    ],
+  );
+  const body = read(join(fake, "body-41"));
+  holdsMissing(body, "Where sessions live", "place");
+  holdsMissing(body, "Before and after", "change");
+  holdsMissing(read(join(fake, "body-42")), "Dates today", "dates");
+  assert.deepEqual(JSON.parse(read(join(W, "decisions.json"))), d.filed);
+  assert.deepEqual(filing().filed, d.filed);
+});
+
+test("decisions: a page that cannot be drawn makes that figure alone missing, also over a picture an earlier run left", () => {
+  for (const [page, why] of [
+    ["cut off", /^the browser wrote no whole image, exit 0/u],
+    ["no height", /^the page has no measurable height$/u],
+    ["too tall", /^the page is 8001 pixels tall, and an image holds at most 8000$/u],
+  ] as const) {
+    const W = decided();
+    figured(W, { place: page });
+    write(join(W, "figures/place.png"), "an earlier picture");
+    const d = filing();
+    assert.deepEqual([d.status, missingOf(d.filed)], ["ok", [["Where sessions live"], []]], page);
+    assert.match(d.filed[0].missing[0].why, why);
+    assert.deepEqual(
+      ghCalls("issue create")[0],
+      `${W} ${CREATE} --attach ./figures/change.png`,
+      page,
+    );
+    const body = read(join(fake, "body-41"));
+    assert.match(body, missingBlock("Where sessions live", "place"));
+    assert.ok(body.includes(`![Before and after]${uploaded(1)}`), body);
+  }
+});
+
+test("decisions: one failed upload is repaired with one read and one edit, and the issue is filed once", () => {
+  const W = decided();
+  figured(W);
+  writeFileSync(join(fake, "fail-upload"), "./figures/change.png\n");
+  const d = filing();
+  assert.deepEqual([d.status, triples(d.filed)], ["ok", FILED]);
+  assert.deepEqual(d.filed[0].missing, [
+    { figure: "Before and after", why: `the upload failed: ${UPLOAD_FAILED}change.png` },
+  ]);
+  assert.equal(ghCalls("issue create").length, 2);
+  const url = "https://github.com/o/r/issues/41";
+  assert.deepEqual(ghCalls("issue view"), [`${wt} issue view ${url} --json body`]);
+  assert.deepEqual(ghCalls("issue edit"), [`${wt} issue edit ${url} --body-file -`]);
+  const body = read(join(fake, "body-41"));
+  assert.ok(!body.includes("./figures/"), body);
+  assert.ok(body.includes(`![Where sessions live]${uploaded(1)}`), body);
+  holdsMissing(body, "Before and after", "change");
+});
+
+test("decisions: a repair that cannot read or edit the issue names the figures and goes on", () => {
+  for (const [refused, figures, why] of [
+    ["fail-view-url", ["Where sessions live", "Before and after"], "could not be read back"],
+    ["fail-edit-url", ["Before and after"], "could not be edited"],
+  ] as const) {
+    const W = decided();
+    figured(W);
+    writeFileSync(join(fake, "fail-upload"), "./figures/change.png\n");
+    writeFileSync(join(fake, refused), "");
+    const d = filing();
+    assert.deepEqual([d.status, triples(d.filed)], ["ok", FILED], refused);
+    assert.deepEqual(missingOf(d.filed), [figures, []], refused);
+    for (const { why: said } of d.filed[0].missing) {
+      assert.equal(
+        said,
+        `the upload failed (${UPLOAD_FAILED}change.png), and https://github.com/o/r/issues/41 ${why}: HTTP 403: not allowed`,
+      );
+    }
+  }
+});
+
+test("decisions: when nothing uploads the issue is filed once more without pictures, and a second failure stops gh", () => {
+  const W = decided();
+  figured(W);
+  writeFileSync(join(fake, "fail-upload"), "./figures/dates.png\n");
+  const d = filing();
+  assert.deepEqual([d.status, triples(d.filed)], ["ok", FILED]);
+  assert.deepEqual(ghCalls("issue create").slice(1), [
+    `${W} ${CREATE_DATES} --attach ./figures/dates.png`,
+    `${wt} ${CREATE_DATES}`,
+  ]);
+  assert.deepEqual(d.filed[1].missing, [
+    { figure: "Dates today", why: `the upload failed: ${UPLOAD_FAILED}dates.png` },
+  ]);
+  holdsMissing(read(join(fake, "body-42")), "Dates today", "dates");
+
+  const again = decided();
+  figured(again);
+  writeFileSync(join(fake, "fail-title"), "Build: add the date library\n");
+  const stopped = filing();
+  assert.deepEqual([stopped.status, stopped.reason], ["stop", "gh"]);
+  assert.match(stopped.message, /HTTP 502: the server is down; filed before: #41 /u);
+  assert.equal(ghCalls("issue create").length, 3);
+  assert.deepEqual(triples(JSON.parse(read(join(again, "decisions.json")))), FILED.slice(0, 1));
+});
+
+const EDIT = "pr edit 7 --body-file -";
+const ATTACHED = ["place", "change", "dates"].map((name) => `--attach ./figures/${name}.png`);
+
+test("decisions: a decisions pr run attaches the figures to the pull request, and a second run is unchanged", () => {
+  const W = decided("pr");
+  figured(W);
+  const d = filing();
+  const reported = ["Session store: keep sessions in Redis", "Build: add the date library"].map(
+    (title) => ({ title, missing: [] }),
+  );
+  assert.deepEqual([d.status, d.body, d.reported], ["ok", "written", reported]);
+  assert.deepEqual(ghCalls("pr edit"), [`${W} ${EDIT} ${ATTACHED.join(" ")}`]);
+  const body = read(join(fake, "pr-body"));
+  assert.ok(
+    body.includes(`${PLACE}\n\n![Where sessions live]${uploaded(1)}\n\n#### What was decided`),
+    body,
+  );
+  writeFileSync(join(fake, "gh.log"), "");
+  const again = filing();
+  assert.deepEqual([again.status, again.body, again.reported], ["ok", "unchanged", reported]);
+  assert.deepEqual(ghCalls("pr edit"), []);
+  assert.equal(read(join(fake, "pr-body")), body);
+});
+
+test("decisions: a decisions pr run without a browser reports the missing figures, and a second run is unchanged", () => {
+  const W = decided("pr");
+  figured(W);
+  const none = join(tmp, "no-chrome");
+  const d = filing(none);
+  assert.deepEqual(missingOf(d.reported), [
+    ["Where sessions live", "Before and after"],
+    ["Dates today"],
+  ]);
+  assert.deepEqual(ghCalls("pr edit"), [`${wt} ${EDIT}`]);
+  holdsMissing(read(join(fake, "pr-body")), "Dates today", "dates");
+  const again = filing(none);
+  assert.deepEqual([again.body, again.reported], ["unchanged", d.reported]);
+});
+
+test("decisions: a failed upload to the pull request is repaired, or named when the repair fails, or tried again without pictures", () => {
+  const url = "https://github.com/o/r/pull/7";
+  let W = decided("pr");
+  figured(W);
+  writeFileSync(join(fake, "fail-upload"), "./figures/change.png\n");
+  let d = filing();
+  assert.deepEqual([d.status, missingOf(d.reported)], ["ok", [["Before and after"], []]]);
+  assert.deepEqual(ghCalls("pr edit").slice(1), [`${wt} pr edit ${url} --body-file -`]);
+  const body = read(join(fake, "pr-body"));
+  assert.ok(!body.includes("./figures/"), body);
+  holdsMissing(body, "Before and after", "change");
+
+  for (const [refused, missing] of [
+    ["fail-view-url", [["Where sessions live", "Before and after"], ["Dates today"]]],
+    ["fail-edit-url", [["Before and after"], []]],
+  ] as const) {
+    figured(decided("pr"));
+    writeFileSync(join(fake, "fail-upload"), "./figures/change.png\n");
+    writeFileSync(join(fake, refused), "");
+    d = filing();
+    assert.deepEqual(
+      [d.status, d.body, missingOf(d.reported)],
+      ["ok", "written", missing],
+      refused,
+    );
+  }
+
+  W = decided("pr");
+  figured(W);
+  writeFileSync(
+    join(fake, "fail-upload"),
+    "./figures/place.png\n./figures/change.png\n./figures/dates.png\n",
+  );
+  d = filing();
+  assert.deepEqual(missingOf(d.reported), [
+    ["Where sessions live", "Before and after"],
+    ["Dates today"],
+  ]);
+  assert.deepEqual(ghCalls("pr edit"), [`${W} ${EDIT} ${ATTACHED.join(" ")}`, `${wt} ${EDIT}`]);
+  figured(decided("pr"));
+  writeFileSync(join(fake, "fail-edit"), "");
+  d = filing();
+  assert.deepEqual([d.status, d.reason], ["stop", "gh"]);
+  assert.equal(ghCalls("pr edit").length, 2);
 });

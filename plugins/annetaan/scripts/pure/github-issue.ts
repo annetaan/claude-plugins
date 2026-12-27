@@ -16,3 +16,10 @@ export const createdIssue = (out: string): { readonly number: number; readonly u
   const url = splitLines(out.trim()).at(-1) ?? "";
   return { number: Number.parseInt(url.replace(/\/+$/u, "").split("/").at(-1) ?? "", 10), url };
 };
+
+const CREATED = /^https?:\/\/\S+\/(?:issues|pull)\/[0-9]+$/u;
+
+export const createdUrl = (out: string): string | null => {
+  const last = splitLines(out.trim()).at(-1) ?? "";
+  return CREATED.test(last) ? last : null;
+};

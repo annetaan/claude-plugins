@@ -1,4 +1,5 @@
-import { MAX_HEIGHT, PAGE, PAGE_WIDTH } from "./explanation.ts";
+import { DRAWING_RULES, MAX_HEIGHT } from "../../../../scripts/pure/page.ts";
+import { PAGE } from "./explanation.ts";
 
 export type Materials = {
   readonly pullRequest: boolean;
@@ -25,26 +26,7 @@ const listOf = ({ pullRequest, sourceIssues }: Materials): string =>
 
 export const EXPLANATION_VERSION = 2;
 
-const PAGE_RULES = `Build the drawings so that they hold together at this width:
-- Boxes, lanes and tables are HTML laid out with grid or flex, so that their text wraps inside them. Arrows, lines and icons are inline SVG between or beside them. Do not draw a whole diagram as one SVG: a box that holds words is always HTML.
-- The only text inside an SVG is a short label beside a line. It does not wrap, so make its room fit the words, and leave at least 6px between its letters, the tails of g and y among them, and every box and line: at 16px a Latin letter takes about 9px and a Japanese character 16px.
-- An arrow between two boxes is a drawn line with a head, not a typed character such as →. It touches the two boxes it joins and crosses no text. Boxes side by side that arrows leave downwards fill the height of their row, so that no arrow starts in the empty space under a shorter box. In lanes, an arrow starts at a box in its own lane: where the lane has no box just before it, draw one there.
-- An arrow is a statement, so follow each one from its start to its end before you finish. It leaves the box of the step or the question it comes from, and the answers to a question all leave the box of that question, never the box of another answer. In lanes, a step is joined to the next one in the same lane too.
-- At most three columns of boxes stand side by side. In a grid, give every box and every arrow its grid-column and grid-row, so that none slides into another cell. A narrow column between boxes holds arrows and their labels only, never a box.
-- Text with a border or a background is a box of its own, with display: block, inline-block, flex or grid. On an inline element the border splits where the line breaks.
-
-The page becomes one still image read on a phone:
-- one column, ${PAGE_WIDTH} CSS pixels wide, as tall as it needs up to ${MAX_HEIGHT} pixels, with no text smaller than 16px
-
-These ways of writing break the picture. Use none of them:
-- a height that follows the window: vh units, or height: 100% on html and body
-- a box that scrolls or clips what it holds: any overflow other than visible, a fixed or maximum height on a box that holds text, line-clamp, content-visibility
-- something that hides or closes text: a closed details, a form field, opacity: 0, position: fixed
-- text the page does not hold as text: words written by CSS content, list markers or quotes, and words inside a picture
-- pictures and fonts loaded from elsewhere: url() in CSS (a background, a mask, a filter), a web font, img, canvas, SVG image, use, textPath and feImage. Pictures are HTML boxes, inline SVG or emoji only
-- one box drawn over the text of another: a negative margin, a position that moves a box onto another, an opaque shape over a label in an SVG
-- text outside its own box: a shape or label outside the viewBox of its SVG, a foreignObject smaller than its text, text pushed off the left edge
-- motion: a script, an animation, a transition
+const PAGE_RULES = `${DRAWING_RULES}
 
 Then answer with verdict and line. verdict is "close" when the decision is easy to change later and nothing in the material says it hurts someone if it stays, and "look" otherwise. line is one sentence, in the language of the page, that says why.
 

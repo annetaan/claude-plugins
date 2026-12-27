@@ -13,6 +13,8 @@ import {
 import { pullRequestOf } from "../../plugins/annetaan/skills/explain-decision/scripts/pure/explanation.ts";
 import type { LintReason } from "../../plugins/annetaan/scripts/pure/review-file.ts";
 
+const NO_FIGURES: ReadonlyMap<string, number> = new Map();
+
 const codes = (reasons: readonly LintReason[]): readonly string[] =>
   reasons.map(({ code }) => code);
 
@@ -58,7 +60,7 @@ const text = [
 ].join("\n");
 
 test("decisionEntries reads an entry written in Japanese with no reason", () => {
-  const { reasons, entries } = decisionEntries(text, 0);
+  const { reasons, entries } = decisionEntries(text, 0, NO_FIGURES);
   assert.deepEqual(reasons, []);
   assert.equal(entries.length, 1);
   assert.equal(entries[0]?.title, "セッション：Redis に置く");
@@ -72,19 +74,22 @@ test("decisionEntries gives area and landed on a Japanese area and an unquoted p
     .join("Area: インフラ")
     .split("- `src/session/store.ts`")
     .join("- src/session/store.ts");
-  assert.deepEqual(codes(decisionEntries(broken, 0).reasons), ["area", "landed"]);
+  assert.deepEqual(codes(decisionEntries(broken, 0, NO_FIGURES).reasons), ["area", "landed"]);
 });
 
 test("decisionEntries takes None. alone, and refuses an empty file", () => {
-  assert.deepEqual(decisionEntries("# Decisions\n\nNone.\n", 0), { reasons: [], entries: [] });
-  assert.deepEqual(decisionEntries("# Decisions\n", 0).reasons, [
+  assert.deepEqual(decisionEntries("# Decisions\n\nNone.\n", 0, NO_FIGURES), {
+    reasons: [],
+    entries: [],
+  });
+  assert.deepEqual(decisionEntries("# Decisions\n", 0, NO_FIGURES).reasons, [
     { code: "sections", fix: DECISIONS_SECTIONS_FIX },
   ]);
 });
 
 test("decisionEntries takes a scope before a half-width or a full-width colon, and gives title without one", () => {
   const titled = (title: string): readonly string[] =>
-    codes(decisionEntries(text.replace("セッション：Redis に置く", title), 0).reasons);
+    codes(decisionEntries(text.replace("セッション：Redis に置く", title), 0, NO_FIGURES).reasons);
   for (const title of [
     "セッション：Redis に置く",
     "セッション: Redis に置く",
@@ -104,13 +109,13 @@ test("decisionEntries takes a scope before a half-width or a full-width colon, a
 });
 
 test("pullRequestOf reads the pull request from the body decisionBody writes", () => {
-  const [entry] = decisionEntries(text, 0).entries;
+  const [entry] = decisionEntries(text, 0, NO_FIGURES).entries;
   assert.ok(entry !== undefined);
   assert.equal(pullRequestOf(decisionBody(entry, 42)), 42);
 });
 
 test("decisionBody opens with the background, and writes the area under Place and size and the pull request under Where it landed", () => {
-  const [entry] = decisionEntries(text, 0).entries;
+  const [entry] = decisionEntries(text, 0, NO_FIGURES).entries;
   assert.ok(entry !== undefined);
   assert.equal(
     decisionBody(entry, 42),
@@ -153,11 +158,12 @@ test("decisionBody opens with the background, and writes the area under Place an
       "",
     ].join("\n"),
   );
-  const filed = filedIssue(entry, "https://github.com/o/r/issues/7\n");
+  const filed = filedIssue(entry, "https://github.com/o/r/issues/7\n", []);
   assert.deepEqual(filed, {
     title: "セッション：Redis に置く",
     number: 7,
     url: "https://github.com/o/r/issues/7",
+    missing: [],
   });
   assert.equal(filedNames([filed]), "#7 セッション：Redis に置く");
   assert.equal(filedNames([]), "none");
@@ -166,16 +172,18 @@ test("decisionBody opens with the background, and writes the area under Place an
 const question = text.split("Area: infrastructure").join("Area: question");
 
 test("lint: Area: question passes", () => {
-  const { reasons, entries } = decisionEntries(question, 1);
+  const { reasons, entries } = decisionEntries(question, 1, NO_FIGURES);
   assert.deepEqual(reasons, []);
   assert.equal(entries[0]?.area, "question");
 });
 
 test("lint: a count of Area: question entries other than the by-model answers gives questions", () => {
-  assert.deepEqual(codes(decisionEntries(question, 0).reasons), ["questions"]);
-  assert.deepEqual(codes(decisionEntries(question, 2).reasons), ["questions"]);
-  assert.deepEqual(codes(decisionEntries(text, 1).reasons), ["questions"]);
-  assert.deepEqual(codes(decisionEntries("# Decisions\n\nNone.\n", 1).reasons), ["questions"]);
+  assert.deepEqual(codes(decisionEntries(question, 0, NO_FIGURES).reasons), ["questions"]);
+  assert.deepEqual(codes(decisionEntries(question, 2, NO_FIGURES).reasons), ["questions"]);
+  assert.deepEqual(codes(decisionEntries(text, 1, NO_FIGURES).reasons), ["questions"]);
+  assert.deepEqual(codes(decisionEntries("# Decisions\n\nNone.\n", 1, NO_FIGURES).reasons), [
+    "questions",
+  ]);
 });
 
 test("byModelAnswers counts the lines that start with Answered: and end with (by model)", () => {
@@ -198,8 +206,13 @@ test("byModelAnswers counts the lines that start with Answered: and end with (by
 });
 
 const issues = [
-  { title: "Keep it", number: 7, url: "https://github.com/o/r/issues/7" },
-  { title: "Store sessions in Redis", number: 8, url: "https://github.com/o/r/issues/8" },
+  { title: "Keep it", number: 7, url: "https://github.com/o/r/issues/7", missing: [] },
+  {
+    title: "Store sessions in Redis",
+    number: 8,
+    url: "https://github.com/o/r/issues/8",
+    missing: [],
+  },
 ];
 
 test("withDecisionSection puts the section after the head lines and rewrites it in place", () => {
@@ -284,7 +297,7 @@ const twoEntries = [
   "",
 ].join("\n");
 
-const runEntries = decisionEntries(twoEntries, 0).entries;
+const runEntries = decisionEntries(twoEntries, 0, NO_FIGURES).entries;
 
 const runSection = [
   "## Run decisions",
@@ -377,7 +390,7 @@ const runSection = [
 ].join("\n");
 
 test("withRunDecisions puts every entry folded under its title after the head lines and rewrites the section in place", () => {
-  assert.deepEqual(decisionEntries(twoEntries, 0).reasons, []);
+  assert.deepEqual(decisionEntries(twoEntries, 0, NO_FIGURES).reasons, []);
   const body =
     "Closes #5\n\n# Title\n\n## Why\n\nBecause.\n\nPhase: design a..b\nLevel: standard (file)\n";
   const once = withRunDecisions(body, runEntries);

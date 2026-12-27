@@ -8,12 +8,17 @@ import {
   DECISIONS,
   DECISIONS_RECORD,
   decisionBody,
+  drawnEntry,
+  figuresOf,
   filedIssue,
   filedNames,
   withDecisionSection,
   withRunDecisions,
+  type DecisionEntry,
   type FiledIssue,
 } from "./pure/decisions-file.ts";
+import { missingIn, showsTheSame, withinLimit, type Figure } from "./pure/figures.ts";
+import { drawFigures, publish } from "./decision-figures.ts";
 import { mergeAfterChecks, readMerge } from "./pr-merge.ts";
 import { field } from "./pure/json.ts";
 import { currentRun, requireIssueRun, requireDelivery, gitFacts, decisionsIn } from "./flow-run.ts";
@@ -35,21 +40,31 @@ export const decisions = (wt: string, pr: number): StatusObject => {
     );
   }
   if (delivery === "pr") {
-    const body =
+    const { body, figures, state } =
       entries.length === 0
-        ? "none"
-        : rewriteBody(
+        ? NOT_WRITTEN
+        : rewriteBody({
             wt,
+            workdir,
             pr,
-            (text) => withRunDecisions(text, entries),
-            (what, stderr) => stop("gh", `cannot ${what} pull request #${pr}: ${stderr.trim()}`),
-          );
+            figures: drawFigures(workdir, entries.flatMap(figuresOf)),
+            rewrite: (text, drawn) =>
+              withRunDecisions(
+                text,
+                entries.map((one) => drawnEntry(one, drawn)),
+              ),
+            failed: (what, stderr) =>
+              stop("gh", `cannot ${what} pull request #${pr}: ${stderr.trim()}`),
+          });
     writeFileSync(kept, "[]\n");
     return {
       status: "ok",
       filed: [],
-      reported: entries.map((one) => one.title),
-      body,
+      reported: entries.map((one) => ({
+        title: one.title,
+        missing: missingIn(figuresFor(one, figures), body),
+      })),
+      body: state,
     };
   }
   let filed: readonly FiledIssue[] = isFile(kept)
@@ -63,18 +78,26 @@ export const decisions = (wt: string, pr: number): StatusObject => {
       stop("gh", `cannot create the label decision: ${error}; filed before: ${filedNames(filed)}`);
     }
   }
+  const figures = drawFigures(workdir, todo.flatMap(figuresOf));
   for (const one of todo) {
-    const result = run(
-      ["gh", "issue", "create", "--title", one.title, "--label", "decision", "--body-file", "-"],
-      { cwd: wt, input: decisionBody(one, pr) },
-    );
-    if (result.code !== 0) {
-      stop(
+    const published = publish({
+      wt,
+      workdir,
+      kind: "issue",
+      args: ["create", "--title", one.title, "--label", "decision"],
+      figures: figuresFor(one, figures),
+      write: (drawn) => withinLimit(decisionBody(drawnEntry(one, drawn), pr)),
+    });
+    if ("failure" in published) {
+      return stop(
         "gh",
-        `cannot file ${one.title}: ${result.stderr.trim()}; filed before: ${filedNames(filed)}`,
+        `cannot file ${one.title}: ${published.failure}; filed before: ${filedNames(filed)}`,
       );
     }
-    filed = [...filed, filedIssue(one, result.stdout)];
+    filed = [
+      ...filed,
+      filedIssue(one, published.stdout, missingIn(published.figures, published.body)),
+    ];
     writeFileSync(kept, `${JSON.stringify(filed)}\n`);
   }
   writeFileSync(kept, `${JSON.stringify(filed)}\n`);
@@ -85,43 +108,70 @@ export const decisions = (wt: string, pr: number): StatusObject => {
     body:
       filed.length === 0
         ? "none"
-        : rewriteBody(
+        : rewriteBody({
             wt,
+            workdir,
             pr,
-            (text) => withDecisionSection(text, filed),
-            (what, stderr) =>
+            figures: [],
+            rewrite: (text) => withDecisionSection(text, filed),
+            failed: (what, stderr) =>
               stop(
                 "gh",
                 `cannot ${what} pull request #${pr}: ${stderr.trim()}; filed: ${filedNames(filed)}`,
                 { filed },
               ),
-          ),
+          }).state,
   };
 };
 
-const rewriteBody = (
-  wt: string,
-  pr: number,
-  rewrite: (body: string) => string,
-  failed: (what: string, stderr: string) => never,
-): string => {
+type Rewritten = {
+  readonly state: "written" | "unchanged" | "none";
+  readonly figures: readonly Figure[];
+  readonly body: string;
+};
+
+const NOT_WRITTEN: Rewritten = { state: "none", figures: [], body: "" };
+
+const figuresFor = (entry: DecisionEntry, figures: readonly Figure[]): readonly Figure[] => {
+  const names = figuresOf(entry).map(({ name }) => name);
+  return figures.filter(({ name }) => names.includes(name));
+};
+
+const rewriteBody = ({
+  wt,
+  workdir,
+  pr,
+  figures,
+  rewrite,
+  failed,
+}: {
+  readonly wt: string;
+  readonly workdir: string;
+  readonly pr: number;
+  readonly figures: readonly Figure[];
+  readonly rewrite: (body: string, figures: readonly Figure[]) => string;
+  readonly failed: (what: string, stderr: string) => never;
+}): Rewritten => {
   const viewed = run(["gh", "pr", "view", String(pr), "--json", "body"], { cwd: wt });
   if (viewed.code !== 0) {
     return failed("read", viewed.stderr);
   }
   const { body } = JSON.parse(viewed.stdout) as { readonly body: string };
-  const linked = rewrite(body);
-  if (linked === body) {
-    return "unchanged";
+  const write = (drawn: readonly Figure[]): string => withinLimit(rewrite(body, drawn));
+  if (showsTheSame(write(figures), body)) {
+    return { state: "unchanged", figures, body };
   }
-  const edited = run(["gh", "pr", "edit", String(pr), "--body-file", "-"], {
-    cwd: wt,
-    input: linked,
+  const published = publish({
+    wt,
+    workdir,
+    kind: "pr",
+    args: ["edit", String(pr)],
+    figures,
+    write,
   });
-  if (edited.code !== 0) {
-    return failed("edit", edited.stderr);
-  }
-  return "written";
+  return "failure" in published
+    ? failed("edit", published.failure)
+    : { state: "written", figures: published.figures, body: published.body };
 };
 
 export const mergeRun = (

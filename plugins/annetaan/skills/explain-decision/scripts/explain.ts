@@ -1,5 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { askClaude } from "../../../scripts/ask-claude.ts";
 import { pause } from "../../../scripts/clock.ts";
@@ -11,7 +10,15 @@ import { versionText, type PluginVersion } from "../../../scripts/pure/version.t
 import { settled, start } from "../../../scripts/command-line.ts";
 import { command, many, text, type Form } from "../../../scripts/pure/arguments.ts";
 import { Failure, statusLine, stop, type Output } from "../../../scripts/status.ts";
-import { drawPage, measurePage, type Page } from "./chrome.ts";
+import { inTemporary } from "../../../scripts/temporary.ts";
+import {
+  drawPage,
+  findBrowser,
+  measurePage,
+  NO_BROWSER,
+  type Page,
+} from "../../../scripts/browser.ts";
+import { MAX_HEIGHT } from "../../../scripts/pure/page.ts";
 import {
   altOf,
   ANSWER_SCHEMA,
@@ -23,7 +30,6 @@ import {
   IMAGE,
   leftoversOf,
   materialText,
-  MAX_HEIGHT,
   nextOf,
   PAGE,
   pullRequestOf,
@@ -56,21 +62,13 @@ const MAX_SHORTENINGS = 2;
 
 const MATERIAL_FIELDS = "number,title,url,state,body";
 
-const CHROME =
-  process.env["EXPLAIN_CHROME"] ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+const HOLDER = "explain-decision-";
 
-type Machine = MacSleep & { readonly nameWithOwner: string };
+type Place = { readonly nameWithOwner: string; readonly browser: string };
+
+type Machine = MacSleep & Place;
 
 const plugin = resolve(import.meta.dirname, "../../..");
-
-const inTemporary = <T>(work: (dir: string) => T): T => {
-  const dir = mkdtempSync(join(tmpdir(), "explain-decision-"));
-  try {
-    return work(dir);
-  } finally {
-    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
-  }
-};
 
 const machine = (): Machine => {
   const mac = macSleep();
@@ -92,13 +90,14 @@ const machine = (): Machine => {
   if (repository.code !== 0) {
     return stop("repo", repository.stderr.trim());
   }
-  if (!existsSync(CHROME)) {
-    return stop("chrome", `Google Chrome is not at ${CHROME}`);
+  const browser = findBrowser();
+  if (browser === null) {
+    return stop("chrome", NO_BROWSER);
   }
   const { nameWithOwner } = JSON.parse(repository.stdout) as {
     readonly nameWithOwner: string;
   };
-  return { ...mac, nameWithOwner };
+  return { ...mac, nameWithOwner, browser };
 };
 
 const decisionIssues = (): readonly DecisionIssue[] =>
@@ -161,7 +160,7 @@ const writeRepository = (dir: string): void => {
   const sha = originTip(top);
   const noAttributes = git(top, ["hash-object", "-t", "tree", "--stdin"]).trim();
   const settings = git(top, ["config", "--null", "--name-only", "--list"]).split("\0");
-  inTemporary((holder) => {
+  inTemporary(HOLDER, (holder) => {
     const env = environment({
       GIT_INDEX_FILE: join(holder, "index"),
       GIT_ATTR_SOURCE: noAttributes,
@@ -255,11 +254,15 @@ const writePage = (prompt: string, dir: string): Answer => {
 
 type FittingPage = { readonly answer: Answer; readonly page: Page; readonly height: number };
 
-const writeFittingPage = (materials: Materials, dir: string, profile: string): FittingPage => {
+const writeFittingPage = (
+  materials: Materials,
+  dir: string,
+  { program, profile }: Omit<Page, "html">,
+): FittingPage => {
   let prompt = promptFor(materials);
   for (let shortenings = 0; ; shortenings += 1) {
     const answer = writePage(prompt, dir);
-    const page = { program: CHROME, profile, html: readFileSync(join(dir, PAGE), "utf8") };
+    const page = { program, profile, html: readFileSync(join(dir, PAGE), "utf8") };
     const measured = measurePage(page);
     if (measured.kind === "not measurable") {
       throw new Failure("the page has no measurable height");
@@ -283,11 +286,11 @@ const ownVersion = (): PluginVersion => {
   return { version, released: basename(plugin) === version };
 };
 
-const explain = (issue: DecisionIssue, nameWithOwner: string): Answer =>
-  inTemporary((dir) => {
+const explain = (issue: DecisionIssue, { nameWithOwner, browser }: Place): Answer =>
+  inTemporary(HOLDER, (dir) => {
     const materials = writeMaterials(issue, nameWithOwner, dir);
-    const answer = inTemporary((profile) => {
-      const fitting = writeFittingPage(materials, dir, profile);
+    const answer = inTemporary(HOLDER, (profile) => {
+      const fitting = writeFittingPage(materials, dir, { program: browser, profile });
       drawPage(fitting.page, fitting.height, join(dir, IMAGE));
       return fitting.answer;
     });
@@ -327,7 +330,7 @@ const commentDeleted = (full: string, id: number): void => {
   }
 };
 
-const explainAll = (nameWithOwner: string, selection: Selection): string => {
+const explainAll = (place: Place, selection: Selection): string => {
   const explained: (Named & Answer & { readonly replaced: boolean })[] = [];
   const failed: (Named & { readonly message: string })[] = [];
   const deleted: string[] = [];
@@ -344,7 +347,7 @@ const explainAll = (nameWithOwner: string, selection: Selection): string => {
         continue;
       }
       const failure = orFailure(() => {
-        commentDeleted(nameWithOwner, commentIdOf(leftover.url));
+        commentDeleted(place.nameWithOwner, commentIdOf(leftover.url));
       });
       if (failure instanceof Failure) {
         undeleted.push({ ...leftover, message: failure.message });
@@ -370,7 +373,7 @@ const explainAll = (nameWithOwner: string, selection: Selection): string => {
       });
     }
     const named: Named = { number: next.number, title: next.title, url: next.url };
-    const answer = orFailure(() => explain(next, nameWithOwner));
+    const answer = orFailure(() => explain(next, place));
     if (answer instanceof Failure) {
       failed.push({ ...named, message: answer.message });
       say(`#${next.number} failed: ${answer.message}`);
@@ -408,14 +411,14 @@ const check = (selection: Selection): string => {
 };
 
 const runAll = (selection: Selection): string => {
-  const { sleep, nameWithOwner } = machine();
+  const { sleep, ...place } = machine();
   if (waitingNow(selection).left > 0 && sleep !== 0) {
     return stop(
       "sleep",
       `this Mac sleeps after ${sleep} minutes on AC power: run sudo pmset -c sleep 0 first`,
     );
   }
-  return explainAll(nameWithOwner, selection);
+  return explainAll(place, selection);
 };
 
 const selection = many(text("selection"));
@@ -467,7 +470,7 @@ It deletes no comment of anybody else, and tries each comment once.`,
   gh       gh is missing or too old
   gh-auth  gh is not logged in
   repo     this directory belongs to no repository on GitHub
-  chrome   Google Chrome is not installed
+  chrome   no Google Chrome or Chromium was found, or ANNETAAN_CHROME names no program
   issue    #<n> is not an open issue labelled decision
   sleep    run only: left is not 0 and this Mac sleeps on AC power`,
 };

@@ -130,7 +130,7 @@ stop  no-run`,
     }),
     lint: command({
       about: `Check a seat file, a reply, an evidence file, a decisions.md or a plan.md (see Files below). It reads the
-file, the files beside it (design.md beside a decisions.md) and the work directory's mentions.json, nothing
+file, the files beside it (design.md and figures/ beside a decisions.md) and the work directory's mentions.json, nothing
 else. Fix the file by each reason's fix until ok is true.
 ok    {"status":"ok","ok","kind","reasons":[{"code","fix"}...]}; kind is seat, reply, evidence, decisions,
       plan, or null with the code name for any other file name, a round file among them; a plan.md fails
@@ -251,9 +251,16 @@ with --decisions pr files no issue and creates no label: it puts the section ## 
 ### <title> per entry with its seven parts as #### headings folded in <details>, into the body of #<pr> the
 same way, in place of the section up to the next # or ## heading or Phase: or Level: line, then writes
 decisions.json as []. None. calls no gh. A run in mode ask or from a pull request exits 1 before any gh call.
-ok    {"status":"ok","filed":[{"title","number","url"}...],"reported":[<title>...],"body"}, filed with
-      earlier runs included, reported the titles a pr run put in the body, [] with --decisions issue; body is
-      written, unchanged, or none when nothing is filed or reported and gh is not called
+It draws each figure into figures/<name>.png with Google Chrome or Chromium, or the program ANNETAAN_CHROME names,
+stops drawing after 180 seconds, and attaches the pictures with gh --attach. A figure that could not be drawn or
+uploaded stops nothing: the body gets the line > **Figure missing:** <alt text> in its place, then the hidden
+comment <!-- annetaan-figure 1 <name> gzip+base64, the HTML gzipped and in base64 on one line, and -->. A body
+over 65,000 characters goes without these comments. A second pr run whose section differs only in the targets of
+its images is unchanged.
+ok    {"status":"ok","filed":[{"title","number","url","missing"}...],"reported":[{"title","missing"}...],"body"},
+      filed with earlier runs included, reported the entries a pr run put in the body, [] with --decisions issue;
+      missing is [{"figure":<alt text>,"why"}...], [] when every figure stands; body is written, unchanged, or
+      none when nothing is filed or reported and gh is not called
 stop  no-run, no-decisions, malformed with "reasons":[{"code","fix"}...] before any gh call, gh (with
       "filed" when gh pr view or gh pr edit failed after the filing; a pr run writes no decisions.json)`,
       takes: { wt: required(worktree), pr: required(positive("<pr>")) },
@@ -343,6 +350,9 @@ decisions.md
   ### What was decided
   ### Options compared            holds a Markdown table
   ### If it stays or is overturned
+  A figure is a line of its own in one of the parts above, at most 3 per entry, drawn from figures/<name>.html
+  beside decisions.md, of at most 8,000 bytes:
+  ![<alt text>](./figures/<name>.html)
   ### Where it landed
   - \`<path>\`
   ### To overturn it

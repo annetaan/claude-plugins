@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, normalize } from "node:path";
 import { git, run } from "./command.ts";
 import { worktreeList } from "./clone.ts";
@@ -21,6 +21,7 @@ import { requireLiveWorktree } from "./seats.ts";
 import { stampedIn } from "./work-reports.ts";
 import { parseRecordLine, recordLine } from "./pure/agent-table.ts";
 import { DECISIONS_RECORD, byModelAnswers, decisionEntries } from "./pure/decisions-file.ts";
+import { FIGURES } from "./pure/figures.ts";
 import {
   isoSeconds,
   parsePhaseLine,
@@ -245,9 +246,15 @@ export const designSession = (wt: string, session: DesignSession): StatusObject 
 
 export const decisionsIn = (path: string): ReturnType<typeof decisionEntries> => {
   const design = join(dirname(path), "design.md");
+  const figures = join(dirname(path), FIGURES);
   return decisionEntries(
     readFileSync(path, "utf8"),
     isFile(design) ? byModelAnswers(readFileSync(design, "utf8")) : 0,
+    new Map(
+      (isDirectory(figures) ? readdirSync(figures) : [])
+        .filter((name) => name.endsWith(".html"))
+        .map((name) => [basename(name, ".html"), statSync(join(figures, name)).size]),
+    ),
   );
 };
 

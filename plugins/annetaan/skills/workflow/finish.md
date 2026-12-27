@@ -81,12 +81,12 @@ Seat a of the review is still alive, at every level, and this is its last turn.
    ```
 
    `SendMessage` its line to seat a. When no seat a is left, start `annetaan:workflow-reviewer`, as seat a, with the line (**The prompts** in `SKILL.md`). When the seat returns and `<WORKDIR>/decisions.md` does not exist, send the same line once more.
-2. **Deliver them.**
+2. **Deliver them.** Give this Bash call a `timeout` of 600000, the longest there is, because it draws the figures and uploads them.
 
    ```bash
    <plugin>/scripts/flow.sh decisions <WT> <m>
    ```
 
-   - **`ok`**: keep `filed` under `issue`, or `reported`, the titles the body now carries, under `pr`, for the entry's ending. An empty `filed` or `reported` means the run made no decision to report.
+   - **`ok`**: keep `filed` under `issue`, or `reported`, the entries the body now carries, under `pr`, for the entry's ending. Each holds `missing`, the figures its text stands without, each with its `figure` and `why`. **A missing figure is no failed step**: the decision is filed, and nothing is run again for it. An empty `filed` or `reported` means the run made no decision to report.
    - **`malformed`**: `SendMessage` the seat one line that forwards `message` and names `<WORKDIR>/decisions.md`, and run step 2 once more when it reports.
    - **`malformed` a second time, `no-decisions`, `gh` or `no-run`**: keep `message` for the entry's ending, and go on.

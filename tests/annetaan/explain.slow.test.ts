@@ -104,7 +104,7 @@ const calls = (): readonly Call[] =>
 const base: Env = {
   ...gitEnvironment(tmp),
   GIT_CONFIG_GLOBAL: "/dev/null",
-  EXPLAIN_CHROME: join(tmp, "bin/chrome"),
+  ANNETAAN_CHROME: join(tmp, "bin/chrome"),
 };
 const env: Env = { ...base, ...commands.inProcess };
 const executables: Env = { ...base, ...commands.asExecutables };
@@ -193,7 +193,7 @@ test("check gives the count, the sleep value and the power source", () => {
 });
 
 test("check stops with the reason of the first check that fails", () => {
-  const missing = { ...env, EXPLAIN_CHROME: join(tmp, "no-chrome") };
+  const missing = { ...env, ANNETAAN_CHROME: join(tmp, "no-chrome") };
   const cases: readonly (readonly [string, Partial<FakeState>])[] = [
     ["macos", { ac: null, gh: "2.98.0", auth: false, repo: false }],
     ["gh", { gh: "2.98.0", auth: false, repo: false }],
@@ -496,7 +496,7 @@ test("cut off or missing output of Chrome fails the issue, whatever Chrome exits
       const [failed] = printed(["run"])["failed"] as readonly { readonly message: string }[];
       assert.match(
         failed?.message ?? "",
-        /Google Chrome (?:printed|wrote) no whole/u,
+        /the browser (?:printed|wrote) no whole/u,
         `${cuts}, exit ${chromeExit}`,
       );
       assert.ok(!steps().some((one) => one.startsWith("post")));
