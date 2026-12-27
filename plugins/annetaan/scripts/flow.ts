@@ -248,7 +248,7 @@ decisions.json, [] when nothing was filed. Then put the section
 ## Decision issues, one line - #<number> <title> per issue of decisions.json, into the body of #<pr> right
 after its Closes #<issue> line, or in place of the section it already holds. A run begun
 with --decisions pr files no issue and creates no label: it puts the section ## Run decisions, one
-### <title> per entry with its Area: line and its four parts as #### headings, into the body of #<pr> the
+### <title> per entry with its seven parts as #### headings folded in <details>, into the body of #<pr> the
 same way, in place of the section up to the next # or ## heading or Phase: or Level: line, then writes
 decisions.json as []. None. calls no gh. A run in mode ask or from a pull request exits 1 before any gh call.
 ok    {"status":"ok","filed":[{"title","number","url"}...],"reported":[<title>...],"body"}, filed with
@@ -335,11 +335,14 @@ reply <scope>-round-<r>-reply.md, beside its round file
   A stands again finding's line also carries assumed: <what both answers took for granted>.
 decisions.md
   # Decisions
-  ## <title>
+  ## <scope>: <what was decided>
   Area: technology, infrastructure, database, delivery or question, one question entry per line of
   design.md that starts with Answered: and ends with (by model)
+  ### Background
+  ### Place and size
   ### What was decided
-  ### Other options and why this one
+  ### Options compared            holds a Markdown table
+  ### If it stays or is overturned
   ### Where it landed
   - \`<path>\`
   ### To overturn it

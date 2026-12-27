@@ -238,16 +238,18 @@ empty table before the first release to reorder its columns. When that is in dou
 answered for you, in [express mode](#express-mode) or in a box of a planned issue marked `(by model)`, is filed
 whatever its subject.
 
-Each decision it names becomes one issue labelled `decision`, with four parts: what was decided and how far it reaches,
-the other options and why this one, where it landed (the pull request and the files), and how to overturn it. The
-label is created when the repository lacks it. Close the issue once you have read it. To overturn the decision, run
+Each decision it names becomes one issue labelled `decision`, written so that you can accept or overturn the decision
+from the issue alone. Its title starts with its scope, and it has seven parts: the background, the place and size (what
+it affects, what it does not and how far it reaches), what was decided, a table that compares the options, what follows
+if it stays or is overturned, where it landed (the pull request and the files), and how to overturn it. The label is
+created when the repository lacks it. Close the issue once you have read it. To overturn the decision, run
 the request under "To overturn it" as it stands: it is a full `/annetaan:workflow` request. The pull request body
 lists every issue filed for it under `## Decision issues`, right after its first line. Filing never holds the pull
 request back, and a run that could not file says why in its final message.
 
 With `decisions: pr` in the [settings file](../../README.md#the-settings-file), the run judges the same decisions but
 files no issue and creates no label. It writes each of them in full into the pull request body under
-`## Run decisions`, right after its first line: one `### <title>` each, with its area and the same four parts. A
+`## Run decisions`, right after its first line: one `### <title>` each, with the same seven parts folded under it. A
 second run rewrites the section in place. You read them in the pull request, and overturn one the same way, by
 running its "To overturn it" request.
 

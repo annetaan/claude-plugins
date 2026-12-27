@@ -32,22 +32,39 @@ import {
 } from "./flow-fixtures.ts";
 import { codesOf } from "./lint-codes.ts";
 
+const SESSION_TABLE = `| Option | What the user feels | Cost | Risk | Work |
+| --- | --- | --- | --- | --- |
+| Redis (taken) | stays signed in | one instance | Redis down | a day |
+| Sticky sessions | signed out on a deploy | none | none | an hour |`;
+
 const decisionsFile = (path: string): void => {
   write(
     path,
     `# Decisions
 
-## Keep sessions in Redis
+## Session store: keep sessions in Redis
 
 Area: infrastructure
+
+### Background
+
+A deploy signs everyone out, because each process keeps its own sessions.
+
+### Place and size
+
+Only the session store. Every later service reads sessions from it.
 
 ### What was decided
 
 Sessions move to a shared Redis instance.
 
-### Other options and why this one
+### Options compared
 
-Sticky sessions would still sign everyone out on a deploy.
+${SESSION_TABLE}
+
+### If it stays or is overturned
+
+Overturned, a deploy signs everyone out again.
 
 ### Where it landed
 
@@ -60,9 +77,17 @@ Sticky sessions would still sign everyone out on a deploy.
 /annetaan:workflow Keep sessions in process memory again and remove infra/redis.tf.
 \`\`\`
 
-## Add the date library
+## Build: add the date library
 
 Area: technology
+
+### Background
+
+The built-in parser reads time zones differently per runtime.
+
+### Place and size
+
+Every page that shows a date.
 
 ### What was decided
 
@@ -72,9 +97,16 @@ Dates are parsed with one library.
 ### not a heading inside a fence
 \`\`\`
 
-### Other options and why this one
+### Options compared
 
-The built-in parser reads time zones differently per runtime.
+Option | Risk
+:-- | --:
+One library (taken) | one more dependency
+The built-in parser | wrong dates
+
+### If it stays or is overturned
+
+Taking the library out later touches every page with a date.
 
 ### Where it landed
 
@@ -104,18 +136,36 @@ test("lint: decisions.md gives sections, area, parts, landed and overturn, one p
   assert.match(breaks(F, "sections", ["# Decisions", "# Decision"]), /`# Decisions`/u);
   breaks(F, "sections", ["# Decisions\n", "# Decisions\n\nNotes first.\n"]);
   breaks(F, "sections", ["# Decisions\n", "# Decisions\n\nNone.\n"]);
-  breaks(F, "sections", ["## Add the date library", "## Keep sessions in Redis"]);
+  breaks(F, "sections", [
+    "## Build: add the date library",
+    "## Session store: keep sessions in Redis",
+  ]);
   write(join(D, "none/decisions.md"), "# Decisions\n\nNone.\nMore.\n");
   gives(join(D, "none/decisions.md"), ["sections"]);
   write(join(D, "none/decisions.md"), "# Decisions\n");
   gives(join(D, "none/decisions.md"), ["sections"]);
   breaks(F, "area", ["Area: infrastructure", "Area: infra"]);
   breaks(F, "area", ["Area: technology", "Area technology"]);
+  assert.match(
+    breaks(F, "parts", [
+      "### Options compared\n\nOption | Risk",
+      "### Other options\n\nOption | Risk",
+    ]),
+    /`### Background`.*`### Place and size`.*`### What was decided`.*`### Options compared`.*`### If it stays or is overturned`.*`### Where it landed`.*`### To overturn it`/u,
+  );
+  for (const text of [
+    "A deploy signs everyone out, because each process keeps its own sessions.",
+    "Only the session store. Every later service reads sessions from it.",
+    "Sessions move to a shared Redis instance.",
+    SESSION_TABLE,
+    "Overturned, a deploy signs everyone out again.",
+  ]) {
+    breaks(F, "parts", [text, ""]);
+  }
   breaks(F, "parts", [
-    "### Other options and why this one\n\nThe built-in",
-    "### Other options\n\nThe built-in",
+    "### Background\n\nThe built-in parser reads time zones differently per runtime.\n\n### Place and size\n\nEvery page that shows a date.",
+    "### Place and size\n\nEvery page that shows a date.\n\n### Background\n\nThe built-in parser reads time zones differently per runtime.",
   ]);
-  breaks(F, "parts", ["Sessions move to a shared Redis instance.", ""]);
   breaks(F, "parts", ["Area: technology\n", "Area: technology\n\nA stray line.\n"]);
   breaks(F, "parts", [
     "### Where it landed\n\n- `package.json`\n\n### To overturn it",
@@ -139,6 +189,24 @@ test("lint: decisions.md gives sections, area, parts, landed and overturn, one p
   ]);
 });
 
+test("lint: decisions.md gives title for a title with no scope, and table for options with no table outside a fence", () => {
+  const F = join(tmp, "lint/decisions/full/decisions.md");
+  assert.match(
+    breaks(F, "title", ["## Build: add the date library", "## Add the date library"]),
+    /`## <scope>: <what was decided>`/u,
+  );
+  breaks(F, "title", ["## Build: add the date library", "## : add the date library"]);
+  breaks(F, "title", ["## Build: add the date library", "## Build:"]);
+  assert.match(
+    breaks(F, "table", [SESSION_TABLE, "Sticky sessions would sign everyone out."]),
+    /`\| --- \| --- \|`/u,
+  );
+  breaks(F, "table", [SESSION_TABLE, "Redis | sticky sessions\n\n---"]);
+  for (const fence of ["```", "~~~"]) {
+    breaks(F, "table", [SESSION_TABLE, `${fence}text\n${SESSION_TABLE}\n${fence}`]);
+  }
+});
+
 const fake = join(tmp, "fake");
 
 const PR_BODY =
@@ -146,7 +214,7 @@ const PR_BODY =
 
 const LINKED = PR_BODY.replace(
   "Closes #5\n\n",
-  "Closes #5\n\n## Decision issues\n\n- #41 Keep sessions in Redis\n- #42 Add the date library\n\n",
+  "Closes #5\n\n## Decision issues\n\n- #41 Session store: keep sessions in Redis\n- #42 Build: add the date library\n\n",
 );
 
 const PR_CALLS = [`${wt} pr view 7 --json body`, `${wt} pr edit 7 --body-file -`];
@@ -225,8 +293,8 @@ type Filed = { title: string; number: number; url: string };
 const triples = (filed: readonly Filed[]) => filed.map((i) => [i.title, i.number, i.url]);
 
 const FILED = [
-  ["Keep sessions in Redis", 41, "https://github.com/o/r/issues/41"],
-  ["Add the date library", 42, "https://github.com/o/r/issues/42"],
+  ["Session store: keep sessions in Redis", 41, "https://github.com/o/r/issues/41"],
+  ["Build: add the date library", 42, "https://github.com/o/r/issues/42"],
 ];
 
 test("decisions: None. files nothing, creates no label and writes [] to decisions.json", () => {
@@ -254,8 +322,8 @@ test("decisions: one issue per entry labelled decision, Pull request: #<m> under
       lines(ghLog()),
       [
         `${wt} label create decision --color FBCA04 --description A design decision a workflow run made on its own. Read it, then close it.`,
-        `${wt} issue create --title Keep sessions in Redis --label decision --body-file -`,
-        `${wt} issue create --title Add the date library --label decision --body-file -`,
+        `${wt} issue create --title Session store: keep sessions in Redis --label decision --body-file -`,
+        `${wt} issue create --title Build: add the date library --label decision --body-file -`,
         ...PR_CALLS,
       ],
       `decisions with the label existing ${existing}`,
@@ -263,15 +331,27 @@ test("decisions: one issue per entry labelled decision, Pull request: #<m> under
     assert.equal(captured(read(join(fake, "labels"))), "decision");
   }
   const bodyWant = [
-    "## What was decided",
+    "## Background",
+    "",
+    "A deploy signs everyone out, because each process keeps its own sessions.",
+    "",
+    "## Place and size",
     "",
     "Area: infrastructure",
     "",
+    "Only the session store. Every later service reads sessions from it.",
+    "",
+    "## What was decided",
+    "",
     "Sessions move to a shared Redis instance.",
     "",
-    "## Other options and why this one",
+    "## Options compared",
     "",
-    "Sticky sessions would still sign everyone out on a deploy.",
+    SESSION_TABLE,
+    "",
+    "## If it stays or is overturned",
+    "",
+    "Overturned, a deploy signs everyone out again.",
     "",
     "## Where it landed",
     "",
@@ -288,7 +368,7 @@ test("decisions: one issue per entry labelled decision, Pull request: #<m> under
   ];
   assert.equal(read(join(fake, "body-41")), bodyWant.map((line) => `${line}\n`).join(""));
   const second = lines(read(join(fake, "body-42")));
-  assert.equal(second.filter((line) => line.startsWith("## ")).length, 4);
+  assert.equal(second.filter((line) => line.startsWith("## ")).length, 7);
   assert.ok(
     second.includes("### not a heading inside a fence"),
     "the second body lost its fenced block",
@@ -313,7 +393,10 @@ test("decisions: the pull request body gets ## Decision issues after its head, a
   assert.equal(read(join(fake, "pr-body")), LINKED);
   writeFileSync(
     join(fake, "pr-body"),
-    LINKED.replace("- #42 Add the date library\n", "- #42 Add the date library\n- #9 Stale\n"),
+    LINKED.replace(
+      "- #42 Build: add the date library\n",
+      "- #42 Build: add the date library\n- #9 Stale\n",
+    ),
   );
   writeFileSync(join(fake, "gh.log"), "");
   assert.equal(filing().body, "written");
@@ -365,10 +448,13 @@ test("decisions: a label that cannot be created stops gh and files no issue", ()
 test("decisions: a failed gh call stops gh, and the next run files only the rest", () => {
   const W = decided();
   decisionsFile(join(W, "decisions.md"));
-  writeFileSync(join(fake, "fail-title"), "Add the date library\n");
+  writeFileSync(join(fake, "fail-title"), "Build: add the date library\n");
   const d = filing();
   assert.deepEqual([d.status, d.reason], ["stop", "gh"]);
-  assert.match(d.message, /HTTP 502: the server is down[\s\S]*#41 Keep sessions in Redis/);
+  assert.match(
+    d.message,
+    /HTTP 502: the server is down[\s\S]*#41 Session store: keep sessions in Redis/,
+  );
   assert.deepEqual(
     JSON.parse(read(join(W, "decisions.json"))).map((i: Filed) => i.number),
     [41],
@@ -382,7 +468,7 @@ test("decisions: a failed gh call stops gh, and the next run files only the rest
   const log = lines(ghLog());
   assert.equal(log.filter((line) => line.includes("issue create")).length, 1, ghLog());
   assert.ok(
-    log.some((line) => line.includes("issue create --title Add the date library ")),
+    log.some((line) => line.includes("issue create --title Build: add the date library ")),
     ghLog(),
   );
 });
@@ -486,17 +572,32 @@ const REPORTED_HEAD = [
   "",
   "## Run decisions",
   "",
-  "### Keep sessions in Redis",
+  "### Session store: keep sessions in Redis",
+  "",
+  "<details>",
+  "<summary>Read the decision</summary>",
+  "",
+  "#### Background",
+  "",
+  "A deploy signs everyone out, because each process keeps its own sessions.",
+  "",
+  "#### Place and size",
   "",
   "Area: infrastructure",
+  "",
+  "Only the session store. Every later service reads sessions from it.",
   "",
   "#### What was decided",
   "",
   "Sessions move to a shared Redis instance.",
   "",
-  "#### Other options and why this one",
+  "#### Options compared",
   "",
-  "Sticky sessions would still sign everyone out on a deploy.",
+  SESSION_TABLE,
+  "",
+  "#### If it stays or is overturned",
+  "",
+  "Overturned, a deploy signs everyone out again.",
   "",
   "#### Where it landed",
   "",
@@ -509,9 +610,11 @@ const REPORTED_HEAD = [
   "/annetaan:workflow Keep sessions in process memory again and remove infra/redis.tf.",
   "```",
   "",
-  "### Add the date library",
+  "</details>",
   "",
-  "Area: technology",
+  "### Build: add the date library",
+  "",
+  "<details>",
   "",
 ].join("\n");
 
@@ -521,15 +624,15 @@ test("decisions: a decisions pr run writes ## Run decisions after the head, file
   const d = filing();
   assert.deepEqual(
     [d.status, d.filed, d.reported, d.body],
-    ["ok", [], ["Keep sessions in Redis", "Add the date library"], "written"],
+    ["ok", [], ["Session store: keep sessions in Redis", "Build: add the date library"], "written"],
   );
   assert.deepEqual(lines(ghLog()), PR_CALLS);
   assert.equal(read(join(fake, "labels")), "", "a pr run created a label");
   const body = read(join(fake, "pr-body"));
   assert.ok(body.startsWith(REPORTED_HEAD), body);
-  assert.ok(body.includes("### not a heading inside a fence\n```\n\n#### Other options"), body);
+  assert.ok(body.includes("### not a heading inside a fence\n```\n\n#### Options compared"), body);
   assert.ok(
-    body.endsWith(`\`\`\`\n\n${PR_BODY.slice("Closes #5\n\n".length)}`),
+    body.endsWith(`\`\`\`\n\n</details>\n\n${PR_BODY.slice("Closes #5\n\n".length)}`),
     "the report after the section changed",
   );
   assert.equal(read(join(W, "decisions.json")), "[]\n");

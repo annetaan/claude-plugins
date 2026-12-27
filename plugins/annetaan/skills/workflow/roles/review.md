@@ -130,7 +130,22 @@ Never report:
 
 **One entry per decision.** A dependency that follows from a decision is part of that decision, not an entry of its own. The shape and its fixed English headings are in `<plugin>/scripts/flow.sh --help`, and `flow.sh lint` names each fault with its `fix`. The language of the text and what goes under `### To overturn it` are in `$FLOW/review-files.md`, **The decisions file**. With nothing to report, write `None.` alone.
 
-**`### What was decided` ends with a sentence that says how far it reaches**, in every entry, `question` included: what later work, released part or kept data the decision binds, and until when if it ends. Getting it wrong: "The sessions table gets a composite key" leaves the reader to ask whether other tables follow it. "Only this table: no other table has to follow it" as the last sentence answers that.
+**The reader did not follow the change, and accepts or overturns the decision from the entry alone.** Write each part for that reader:
+
+- **The title** starts with the scope, the part of the product the decision is about, then a colon and what was decided: "settings skill: clear the proposal worktree when the pull request opens".
+- **`### Background`**: who meets this and when, how it works today, and the terms the reader needs.
+- **`### Place and size`**: which part of the product and which stage of development it belongs to, what it affects and what it does not. It ends with the sentence on its reach.
+- **`### What was decided`**: the behaviour before and after.
+- **`### Options compared`**: a table of the options, the one taken marked, on the same points: what the user feels, cost, risk and work.
+- **`### If it stays or is overturned`**: what follows from each, and how hard a later change is.
+- **`### Where it landed`**: the files.
+- **`### To overturn it`**: the request that takes it back.
+
+**The length follows the size of the decision.** For a small one, each part is a sentence or two.
+
+Getting it wrong: the title "`/annetaan:settings` removes its worktree once its pull request is open", over an opening on `propose-<stamp>` worktrees and `settings/<stamp>` branches. Neither says that only the settings skill's own worktree is affected and that no other skill changes, so a small decision reads like a large one.
+
+**`### Place and size` ends with a sentence that says how far the decision reaches**, in every entry, `question` included: what later work, released part or kept data it binds, and until when if it ends. Getting it wrong: "The sessions table gets a composite key" leaves the reader to ask whether other tables follow it. "Only this table: no other table has to follow it" as the last sentence answers that.
 
 **`### To overturn it` is one full `/annetaan:workflow` request that runs as written**, with no placeholder: it names what to change back, in which files, and what takes its place. A request such as `/annetaan:workflow revert the change above` is wrong, because the issue is read on its own, long after the pull request, and that request names nothing.
 
