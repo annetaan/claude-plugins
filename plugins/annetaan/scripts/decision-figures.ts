@@ -10,16 +10,17 @@ import {
   leftUnuploaded,
   withinLimit,
   withMissingBlocks,
+  withNumber,
   type Figure,
   type FigureLine,
 } from "./pure/figures.ts";
-import { createdUrl } from "./pure/github-issue.ts";
+import { createdIssue, createdUrl } from "./pure/github-issue.ts";
 import { MAX_HEIGHT } from "./pure/page.ts";
 import { squeeze } from "./pure/text.ts";
 
 const DRAWING_SECONDS = 180;
 
-const failureOf = (work: () => void): string | null => {
+export const failureOf = (work: () => void): string | null => {
   try {
     work();
     return null;
@@ -31,7 +32,7 @@ const failureOf = (work: () => void): string | null => {
   }
 };
 
-const drawFigure = (program: string, html: string, image: string): void => {
+export const drawFigure = (program: string, html: string, image: string): void => {
   inTemporary("annetaan-figure-", (profile) => {
     const page = { program, profile, html };
     const measured = measurePage(page);
@@ -73,10 +74,23 @@ export const drawFigures = (workdir: string, lines: readonly FigureLine[]): read
   });
 };
 
+export type Kind = "issue" | "pr";
+
+export const readBody = (
+  kind: Kind,
+  url: string,
+  cwd: string,
+): { readonly body: string } | { readonly failure: string } => {
+  const viewed = run(["gh", kind, "view", url, "--json", "body"], { cwd });
+  return viewed.code === 0
+    ? (JSON.parse(viewed.stdout) as { readonly body: string })
+    : { failure: `${url} could not be read back: ${squeeze(viewed.stderr)}` };
+};
+
 type Publication = {
   readonly wt: string;
   readonly workdir: string;
-  readonly kind: "issue" | "pr";
+  readonly kind: Kind;
   readonly args: readonly string[];
   readonly figures: readonly Figure[];
   readonly write: (figures: readonly Figure[]) => string;
@@ -95,32 +109,38 @@ const failedAs = (
 ): readonly Figure[] =>
   figures.map((figure) => (failed.includes(figure) ? { ...figure, why } : figure));
 
-const repaired = (
+const finished = (
   { wt, kind, figures }: Publication,
   url: string,
   sent: string,
-  said: string,
+  uploadError: string | null,
 ): Omit<Published, "stdout"> => {
-  const drawn = figures.filter(({ why }) => why === null);
-  const viewed = run(["gh", kind, "view", url, "--json", "body"], { cwd: wt });
-  if (viewed.code !== 0) {
-    const why = `the upload failed (${said}), and ${url} could not be read back: ${squeeze(viewed.stderr)}`;
-    return { figures: failedAs(figures, drawn, why), body: sent };
+  const read = readBody(kind, url, wt);
+  if ("failure" in read) {
+    const drawn = figures.filter(({ why }) => why === null);
+    return {
+      figures:
+        uploadError === null
+          ? figures
+          : failedAs(figures, drawn, `the upload failed (${uploadError}), and ${read.failure}`),
+      body: sent,
+    };
   }
-  const { body } = JSON.parse(viewed.stdout) as { readonly body: string };
-  const left = leftUnuploaded(body, figures);
-  if (left.length === 0) {
+  const { body } = read;
+  const left = uploadError === null ? [] : leftUnuploaded(body, figures);
+  const { number } = createdIssue(url);
+  const whole = withinLimit(withMissingBlocks(withNumber(body, figures, number), left, number));
+  if (whole === body) {
     return { figures, body };
   }
-  const repair = withinLimit(withMissingBlocks(body, left));
-  const edited = run(["gh", kind, "edit", url, "--body-file", "-"], { cwd: wt, input: repair });
+  const edited = run(["gh", kind, "edit", url, "--body-file", "-"], { cwd: wt, input: whole });
   return edited.code === 0
-    ? { figures: failedAs(figures, left, `the upload failed: ${said}`), body: repair }
+    ? { figures: failedAs(figures, left, `the upload failed: ${uploadError}`), body: whole }
     : {
         figures: failedAs(
           figures,
           left,
-          `the upload failed (${said}), and ${url} could not be edited: ${squeeze(edited.stderr)}`,
+          `the upload failed (${uploadError}), and ${url} could not be edited: ${squeeze(edited.stderr)}`,
         ),
         body,
       };
@@ -141,15 +161,19 @@ export const publish = (publication: Publication): Published | { readonly failur
     ],
     { cwd: drawn.length === 0 ? wt : workdir, input: body },
   );
+  const url = createdUrl(result.stdout);
   if (result.code === 0) {
-    return { stdout: result.stdout, figures, body };
+    const numbered =
+      url === null || withNumber(body, figures, createdIssue(url).number) === body
+        ? { figures, body }
+        : finished(publication, url, body, null);
+    return { stdout: result.stdout, ...numbered };
   }
   if (drawn.length === 0) {
     return { failure: result.stderr.trim() };
   }
   const said = squeeze(result.stderr);
-  const url = createdUrl(result.stdout);
   return url === null
     ? publish({ ...publication, figures: failedAs(figures, drawn, `the upload failed: ${said}`) })
-    : { stdout: result.stdout, ...repaired(publication, url, body, said) };
+    : { stdout: result.stdout, ...finished(publication, url, body, said) };
 };

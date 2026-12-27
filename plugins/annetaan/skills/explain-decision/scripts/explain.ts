@@ -8,7 +8,14 @@ import { macSleep, type MacSleep } from "../../../scripts/pmset.ts";
 import { requiredGh } from "../../../scripts/pure/gh-version.ts";
 import { versionText, type PluginVersion } from "../../../scripts/pure/version.ts";
 import { settled, start } from "../../../scripts/command-line.ts";
-import { command, many, text, type Form } from "../../../scripts/pure/arguments.ts";
+import {
+  command,
+  many,
+  matching,
+  optional,
+  text,
+  type Form,
+} from "../../../scripts/pure/arguments.ts";
 import { Failure, statusLine, stop, type Output } from "../../../scripts/status.ts";
 import { inTemporary } from "../../../scripts/temporary.ts";
 import {
@@ -19,6 +26,8 @@ import {
   type Page,
 } from "../../../scripts/browser.ts";
 import { MAX_HEIGHT } from "../../../scripts/pure/page.ts";
+import { countOf } from "../../../scripts/pure/text.ts";
+import { addImages, targetOf } from "./add-image.ts";
 import {
   altOf,
   ANSWER_SCHEMA,
@@ -70,14 +79,7 @@ type Machine = MacSleep & Place;
 
 const plugin = resolve(import.meta.dirname, "../../..");
 
-const machine = (): Machine => {
-  const mac = macSleep();
-  if (mac === null) {
-    return stop(
-      "macos",
-      "pmset shows no sleep value under AC Power or no power source: this skill runs on macOS only",
-    );
-  }
+const place = (): Place => {
   const gh = requiredGh(run(["gh", "--version"]).stdout);
   if (gh.kind === "old") {
     return stop("gh", gh.message);
@@ -97,7 +99,18 @@ const machine = (): Machine => {
   const { nameWithOwner } = JSON.parse(repository.stdout) as {
     readonly nameWithOwner: string;
   };
-  return { ...mac, nameWithOwner, browser };
+  return { nameWithOwner, browser };
+};
+
+const machine = (): Machine => {
+  const mac = macSleep();
+  if (mac === null) {
+    return stop(
+      "macos",
+      "pmset shows no sleep value under AC Power or no power source: explanations are written on macOS only",
+    );
+  }
+  return { ...mac, ...place() };
 };
 
 const decisionIssues = (): readonly DecisionIssue[] =>
@@ -421,11 +434,23 @@ const runAll = (selection: Selection): string => {
   return explainAll(place, selection);
 };
 
+const addImage = (number: number | null): string => {
+  const { browser } = place();
+  const targets = number === null ? decisionIssues() : [targetOf(number)];
+  return statusLine({ status: "ok", ...addImages(browser, targets) });
+};
+
 const selection = many(text("selection"));
+
+const target = matching(
+  "#<n>",
+  (word) => (word.startsWith("#") ? countOf(word.slice(1)) : null),
+  "# and a whole number from 1",
+);
 
 const FORM: Form<Output> = {
   script: "explain",
-  lead: `<selection> is one of, each word one argument:
+  lead: `<selection>, of check and run, is one of, each word one argument:
   all                     every open issue labelled decision that waits, oldest first; also with none
   #<n>                    issue <n>, open and labelled decision, even when it does not wait
   limit=<n> [old|latest]  the oldest (old, the default) or newest <n> of those that wait
@@ -464,14 +489,26 @@ It deletes no comment of anybody else, and tries each comment once.`,
       flags: {},
       run: (given) => runAll(settled(selectionOf(given.selection))),
     }),
+    "add-image": command({
+      about: `Draw the missing figures out of the hidden HTML beside each line > **Figure missing:** <alt text>, and put each
+picture in its place: in every open issue labelled decision, lowest number first, or with #<n> in issue or
+pull request <n>, whatever its state and labels. It works on any system with a browser.
+{"status":"ok","added":[{"number","title","url","figure"}],"failed":[{"number","title","url","figure","why"}]}.
+figure is the alt text. Both lists are empty when nothing was missing. It prints one line per figure on stderr.
+Each figure is one edit of its own, on the body as it reads at that moment. A failed figure keeps its line and
+its HTML, so the next call tries it again. One that somebody filled or removed meanwhile is in neither list.`,
+      takes: { target: optional(target) },
+      flags: {},
+      run: (given) => addImage(given.target),
+    }),
   },
   tail: `Stops: {"status":"stop","reason","message"} with reason
-  macos    pmset is missing, or shows no sleep value under AC Power or no power source
+  macos    check and run only: pmset is missing, or shows no sleep value under AC Power or no power source
   gh       gh is missing or too old
   gh-auth  gh is not logged in
   repo     this directory belongs to no repository on GitHub
   chrome   no Google Chrome or Chromium was found, or ANNETAAN_CHROME names no program
-  issue    #<n> is not an open issue labelled decision
+  issue    check and run: #<n> is not an open issue labelled decision; add-image: #<n> cannot be read
   sleep    run only: left is not 0 and this Mac sleeps on AC power`,
 };
 

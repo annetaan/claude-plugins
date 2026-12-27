@@ -245,6 +245,7 @@ if (image === undefined) {
 const GH_FUNCTIONS = `left=0
 file_of() {
   case "$1" in
+    4?) echo '${fake}/body-'"$1" ;;
     */issues/*) echo '${fake}/body-'"\${1##*/}" ;;
     *) echo '${fake}/pr-body' ;;
   esac
@@ -260,7 +261,13 @@ refuse() {
   fi
 }
 shown() {
-  node -e 'process.stdout.write(JSON.stringify({ body: require("node:fs").readFileSync(process.argv[1], "utf8") }) + "\\n")' "$(file_of "$1")"
+  node -e '
+    const [file, given] = process.argv.slice(1);
+    const number = Number(given.split("/").at(-1));
+    const url = "https://github.com/o/r/" + (number === 7 ? "pull" : "issues") + "/" + number;
+    const body = require("node:fs").readFileSync(file, "utf8");
+    process.stdout.write(JSON.stringify({ number, title: "Title " + number, url, body }) + "\\n");
+  ' "$(file_of "$1")" "$1"
 }
 publish() {
   out="$1"
@@ -308,6 +315,9 @@ const decided = (decisions = "issue"): string => {
     `#!/usr/bin/env bash
 echo "$PWD $*" >> '${fake}/gh.log'
 ${GH_FUNCTIONS}case "$1 $2" in
+  "--version ") echo "gh version 2.101.0 (2026-09-15)" ;;
+  "auth status") ;;
+  "repo view") echo '{"nameWithOwner":"o/r"}' ;;
   "label create")
     if [ -e '${fake}/fail-label' ]; then
       echo "HTTP 403: no access" >&2
@@ -778,14 +788,14 @@ const figured = (W: string, pages: Readonly<Record<string, string>> = {}): void 
   }
 };
 
-const missingBlock = (alt: string, name: string): RegExp =>
+const missingBlock = (alt: string, name: string, target: string): RegExp =>
   new RegExp(
-    `\\n\\n> \\*\\*Figure missing:\\*\\* ${alt}\\n\\n<!-- annetaan-figure 1 ${name} gzip\\+base64\\n([A-Za-z0-9+/=]+)\\n-->\\n\\n`,
+    `\\n\\n> \\*\\*Figure missing:\\*\\* ${alt}\\n> To add it, run \`/annetaan:explain-decision add-image${target}\` on a machine with Google Chrome or Chromium\\.\\n\\n<!-- annetaan-figure 1 ${name} gzip\\+base64\\n([A-Za-z0-9+/=]+)\\n-->\\n\\n`,
     "u",
   );
 
-const holdsMissing = (body: string, alt: string, name: string): void => {
-  const encoded = missingBlock(alt, name).exec(body)?.[1];
+const holdsMissing = (body: string, alt: string, name: string, target: string): void => {
+  const encoded = missingBlock(alt, name, target).exec(body)?.[1];
   assert.ok(encoded !== undefined, body);
   assert.deepEqual(gunzipSync(Buffer.from(encoded, "base64")), Buffer.from(HTML));
 };
@@ -897,11 +907,85 @@ test("decisions: without a browser every issue is filed with its missing figures
     ],
   );
   const body = read(join(fake, "body-41"));
-  holdsMissing(body, "Where sessions live", "place");
-  holdsMissing(body, "Before and after", "change");
-  holdsMissing(read(join(fake, "body-42")), "Dates today", "dates");
+  holdsMissing(body, "Where sessions live", "place", " #41");
+  holdsMissing(body, "Before and after", "change", " #41");
+  holdsMissing(read(join(fake, "body-42")), "Dates today", "dates", " #42");
+  const urls = FILED.map(([, , url]) => url);
+  assert.deepEqual(
+    ghCalls("issue view"),
+    urls.map((url) => `${wt} issue view ${url} --json body`),
+  );
+  assert.deepEqual(
+    ghCalls("issue edit"),
+    urls.map((url) => `${wt} issue edit ${url} --body-file -`),
+  );
   assert.deepEqual(JSON.parse(read(join(W, "decisions.json"))), d.filed);
   assert.deepEqual(filing().filed, d.filed);
+});
+
+test("decisions: an issue whose number cannot be written in stays filed, with the command alone and the same reason", () => {
+  for (const refused of ["fail-view-url", "fail-edit-url"]) {
+    const W = decided();
+    figured(W);
+    writeFileSync(join(fake, refused), "");
+    const d = filing(join(tmp, "no-chrome"));
+    assert.deepEqual([d.status, triples(d.filed)], ["ok", FILED], refused);
+    assert.deepEqual(
+      d.filed[1].missing,
+      [{ figure: "Dates today", why: "no Google Chrome or Chromium was found" }],
+      refused,
+    );
+    holdsMissing(read(join(fake, "body-42")), "Dates today", "dates", "");
+  }
+});
+
+const explainScript = join(
+  import.meta.dirname,
+  "../../plugins/annetaan/skills/explain-decision/scripts/explain.sh",
+);
+
+const adding = (number: number) =>
+  JSON.parse(
+    printed(
+      spawnSync("bash", [explainScript, "add-image", `#${number}`], {
+        cwd: main,
+        env: { ...env, PATH: fakePath, ANNETAAN_CHROME: chrome },
+        encoding: "utf8",
+      }),
+    ),
+  );
+
+test("decisions: add-image fills the blocks a run without a browser wrote, into an issue or a pull request, and once", () => {
+  for (const [delivery, number, bodyFile, figures] of [
+    ["issue", 41, "body-41", ["Where sessions live", "Before and after"]],
+    ["pr", 7, "pr-body", ["Where sessions live", "Before and after", "Dates today"]],
+  ] as const) {
+    figured(decided(delivery));
+    filing(join(tmp, "no-chrome"));
+    const before = read(join(fake, bodyFile));
+    const got = adding(number);
+    assert.deepEqual(got.failed, [], delivery);
+    assert.deepEqual(
+      got.added.map(({ figure }: Missing) => figure),
+      figures,
+    );
+    const body = read(join(fake, bodyFile));
+    assert.ok(!body.includes("annetaan-figure"), body);
+    assert.equal(
+      body,
+      figures.reduce(
+        (text, alt) =>
+          text.replace(
+            new RegExp(`> \\*\\*Figure missing:\\*\\* ${alt}\\n[\\s\\S]*?\\n-->`, "u"),
+            `![${alt}]${uploaded(1)}`,
+          ),
+        before,
+      ),
+    );
+    writeFileSync(join(fake, "chrome.log"), "");
+    assert.deepEqual(adding(number), { status: "ok", added: [], failed: [] });
+    assert.equal(read(join(fake, "chrome.log")), "");
+  }
 });
 
 test("decisions: a page that cannot be drawn makes that figure alone missing, also over a picture an earlier run left", () => {
@@ -922,7 +1006,7 @@ test("decisions: a page that cannot be drawn makes that figure alone missing, al
       page,
     );
     const body = read(join(fake, "body-41"));
-    assert.match(body, missingBlock("Where sessions live", "place"));
+    assert.match(body, missingBlock("Where sessions live", "place", " #41"));
     assert.ok(body.includes(`![Before and after]${uploaded(1)}`), body);
   }
 });
@@ -943,7 +1027,7 @@ test("decisions: one failed upload is repaired with one read and one edit, and t
   const body = read(join(fake, "body-41"));
   assert.ok(!body.includes("./figures/"), body);
   assert.ok(body.includes(`![Where sessions live]${uploaded(1)}`), body);
-  holdsMissing(body, "Before and after", "change");
+  holdsMissing(body, "Before and after", "change", " #41");
 });
 
 test("decisions: a repair that cannot read or edit the issue names the figures and goes on", () => {
@@ -980,7 +1064,7 @@ test("decisions: when nothing uploads the issue is filed once more without pictu
   assert.deepEqual(d.filed[1].missing, [
     { figure: "Dates today", why: `the upload failed: ${UPLOAD_FAILED}dates.png` },
   ]);
-  holdsMissing(read(join(fake, "body-42")), "Dates today", "dates");
+  holdsMissing(read(join(fake, "body-42")), "Dates today", "dates", " #42");
 
   const again = decided();
   figured(again);
@@ -1026,7 +1110,8 @@ test("decisions: a decisions pr run without a browser reports the missing figure
     ["Dates today"],
   ]);
   assert.deepEqual(ghCalls("pr edit"), [`${wt} ${EDIT}`]);
-  holdsMissing(read(join(fake, "pr-body")), "Dates today", "dates");
+  holdsMissing(read(join(fake, "pr-body")), "Dates today", "dates", " #7");
+  assert.deepEqual(ghCalls("pr view"), [`${wt} pr view 7 --json body`]);
   const again = filing(none);
   assert.deepEqual([again.body, again.reported], ["unchanged", d.reported]);
 });
@@ -1041,7 +1126,7 @@ test("decisions: a failed upload to the pull request is repaired, or named when 
   assert.deepEqual(ghCalls("pr edit").slice(1), [`${wt} pr edit ${url} --body-file -`]);
   const body = read(join(fake, "pr-body"));
   assert.ok(!body.includes("./figures/"), body);
-  holdsMissing(body, "Before and after", "change");
+  holdsMissing(body, "Before and after", "change", " #7");
 
   for (const [refused, missing] of [
     ["fail-view-url", [["Where sessions live", "Before and after"], ["Dates today"]]],

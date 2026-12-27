@@ -22,9 +22,11 @@ Claude otherwise. The design session of `workflow` runs on Claude by default, an
 
 A browser is optional for `workflow`, which draws the figures of its decisions with Google Chrome or Chromium. It looks in
 `/Applications`, in `~/Applications` and on the `PATH`. Without one the decisions are filed all the same, and each says
-which figures are missing. Set `ANNETAAN_CHROME` to the path of the program when it stands elsewhere.
+which figures are missing and names the command that adds them later on a machine with a browser,
+`/annetaan:explain-decision add-image`. Set `ANNETAAN_CHROME` to the path of the program when it stands elsewhere.
 
-[explain-decision](#explain-decision) runs on macOS only, and needs Google Chrome or Chromium, found the same way.
+[explain-decision](#explain-decision) needs Google Chrome or Chromium, found the same way. It writes explanations on
+macOS only. Its `add-image` runs on any system.
 
 [experience-video](#experience-video) needs Node.js 20 or later with npm, even when Bun is installed, and `ffmpeg` and
 `ffprobe` on the `PATH`.
@@ -66,7 +68,7 @@ Which skill to start with:
 it builds each option as a small page or command you try before you choose.
 `experience-video` stands apart from the other skills. It touches neither GitHub nor your code. `pr-humans` looks back at pull requests that `workflow` opened, or any other, and records on each how people took part.
 `explain-decision` reads the `decision` issues that `workflow` files and posts a picture explanation on each, so that
-you can go through them quickly.
+you can go through them quickly. Its `add-image` draws the figures a `workflow` run had to leave out.
 `spare-run` waits for spare usage and then starts any one of these, such as `explain-decision`.
 
 ### Task, planned issue, initiative
@@ -449,6 +451,18 @@ What it needs: macOS, Google Chrome or Chromium, gh logged in, with access to co
 
 ```
 /annetaan:explain-decision limit=5 latest
+```
+
+`/annetaan:explain-decision add-image [#<n>]` does another job: it adds the figures that a `workflow` run could not draw
+or upload. Such a decision says `Figure missing` where the figure belongs, names this command, and keeps the figure's
+HTML in a hidden comment. The command draws that HTML and puts the picture in its place. With no number it goes through
+every open `decision` issue, and with `#<n>` through that issue or pull request, open or closed, which is the way to
+the decisions a run wrote into a pull request body. A figure that fails keeps its line, and a new run tries it again.
+It writes no explanation, uses no model for the drawing, and leaves the Mac's sleep setting alone. It needs Google
+Chrome or Chromium on any system, and gh logged in, with access to edit the issue or the pull request.
+
+```
+/annetaan:explain-decision add-image #41
 ```
 
 ### spare-run
