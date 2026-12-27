@@ -238,16 +238,24 @@ empty table before the first release to reorder its columns. When that is in dou
 answered for you, in [express mode](#express-mode) or in a box of a planned issue marked `(by model)`, is filed
 whatever its subject.
 
-Each decision it names becomes one issue labelled `decision`, with four parts: what was decided and how far it reaches,
-the other options and why this one, where it landed (the pull request and the files), and how to overturn it. The
-label is created when the repository lacks it. Close the issue once you have read it. To overturn the decision, run
+Each decision it names becomes one issue labelled `decision`, written so that you can accept or overturn the decision
+from the issue alone. Its title starts with its scope, and it has seven parts: the background, the place and size (what
+it affects, what it does not and how far it reaches), what was decided, a table that compares the options, what follows
+if it stays or is overturned, where it landed (the pull request and the files), and how to overturn it. The label is
+created when the repository lacks it. Close the issue once you have read it. To overturn the decision, run
 the request under "To overturn it" as it stands: it is a full `/annetaan:workflow` request. The pull request body
 lists every issue filed for it under `## Decision issues`, right after its first line. Filing never holds the pull
 request back, and a run that could not file says why in its final message.
 
+An entry can show up to three figures, small pictures of the place in the product, of before and after, or of the
+options. Seat a writes each one as HTML, and the run draws it with Google Chrome or Chromium and attaches it. Without a
+browser, or when drawing or the upload fails, the decision is filed all the same: a line says which figure is missing,
+its HTML stands beside that line in a hidden comment, unless the body would be too long for GitHub, and the final
+message names it. The text is enough to decide without any figure.
+
 With `decisions: pr` in the [settings file](../../README.md#the-settings-file), the run judges the same decisions but
 files no issue and creates no label. It writes each of them in full into the pull request body under
-`## Run decisions`, right after its first line: one `### <title>` each, with its area and the same four parts. A
+`## Run decisions`, right after its first line: one `### <title>` each, with the same seven parts folded under it. A
 second run rewrites the section in place. You read them in the pull request, and overturn one the same way, by
 running its "To overturn it" request.
 
@@ -347,8 +355,10 @@ work-reports/2026-09-19-1346-a1b2c3d/
   prompts/       the prompt of each sub-agent call, written by flow.sh prompt, seats and round, and the design-reply-<n>.md
                  turns, written by the main session
   decisions.md   the design decisions seat a judged at the finish, or `None.`
-  decisions.json the decision issues flow.sh decisions filed, so that a second run files none twice, [] once a
-                 decisions: pr run put ## Run decisions into the pull request body
+  figures/       the figures of those decisions: <name>.html, written by seat a, and <name>.png, drawn from it by
+                 flow.sh decisions
+  decisions.json the decision issues flow.sh decisions filed, each with the figures it is missing, so that a second run
+                 files none twice, [] once a decisions: pr run put ## Run decisions into the pull request body
   review/        one file per review round, the reply to each, and the evidence files
     task-1-evidence.md          the evidence of task 1, and `task-<k>-` for each task of the plan
     task-1-round-1-a.md         what seat a proved in round 1 of task 1, and `-b` for seat b at `high`
@@ -429,6 +439,7 @@ In the pull request the before and after sit side by side, and a portrait shot i
 - to be inside a `git` repository with an `origin` remote on GitHub
 - `gh` 2.99.0 or later, logged in, because every run ends in a pull request, and it also creates the `decision` issues and their label
 - your working tree may be dirty
+- optional: Google Chrome or Chromium, to draw the figures of the decisions, see [What it needs](../../README.md#what-it-needs)
 
 **gh 2.99.0** added `gh pr create --attach`, which uploads the screenshots into the pull request body.
 
@@ -467,13 +478,16 @@ Workflow runs these from the plugin's `scripts/`:
 - [proposals.ts](../../scripts/proposals.ts): commits one file on a `<prefix>/<stamp>` branch in a `propose-*` worktree, pushes it and opens the pull request, for `proposal.sh open` of `settings` and `include.sh share`
 - [settings.sh](../../scripts/settings.sh): reads the repository's settings from origin's default branch and prints them with the line a skill prints, the model and effort the level gives the design session, the design reviewer, the implementation session, the review seats and the planner of plan-issues, each with the model and effort to fall back to when that agent cannot start, and the runner, `agy` or `claude`, of each agent that can run on `agy`
 - [settings.ts](../../scripts/settings.ts): the code `settings.sh` runs
-- [flow.sh](../../scripts/flow.sh): makes the run's work directory and reads it back, with the state of the working tree and the next step of the run, reports a scope's round, cap, open findings and the seat and evidence files of its next round, runs a review seat's probe in a git worktree beside the run's, at a snapshot of the working tree, runs every probe of a round again and writes the draft of the round, writes the round file from the draft and the main session's judgement, or its own for a round with nothing to judge, lints a review file, writes `changes.diff`, the pull request head, the `Phase:` lines and the `Level:` line into `log.md`, records when each phase of the run starts and ends, writes the prompt of each sub-agent call, records the design session's runner, files the decision issues of `decisions.md` and lists them in the pull request body, or writes them into the body under `## Run decisions`, records a run that stopped with no pull request in `IMPOSSIBLE.md`, and merges an express run's pull request once its checks pass, for `ex-workflow`
+- [flow.sh](../../scripts/flow.sh): makes the run's work directory and reads it back, with the state of the working tree and the next step of the run, reports a scope's round, cap, open findings and the seat and evidence files of its next round, runs a review seat's probe in a git worktree beside the run's, at a snapshot of the working tree, runs every probe of a round again and writes the draft of the round, writes the round file from the draft and the main session's judgement, or its own for a round with nothing to judge, lints a review file, writes `changes.diff`, the pull request head, the `Phase:` lines and the `Level:` line into `log.md`, records when each phase of the run starts and ends, writes the prompt of each sub-agent call, records the design session's runner, draws the figures of `decisions.md`, files its decision issues and lists them in the pull request body, or writes them into the body under `## Run decisions`, records a run that stopped with no pull request in `IMPOSSIBLE.md`, and merges an express run's pull request once its checks pass, for `ex-workflow`
 - [pr-merge.ts](../../scripts/pr-merge.ts): waits for the checks on a pull request and merges it with the first method the repository allows, for `flow.sh merge`
 - [flow.ts](../../scripts/flow.ts): the command line of `flow.sh`, its subcommands, their arguments and the help text. The agent table of the levels, which holds the agents and the seats of each level, lives in `pure/agent-table.ts`, which `settings.ts` reads through `pure/settings-show.ts`
 - [flow-run.ts](../../scripts/flow-run.ts): the run's work directory and `run.json`, for `flow.sh begin`, `status`, `design-session`, `record` and `impossible`
 - [flow-prompts.ts](../../scripts/flow-prompts.ts): the prompt of each sub-agent call, for `flow.sh prompt` and `seats`
 - [flow-review.ts](../../scripts/flow-review.ts): the review rounds and the checks on the files a session writes, for `flow.sh find`, `mentions`, `lint`, `verify` and `round`
 - [flow-finish.ts](../../scripts/flow-finish.ts): the decision issues and the merge of the pull request, for `flow.sh decisions` and `merge`
+- [decision-figures.ts](../../scripts/decision-figures.ts): draws the figures of the decisions and publishes a decision with them, or without those that cannot be made, for `flow-finish.ts`
+- [browser.ts](../../scripts/browser.ts): finds Google Chrome or Chromium and turns a page into a picture, for this skill and `explain-decision`
+- [temporary.ts](../../scripts/temporary.ts): a temporary directory that is removed after its use, for the same two
 - [seats.ts](../../scripts/seats.ts): the git worktrees of the review seats. It runs a probe in the worktree of a seat, at a snapshot of the working tree, and removes the seats of a run. `worktrees.ts` imports its `closeSeats`
 - [agy-agent.sh](../../scripts/agy-agent.sh): runs the design session's turns and the design review on the Antigravity CLI
 - [scripts/pure/](../../scripts/pure/): the logic of these scripts, with no I/O

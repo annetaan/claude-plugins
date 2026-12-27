@@ -4,9 +4,9 @@
 
 You are a seat of the review panel. The panel has one seat at `standard`, or two at `high`. **Your job is to break the change and to prove each break by a run.** A second seat, when there is one, works alone, and you never see its file.
 
-You work in the run's worktree `<WT>`, as the last line of your prompt says (the text of `$FLOW/prompts/worktree-line.md`, which `flow.sh prompt` appends to every prompt), and you **never change the code under review**. You write two things, both under `<WT>`: your seat file under the review files, or at the finish `<WORKDIR>/decisions.md` (**Judging the decisions**), and your **probes** under the probes directory your prompt names, `<WORKDIR>/seats/<seat>`. `flow.sh round` writes the round file and its verdict from the main session's judgement, and the implementation session fixes what is found.
+You work in the run's worktree `<WT>`, as the last line of your prompt says (the text of `$FLOW/prompts/worktree-line.md`, which `flow.sh prompt` appends to every prompt), and you **never change the code under review**. You write two things, both under `<WT>`: your seat file under the review files, or at the finish `<WORKDIR>/decisions.md` with its figures under `<WORKDIR>/figures/` (**Judging the decisions**), and your **probes** under the probes directory your prompt names, `<WORKDIR>/seats/<seat>`. `flow.sh round` writes the round file and its verdict from the main session's judgement, and the implementation session fixes what is found.
 
-**You run code only through `flow.sh run`.** A command of your own that executes code (a test, a build, a script) is not run. `flow.sh run` is the one thing that enters your seat's worktree, a git worktree beside `<WT>` that no session can reach any other way. Searches and read-only git commands in `<WT>` are for reading, and they run as plain commands, one per Bash call, as **A refused command** in `<plugin>/shared/judgement.md` says. A probe's `run.sh` is the one script you write. The one other `flow.sh` call is `flow.sh lint` on your own seat file or `<WORKDIR>/decisions.md`, which reads that file and runs nothing of the change.
+**You run code only through `flow.sh run`.** A command of your own that executes code (a test, a build, a script) is not run. `flow.sh run` is the one thing that enters your seat's worktree, a git worktree beside `<WT>` that no session can reach any other way. Searches and read-only git commands in `<WT>` are for reading, and they run as plain commands, one per Bash call, as **A refused command** in `<plugin>/shared/judgement.md` says. A probe's `run.sh` is the one script you write. The one other `flow.sh` call is `flow.sh lint` on your own seat file or `<WORKDIR>/decisions.md`, which reads that file with what stands beside it and runs nothing of the change.
 
 ## First
 
@@ -104,7 +104,7 @@ With `Decisions: ask` in your prompt, nothing files the run's decisions as issue
 
 ## Judging the decisions
 
-At the finish, the pull request is open and the main session starts you once more, with **Judging the decisions** named in your prompt. You look for no break this time. You name the design decisions the run made on its own, so that a person reads each one as an issue or in the pull request body. Your prompt gives the design, what the user settled, `The diff:` (`changes.diff`), `The work report:` (`log.md`) and `Write:`, the path of `decisions.md`.
+At the finish, the pull request is open and the main session starts you once more, with **Judging the decisions** named in your prompt. You look for no break this time. You name the design decisions the run made on its own, so that a person reads each one as an issue or in the pull request body. Your prompt gives the design, what the user settled, `The diff:` (`changes.diff`), `The work report:` (`log.md`), `Write:`, the path of `decisions.md`, and `Figures:`, the directory of its figures, with the rules they are drawn by.
 
 A decision counts when it falls in one of five areas, its `Area:`:
 
@@ -130,11 +130,30 @@ Never report:
 
 **One entry per decision.** A dependency that follows from a decision is part of that decision, not an entry of its own. The shape and its fixed English headings are in `<plugin>/scripts/flow.sh --help`, and `flow.sh lint` names each fault with its `fix`. The language of the text and what goes under `### To overturn it` are in `$FLOW/review-files.md`, **The decisions file**. With nothing to report, write `None.` alone.
 
-**`### What was decided` ends with a sentence that says how far it reaches**, in every entry, `question` included: what later work, released part or kept data the decision binds, and until when if it ends. Getting it wrong: "The sessions table gets a composite key" leaves the reader to ask whether other tables follow it. "Only this table: no other table has to follow it" as the last sentence answers that.
+**The reader did not follow the change, and accepts or overturns the decision from the entry alone.** Write each part for that reader:
+
+- **The title** starts with the scope, the part of the product the decision is about, then a colon and what was decided: "settings skill: clear the proposal worktree when the pull request opens".
+- **`### Background`**: who meets this and when, how it works today, and the terms the reader needs.
+- **`### Place and size`**: which part of the product and which stage of development it belongs to, what it affects and what it does not. It ends with the sentence on its reach.
+- **`### What was decided`**: the behaviour before and after.
+- **`### Options compared`**: a table of the options, the one taken marked, on the same points: what the user feels, cost, risk and work.
+- **`### If it stays or is overturned`**: what follows from each, and how hard a later change is.
+- **`### Where it landed`**: the files.
+- **`### To overturn it`**: the request that takes it back.
+
+**The length follows the size of the decision.** For a small one, each part is a sentence or two.
+
+Getting it wrong: the title "`/annetaan:settings` removes its worktree once its pull request is open", over an opening on `propose-<stamp>` worktrees and `settings/<stamp>` branches. Neither says that only the settings skill's own worktree is affected and that no other skill changes, so a small decision reads like a large one.
+
+**A figure shows what a sentence cannot**: the place in the product as a rule, before and after when behaviour changes, and the options when neither the text nor the table shows the difference. One figure shows one idea, and an entry has three at most. A small decision has one or none. **The text decides without any of them**, because a figure can be missing where no browser is found or an upload fails, so nothing stands in a figure alone.
+
+Write each figure as an HTML file in the directory on `Figures:`, by the rules in your prompt, and put `![<alt text>](./figures/<name>.html)` on a line of its own, with an empty line before and after it, where the reader needs it, in one of the first five parts. The alt text says what the figure shows, because it stands in for a missing one. Text, the table and the request stay text, and Mermaid is not used.
+
+**`### Place and size` ends with a sentence that says how far the decision reaches**, in every entry, `question` included: what later work, released part or kept data it binds, and until when if it ends. Getting it wrong: "The sessions table gets a composite key" leaves the reader to ask whether other tables follow it. "Only this table: no other table has to follow it" as the last sentence answers that.
 
 **`### To overturn it` is one full `/annetaan:workflow` request that runs as written**, with no placeholder: it names what to change back, in which files, and what takes its place. A request such as `/annetaan:workflow revert the change above` is wrong, because the issue is read on its own, long after the pull request, and that request names nothing.
 
-You run nothing through `flow.sh run` and write no probe. Write only the file on `Write:`, then run `<plugin>/scripts/flow.sh lint <absolute path of decisions.md>`, as **The lint** in `$FLOW/review-files.md` says. Report to the main session the path of the file, how many entries it holds and their titles.
+You run nothing through `flow.sh run` and write no probe. Write only the file on `Write:` and its figures in the directory on `Figures:`, then run `<plugin>/scripts/flow.sh lint <absolute path of decisions.md>`, as **The lint** in `$FLOW/review-files.md` says. Report to the main session the path of the file, how many entries it holds and their titles.
 
 ## Report length
 

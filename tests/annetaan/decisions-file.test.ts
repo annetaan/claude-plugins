@@ -10,7 +10,10 @@ import {
   withDecisionSection,
   withRunDecisions,
 } from "../../plugins/annetaan/scripts/pure/decisions-file.ts";
+import { pullRequestOf } from "../../plugins/annetaan/skills/explain-decision/scripts/pure/explanation.ts";
 import type { LintReason } from "../../plugins/annetaan/scripts/pure/review-file.ts";
+
+const NO_FIGURES: ReadonlyMap<string, number> = new Map();
 
 const codes = (reasons: readonly LintReason[]): readonly string[] =>
   reasons.map(({ code }) => code);
@@ -18,17 +21,31 @@ const codes = (reasons: readonly LintReason[]): readonly string[] =>
 const text = [
   "# Decisions",
   "",
-  "## セッションを Redis に置く",
+  "## セッション：Redis に置く",
   "",
   "Area: infrastructure",
+  "",
+  "### Background",
+  "",
+  "いまはデプロイのたびに全員がログアウトする。",
+  "",
+  "### Place and size",
+  "",
+  "セッションの保存先だけが変わる。",
   "",
   "### What was decided",
   "",
   "セッションは共有の Redis に移す。",
   "",
-  "### Other options and why this one",
+  "### Options compared",
   "",
-  "スティッキーセッションではデプロイのたびに全員がログアウトする。",
+  "| 案 | リスク |",
+  "| --- | --- |",
+  "| Redis | Redis の停止 |",
+  "",
+  "### If it stays or is overturned",
+  "",
+  "戻すと、またログアウトが起きる。",
   "",
   "### Where it landed",
   "",
@@ -43,10 +60,10 @@ const text = [
 ].join("\n");
 
 test("decisionEntries reads an entry written in Japanese with no reason", () => {
-  const { reasons, entries } = decisionEntries(text, 0);
+  const { reasons, entries } = decisionEntries(text, 0, NO_FIGURES);
   assert.deepEqual(reasons, []);
   assert.equal(entries.length, 1);
-  assert.equal(entries[0]?.title, "セッションを Redis に置く");
+  assert.equal(entries[0]?.title, "セッション：Redis に置く");
   assert.equal(entries[0]?.area, "infrastructure");
   assert.deepEqual(entries[0]?.parts["What was decided"], ["セッションは共有の Redis に移す。"]);
 });
@@ -57,31 +74,75 @@ test("decisionEntries gives area and landed on a Japanese area and an unquoted p
     .join("Area: インフラ")
     .split("- `src/session/store.ts`")
     .join("- src/session/store.ts");
-  assert.deepEqual(codes(decisionEntries(broken, 0).reasons), ["area", "landed"]);
+  assert.deepEqual(codes(decisionEntries(broken, 0, NO_FIGURES).reasons), ["area", "landed"]);
 });
 
 test("decisionEntries takes None. alone, and refuses an empty file", () => {
-  assert.deepEqual(decisionEntries("# Decisions\n\nNone.\n", 0), { reasons: [], entries: [] });
-  assert.deepEqual(decisionEntries("# Decisions\n", 0).reasons, [
+  assert.deepEqual(decisionEntries("# Decisions\n\nNone.\n", 0, NO_FIGURES), {
+    reasons: [],
+    entries: [],
+  });
+  assert.deepEqual(decisionEntries("# Decisions\n", 0, NO_FIGURES).reasons, [
     { code: "sections", fix: DECISIONS_SECTIONS_FIX },
   ]);
 });
 
-test("decisionBody writes the area and the pull request into the issue body", () => {
-  const [entry] = decisionEntries(text, 0).entries;
+test("decisionEntries takes a scope before a half-width or a full-width colon, and gives title without one", () => {
+  const titled = (title: string): readonly string[] =>
+    codes(decisionEntries(text.replace("セッション：Redis に置く", title), 0, NO_FIGURES).reasons);
+  for (const title of [
+    "セッション：Redis に置く",
+    "セッション: Redis に置く",
+    "settings skill: clear the worktree",
+    "`/annetaan:settings`: clear the worktree",
+  ]) {
+    assert.deepEqual(titled(title), [], title);
+  }
+  for (const title of [
+    "セッションを Redis に置く",
+    "：Redis に置く",
+    "セッション：",
+    "`/annetaan:settings` removes its worktree once its pull request is open",
+  ]) {
+    assert.deepEqual(titled(title), ["title"], title);
+  }
+});
+
+test("pullRequestOf reads the pull request from the body decisionBody writes", () => {
+  const [entry] = decisionEntries(text, 0, NO_FIGURES).entries;
+  assert.ok(entry !== undefined);
+  assert.equal(pullRequestOf(decisionBody(entry, 42)), 42);
+});
+
+test("decisionBody opens with the background, and writes the area under Place and size and the pull request under Where it landed", () => {
+  const [entry] = decisionEntries(text, 0, NO_FIGURES).entries;
   assert.ok(entry !== undefined);
   assert.equal(
     decisionBody(entry, 42),
     [
-      "## What was decided",
+      "## Background",
+      "",
+      "いまはデプロイのたびに全員がログアウトする。",
+      "",
+      "## Place and size",
       "",
       "Area: infrastructure",
       "",
+      "セッションの保存先だけが変わる。",
+      "",
+      "## What was decided",
+      "",
       "セッションは共有の Redis に移す。",
       "",
-      "## Other options and why this one",
+      "## Options compared",
       "",
-      "スティッキーセッションではデプロイのたびに全員がログアウトする。",
+      "| 案 | リスク |",
+      "| --- | --- |",
+      "| Redis | Redis の停止 |",
+      "",
+      "## If it stays or is overturned",
+      "",
+      "戻すと、またログアウトが起きる。",
       "",
       "## Where it landed",
       "",
@@ -97,29 +158,32 @@ test("decisionBody writes the area and the pull request into the issue body", ()
       "",
     ].join("\n"),
   );
-  const filed = filedIssue(entry, "https://github.com/o/r/issues/7\n");
+  const filed = filedIssue(entry, "https://github.com/o/r/issues/7\n", []);
   assert.deepEqual(filed, {
-    title: "セッションを Redis に置く",
+    title: "セッション：Redis に置く",
     number: 7,
     url: "https://github.com/o/r/issues/7",
+    missing: [],
   });
-  assert.equal(filedNames([filed]), "#7 セッションを Redis に置く");
+  assert.equal(filedNames([filed]), "#7 セッション：Redis に置く");
   assert.equal(filedNames([]), "none");
 });
 
 const question = text.split("Area: infrastructure").join("Area: question");
 
 test("lint: Area: question passes", () => {
-  const { reasons, entries } = decisionEntries(question, 1);
+  const { reasons, entries } = decisionEntries(question, 1, NO_FIGURES);
   assert.deepEqual(reasons, []);
   assert.equal(entries[0]?.area, "question");
 });
 
 test("lint: a count of Area: question entries other than the by-model answers gives questions", () => {
-  assert.deepEqual(codes(decisionEntries(question, 0).reasons), ["questions"]);
-  assert.deepEqual(codes(decisionEntries(question, 2).reasons), ["questions"]);
-  assert.deepEqual(codes(decisionEntries(text, 1).reasons), ["questions"]);
-  assert.deepEqual(codes(decisionEntries("# Decisions\n\nNone.\n", 1).reasons), ["questions"]);
+  assert.deepEqual(codes(decisionEntries(question, 0, NO_FIGURES).reasons), ["questions"]);
+  assert.deepEqual(codes(decisionEntries(question, 2, NO_FIGURES).reasons), ["questions"]);
+  assert.deepEqual(codes(decisionEntries(text, 1, NO_FIGURES).reasons), ["questions"]);
+  assert.deepEqual(codes(decisionEntries("# Decisions\n\nNone.\n", 1, NO_FIGURES).reasons), [
+    "questions",
+  ]);
 });
 
 test("byModelAnswers counts the lines that start with Answered: and end with (by model)", () => {
@@ -142,8 +206,13 @@ test("byModelAnswers counts the lines that start with Answered: and end with (by
 });
 
 const issues = [
-  { title: "Keep it", number: 7, url: "https://github.com/o/r/issues/7" },
-  { title: "Store sessions in Redis", number: 8, url: "https://github.com/o/r/issues/8" },
+  { title: "Keep it", number: 7, url: "https://github.com/o/r/issues/7", missing: [] },
+  {
+    title: "Store sessions in Redis",
+    number: 8,
+    url: "https://github.com/o/r/issues/8",
+    missing: [],
+  },
 ];
 
 test("withDecisionSection puts the section after the head lines and rewrites it in place", () => {
@@ -188,17 +257,31 @@ test("withDecisionSection leaves a ## Decision issues quoted in a ~~~ fence alon
 const twoEntries = [
   text.trimEnd(),
   "",
-  "## Keep the retry count",
+  "## Retries: keep the count at three",
   "",
   "Area: delivery",
+  "",
+  "### Background",
+  "",
+  "A failed upload is tried again.",
+  "",
+  "### Place and size",
+  "",
+  "The upload step alone.",
   "",
   "### What was decided",
   "",
   "Three retries.",
   "",
-  "### Other options and why this one",
+  "### Options compared",
   "",
-  "Five made the run slow.",
+  "| Option | Risk |",
+  "| --- | --- |",
+  "| Five | a slow run |",
+  "",
+  "### If it stays or is overturned",
+  "",
+  "One number changes.",
   "",
   "### Where it landed",
   "",
@@ -214,22 +297,39 @@ const twoEntries = [
   "",
 ].join("\n");
 
-const runEntries = decisionEntries(twoEntries, 0).entries;
+const runEntries = decisionEntries(twoEntries, 0, NO_FIGURES).entries;
 
 const runSection = [
   "## Run decisions",
   "",
-  "### セッションを Redis に置く",
+  "### セッション：Redis に置く",
+  "",
+  "<details>",
+  "<summary>Read the decision</summary>",
+  "",
+  "#### Background",
+  "",
+  "いまはデプロイのたびに全員がログアウトする。",
+  "",
+  "#### Place and size",
   "",
   "Area: infrastructure",
+  "",
+  "セッションの保存先だけが変わる。",
   "",
   "#### What was decided",
   "",
   "セッションは共有の Redis に移す。",
   "",
-  "#### Other options and why this one",
+  "#### Options compared",
   "",
-  "スティッキーセッションではデプロイのたびに全員がログアウトする。",
+  "| 案 | リスク |",
+  "| --- | --- |",
+  "| Redis | Redis の停止 |",
+  "",
+  "#### If it stays or is overturned",
+  "",
+  "戻すと、またログアウトが起きる。",
   "",
   "#### Where it landed",
   "",
@@ -241,17 +341,36 @@ const runSection = [
   "/annetaan:workflow セッションをプロセスのメモリに戻す。",
   "```",
   "",
-  "### Keep the retry count",
+  "</details>",
+  "",
+  "### Retries: keep the count at three",
+  "",
+  "<details>",
+  "<summary>Read the decision</summary>",
+  "",
+  "#### Background",
+  "",
+  "A failed upload is tried again.",
+  "",
+  "#### Place and size",
   "",
   "Area: delivery",
+  "",
+  "The upload step alone.",
   "",
   "#### What was decided",
   "",
   "Three retries.",
   "",
-  "#### Other options and why this one",
+  "#### Options compared",
   "",
-  "Five made the run slow.",
+  "| Option | Risk |",
+  "| --- | --- |",
+  "| Five | a slow run |",
+  "",
+  "#### If it stays or is overturned",
+  "",
+  "One number changes.",
   "",
   "#### Where it landed",
   "",
@@ -265,11 +384,13 @@ const runSection = [
   "### Not a title",
   "```",
   "",
+  "</details>",
+  "",
   "",
 ].join("\n");
 
-test("withRunDecisions puts every entry in full after the head lines and rewrites the section in place", () => {
-  assert.deepEqual(decisionEntries(twoEntries, 0).reasons, []);
+test("withRunDecisions puts every entry folded under its title after the head lines and rewrites the section in place", () => {
+  assert.deepEqual(decisionEntries(twoEntries, 0, NO_FIGURES).reasons, []);
   const body =
     "Closes #5\n\n# Title\n\n## Why\n\nBecause.\n\nPhase: design a..b\nLevel: standard (file)\n";
   const once = withRunDecisions(body, runEntries);
@@ -280,7 +401,7 @@ test("withRunDecisions puts every entry in full after the head lines and rewrite
   assert.equal(withRunDecisions(once, runEntries), once);
   assert.equal(
     withRunDecisions(once, runEntries.slice(1)),
-    `Closes #5\n\n## Run decisions\n\n${runSection.slice(runSection.indexOf("### Keep"))}# Title\n\n## Why\n\nBecause.\n\nPhase: design a..b\nLevel: standard (file)\n`,
+    `Closes #5\n\n## Run decisions\n\n${runSection.slice(runSection.indexOf("### Retries"))}# Title\n\n## Why\n\nBecause.\n\nPhase: design a..b\nLevel: standard (file)\n`,
   );
   assert.equal(withRunDecisions("## Summary\n", runEntries), `${runSection}## Summary\n`);
 });
@@ -310,7 +431,7 @@ test("withRunDecisions takes a ## line inside a ~~~ or ```` fence for no section
     put,
     quoted.replace(
       "Closes #5\n\n",
-      `Closes #5\n\n${runSection.slice(0, runSection.indexOf("### セッション"))}${runSection.slice(runSection.indexOf("### Keep"))}`,
+      `Closes #5\n\n${runSection.slice(0, runSection.indexOf("### セッション"))}${runSection.slice(runSection.indexOf("### Retries"))}`,
     ),
   );
   assert.equal(withRunDecisions(put, runEntries.slice(1)), put);

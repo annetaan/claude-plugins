@@ -19,6 +19,7 @@ import {
   type ScopedCall,
 } from "./pure/prompt-kinds.ts";
 import { render } from "./pure/prompt-template.ts";
+import { DRAWING_RULES } from "./pure/page.ts";
 import type { PhaseStep } from "./pure/phases.ts";
 import {
   planTasks,
@@ -128,6 +129,7 @@ export const writePrompt = (wt: string, call: PromptCall): PromptEntry => {
     ["START", record.start],
     ["head", git(wt, ["rev-parse", "HEAD"]).trim()],
     ["progress", progress.length === 0 ? "none" : progress.join("\n")],
+    ["drawing rules", DRAWING_RULES],
   ];
   if (state !== null) {
     values.push(

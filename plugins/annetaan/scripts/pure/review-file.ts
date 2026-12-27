@@ -1,6 +1,7 @@
 import { DIGIT, splitLines, squeeze } from "./text.ts";
 import { isSeat, SEATS, type Seat } from "./agent-table.ts";
 import type { Mention } from "./mentions.ts";
+import { MAX_FIGURE_BYTES, MAX_FIGURES } from "./figures.ts";
 
 export type ReviewDir = Readonly<Record<string, string>>;
 
@@ -105,8 +106,11 @@ export type LintCode =
   | "assumed"
   | "no-evidence"
   | "mentions"
+  | "title"
   | "area"
   | "parts"
+  | "table"
+  | "figure"
   | "landed"
   | "overturn"
   | "questions"
@@ -144,9 +148,14 @@ export const FIXES: Readonly<Record<Exclude<LintCode, "sections">, string>> = {
     "write `<scope>-round-<r>-evidence.md`, a full pass after the fixes, beside a reply that holds a `fixed` line",
   mentions:
     "under `## Mentions`, write one bullet per path and name in `mentions.json`: ``- `<path>` `<name>`: unchanged: <why it still holds>`` or ``- `<path>` `<name>`: fixed: <what changed>``",
+  title:
+    "start the title of each entry with its scope, then a colon and a space, or a full-width colon: `## <scope>: <what was decided>`, e.g. `## settings skill: clear the proposal worktree when the pull request opens`",
   area: "open each entry with `Area: technology`, `Area: infrastructure`, `Area: database`, `Area: delivery` or `Area: question`",
   parts:
-    "follow `Area:` with `### What was decided`, `### Other options and why this one`, `### Where it landed` and `### To overturn it` in this order, with nothing between `Area:` and the first and the first two not empty",
+    "follow `Area:` with `### Background`, `### Place and size`, `### What was decided`, `### Options compared`, `### If it stays or is overturned`, `### Where it landed` and `### To overturn it` in this order, with nothing between `Area:` and the first and the first five not empty",
+  table:
+    "compare the options under `### Options compared` in a Markdown table outside a code fence, whose second line is a delimiter row such as `| --- | --- |`",
+  figure: `write a figure as a line of its own, \`![<alt text>](./figures/<name>.html)\`, outside a fence and in one of the first five parts, with no square bracket in the alt text and \`<name>\` in \`[a-z0-9-]\`, unique in the file. An entry holds at most ${MAX_FIGURES}. Each \`figures/<name>.html\` beside \`decisions.md\` holds 1 to ${MAX_FIGURE_BYTES} bytes. No other image and no \`mermaid\` fence stands in an entry`,
   landed:
     "list under `### Where it landed` one or more bullets that open with a backticked path, e.g. ``- `src/session/store.ts` ``",
   overturn:
@@ -185,8 +194,11 @@ const REASONS: readonly Exclude<LintCode, "name">[] = [
   "assumed",
   "no-evidence",
   "mentions",
+  "title",
   "area",
   "parts",
+  "table",
+  "figure",
   "landed",
   "overturn",
   "questions",

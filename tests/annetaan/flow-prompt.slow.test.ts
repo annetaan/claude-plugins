@@ -32,6 +32,7 @@ import {
   write,
   wt,
 } from "./flow-fixtures.ts";
+import { DRAWING_RULES } from "../../plugins/annetaan/scripts/pure/page.ts";
 import { cutComment } from "../../plugins/annetaan/scripts/pure/cut.ts";
 
 const plugin = join(scripts, "..");
@@ -184,6 +185,10 @@ test("prompt writes each kind's file with the paths, the worktree line, the prog
   holds(text, `Design: ${W}/design.md`);
   holds(text, `The diff: ${W}/changes.diff`);
   holds(text, `Write: ${W}/decisions.md`);
+  holds(text, `Figures: ${W}/figures/`);
+  holds(text, DRAWING_RULES);
+  lacks(text, "<drawing rules>");
+  lacks(text, "<WORKDIR>");
   text = prompt("design");
   holds(text, "The request is issue #5.");
 });

@@ -7,3 +7,8 @@ Answered by the run: the open questions whose Answered: line ends in (by model)
 The diff: <WORKDIR>/changes.diff
 The work report: <WORKDIR>/log.md
 Write: <WORKDIR>/decisions.md
+Figures: <WORKDIR>/figures/
+
+Each figure of `decisions.md` is one HTML file of at most 8,000 bytes, `<WORKDIR>/figures/<name>.html`, drawn by these rules. "The page" in them is that file.
+
+<drawing rules>

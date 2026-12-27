@@ -20,8 +20,11 @@ The Antigravity CLI `agy` is optional. Each agent that can run on it has a [runn
 default `workflow`'s design review and `plan-issues`'s planner run on `agy` when it is on `PATH` and signed in, and on
 Claude otherwise. The design session of `workflow` runs on Claude by default, and on `agy` when its runner says so.
 
-[explain-decision](#explain-decision) runs on macOS only, and also needs Google Chrome. No other skill
-uses it.
+A browser is optional for `workflow`, which draws the figures of its decisions with Google Chrome or Chromium. It looks in
+`/Applications`, in `~/Applications` and on the `PATH`. Without one the decisions are filed all the same, and each says
+which figures are missing. Set `ANNETAAN_CHROME` to the path of the program when it stands elsewhere.
+
+[explain-decision](#explain-decision) runs on macOS only, and needs Google Chrome or Chromium, found the same way.
 
 [experience-video](#experience-video) needs Node.js 20 or later with npm, even when Bun is installed, and `ffmpeg` and
 `ffprobe` on the `PATH`.
@@ -410,9 +413,9 @@ a picture explanation on open issues labelled `decision`, so you can tell on you
 comment starts with `Safe to close` or `Please look` and the reason in one sentence, with the picture below it. It never
 closes an issue.
 
-The picture is written for somebody who did not follow the change. It shows the conclusion, the architecture with the
-part in question marked, where the decision sits in development, the use cases it touches, what to know first, the
-options compared, and what happens if it stays or is overturned. A drawing leads every part after the conclusion, and
+The picture is written for somebody who did not follow the change. It shows what to know first, the architecture
+with the part in question marked, where the decision sits in development, the use cases it touches, the decision itself,
+the options compared, and what happens if it stays or is overturned. A drawing leads every part but the decision, and
 the text under it says what to notice. The reason and the picture are a model's reading of the committed files of
 origin's default branch, the decision issue, the pull request the decision was made in and the issues of this
 repository which that pull request closes. No comment is part of that material.
@@ -442,7 +445,7 @@ A Mac that sleeps stops the work, so the skill asks you at the start to run `sud
 terminal and to keep the lid open, the power connected and the session open. At the end it asks you to put the value
 back. You can stop it at any time: what was posted stays, and a new run goes on with the rest.
 
-What it needs: macOS, Google Chrome, gh logged in, with access to comment on the issues.
+What it needs: macOS, Google Chrome or Chromium, gh logged in, with access to comment on the issues.
 
 ```
 /annetaan:explain-decision limit=5 latest

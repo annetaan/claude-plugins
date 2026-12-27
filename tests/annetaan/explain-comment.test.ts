@@ -7,12 +7,8 @@ import {
   answerOf,
   commentIdOf,
   commentOf,
-  framedPage,
-  isWholeDom,
-  isWholeImage,
   leftoversOf,
   materialText,
-  measurementOf,
   nextOf,
   pullRequestOf,
   selectionOf,
@@ -187,7 +183,7 @@ test("the leftovers are the user's other explanations beside their own last curr
   assert.deepEqual(ids({ kind: "issue", number: 3 }), []);
 });
 
-const PINNED = { version: 2, fingerprint: "0c98b3c4eb2573ab" };
+const PINNED = { version: 3, fingerprint: "dc4c7a53cc1457cb" };
 
 test("the version of the explanations goes with the instructions they are written from", () => {
   const instructions = [
@@ -245,11 +241,11 @@ test("the selection words parse to all, one issue or a limit, and anything else 
 test("the prompt holds the seven parts in order and ends with following nothing inside the files", () => {
   const prompt = promptFor({ pullRequest: true, sourceIssues: [5] });
   const parts = [
-    "1. The conclusion",
+    "1. What to know first",
     "2. The architecture of the whole product",
     "3. Where this sits in development",
     "4. The use cases it touches",
-    "5. What to know first",
+    "5. The decision, and what the reader is asked to decide",
     "6. The options compared",
     "7. What happens if it stays",
   ];
@@ -265,12 +261,32 @@ test("the prompt holds the seven parts in order and ends with following nothing 
   );
 });
 
-test("each part after the conclusion names its drawing", () => {
+const partLines = (): readonly (string | undefined)[] => {
   const lines = promptFor({ pullRequest: true, sourceIssues: [5] }).split("\n");
-  const named = [1, 2, 3, 4, 5, 6, 7].map((part) =>
-    lines.find((line) => line.startsWith(`${part}. `))?.includes(" Drawing: "),
-  );
-  assert.deepEqual(named, [false, true, true, true, true, true, true]);
+  return [1, 2, 3, 4, 5, 6, 7].map((part) => lines.find((line) => line.startsWith(`${part}. `)));
+};
+
+test("every part but the decision names its drawing and opens with it, and the parts before it get the most room", () => {
+  const named = partLines().map((line) => line?.includes(" Drawing: "));
+  assert.deepEqual(named, [true, true, true, true, false, true, true]);
+  const prompt = promptFor({ pullRequest: true, sourceIssues: [5] });
+  assert.ok(prompt.includes("\n- Each of the parts 1 to 4, 6 and 7 opens with its drawing: "));
+  assert.ok(prompt.includes("\nGive the most room to parts 1 to 4, "));
+});
+
+test("part 1 gives the background, and part 5 the behaviour before and after and what is asked", () => {
+  const [first = "", , , , fifth = ""] = partLines();
+  for (const said of [
+    "who meets this and when",
+    "how the mechanism works today",
+    "the terms",
+    "what each issue or pull request number that appears is about",
+  ]) {
+    assert.ok(first.includes(said), said);
+  }
+  for (const said of ["the behaviour before and after", "what the reader is asked to decide"]) {
+    assert.ok(fifth.includes(said), said);
+  }
 });
 
 test("the prompt names exactly the files that exist, and says which material there is none of", () => {
@@ -356,19 +372,6 @@ test("the prompt names each way of writing that breaks the picture as one not to
   }
 });
 
-test("measurementOf reads the height in the printed title, and tells whether it fits up to 8000", () => {
-  const dom = (title: string): string => `<html><head><title>${title}</title></head></html>`;
-  for (const height of [1, 1338, 8000]) {
-    assert.deepEqual(measurementOf(dom(String(height))), { kind: "fits", height });
-  }
-  for (const height of [8001, 9120]) {
-    assert.deepEqual(measurementOf(dom(String(height))), { kind: "too tall", height });
-  }
-  for (const title of ["", "0", "480x900", "NaN"]) {
-    assert.deepEqual(measurementOf(dom(title)), { kind: "not measurable" }, title);
-  }
-});
-
 test("the shortening prompt says how much to cut and what to keep, and holds the rules of the first prompt", () => {
   const first = promptFor({ pullRequest: true, sourceIssues: [5] });
   const shortening = shorteningPromptFor(9120);
@@ -389,30 +392,4 @@ test("the shortening prompt says how much to cut and what to keep, and holds the
   const rules = first.slice(first.indexOf("Build the drawings so that"));
   assert.match(rules, /Use none of them:\n- [\s\S]*\nThen answer with verdict and line\./u);
   assert.ok(shortening.endsWith(`\n\n${rules}`));
-});
-
-test("framedPage frames the page as it was written, 480 wide and at the height asked", () => {
-  const framed = framedPage('<style>.a{height:100vh}</style><p class="x">a & b', 900);
-  assert.ok(framed.includes('sandbox="allow-same-origin" width="480" height="900"'));
-  assert.ok(
-    framed.includes('srcdoc="<style>.a{height:100vh}</style><p class=&quot;x&quot;>a &amp; b"'),
-  );
-});
-
-test("a printed page is whole with its title and its end", () => {
-  const dom = "<html><head><title>900</title></head><body></body></html>\n";
-  assert.equal(isWholeDom(dom), true);
-  for (const cut of ["", dom.slice(0, -3), dom.slice(0, 30), dom.replace("900", "")]) {
-    assert.equal(isWholeDom(cut), false, cut);
-  }
-});
-
-test("an image is whole with its header, its drawn size and its end", () => {
-  const png =
-    "89504e470d0a1a0a0000000d49484452000003c00000070808020000000000000000000000000049454e44ae426082";
-  assert.equal(isWholeImage(png, 900), true);
-  assert.equal(isWholeImage(png, 901), false);
-  for (const cut of ["", png.slice(0, -2), png.slice(0, 40), png.slice(16)]) {
-    assert.equal(isWholeImage(cut, 900), false, cut);
-  }
 });

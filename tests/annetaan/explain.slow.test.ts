@@ -16,6 +16,7 @@ import {
 } from "./explain-fakes.ts";
 import { fakeCommands } from "../helpers/fake-commands.ts";
 import { EXPLANATION } from "../../plugins/annetaan/scripts/pure/comment-markers.ts";
+import { decisionBody } from "../../plugins/annetaan/scripts/pure/decisions-file.ts";
 import { EXPLANATION_VERSION } from "../../plugins/annetaan/skills/explain-decision/scripts/pure/instructions.ts";
 import {
   gitEnvironment,
@@ -104,7 +105,7 @@ const calls = (): readonly Call[] =>
 const base: Env = {
   ...gitEnvironment(tmp),
   GIT_CONFIG_GLOBAL: "/dev/null",
-  EXPLAIN_CHROME: join(tmp, "bin/chrome"),
+  ANNETAAN_CHROME: join(tmp, "bin/chrome"),
 };
 const env: Env = { ...base, ...commands.inProcess };
 const executables: Env = { ...base, ...commands.asExecutables };
@@ -193,7 +194,7 @@ test("check gives the count, the sleep value and the power source", () => {
 });
 
 test("check stops with the reason of the first check that fails", () => {
-  const missing = { ...env, EXPLAIN_CHROME: join(tmp, "no-chrome") };
+  const missing = { ...env, ANNETAAN_CHROME: join(tmp, "no-chrome") };
   const cases: readonly (readonly [string, Partial<FakeState>])[] = [
     ["macos", { ac: null, gh: "2.98.0", auth: false, repo: false }],
     ["gh", { gh: "2.98.0", auth: false, repo: false }],
@@ -312,6 +313,19 @@ test("the session gets the committed files of origin's default branch and the th
     "material/source-issue-5.md":
       "# #5 Source 5\n\nhttps://github.com/o/r/issues/5\nState: CLOSED\n\nBody 5\n",
   });
+});
+
+test("an issue in the seven parts of decisions.md reaches the session whole, with its pull request", () => {
+  const entry = {
+    title: "Session store: keep sessions in Redis",
+    area: "infrastructure",
+    parts: { Background: ["A deploy signs everyone out."], "Where it landed": ["- `a.ts`"] },
+  };
+  const issue = { ...decision(7, entry.title), body: decisionBody(entry, 6) };
+  setup({ issues: [issue], pulls: [pull(6, [])] });
+  assert.deepEqual(numbers(printed(["run"])), [7]);
+  assert.equal(sessionFiles()["material/decision-issue.md"], decisionFile(issue));
+  assert.match(sessionFiles()["material/pull-request.md"] ?? "", /^# #6 Pull 6\n/u);
 });
 
 test("a committed symlink is a plain file, and a file marked export-ignore is there", () => {
@@ -496,7 +510,7 @@ test("cut off or missing output of Chrome fails the issue, whatever Chrome exits
       const [failed] = printed(["run"])["failed"] as readonly { readonly message: string }[];
       assert.match(
         failed?.message ?? "",
-        /Google Chrome (?:printed|wrote) no whole/u,
+        /the browser (?:printed|wrote) no whole/u,
         `${cuts}, exit ${chromeExit}`,
       );
       assert.ok(!steps().some((one) => one.startsWith("post")));

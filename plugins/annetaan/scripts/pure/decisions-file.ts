@@ -3,6 +3,17 @@ import { FENCE, ordered, type LintCode, type LintReason } from "./review-file.ts
 import { fencedLines } from "./fences.ts";
 import { createdIssue } from "./github-issue.ts";
 import { HEAD_LINE } from "./run-record.ts";
+import {
+  figuresIn,
+  holdsMermaid,
+  holdsOtherImage,
+  MAX_FIGURE_BYTES,
+  MAX_FIGURES,
+  withFigures,
+  type Figure,
+  type FigureLine,
+  type MissingFigure,
+} from "./figures.ts";
 
 export const DECISIONS = "decisions.md";
 export const DECISIONS_RECORD = "decisions.json";
@@ -10,12 +21,16 @@ const QUESTION = "question";
 const AREAS: readonly string[] = ["technology", "infrastructure", "database", "delivery", QUESTION];
 const ANSWERED = "Answered: ";
 const BY_MODEL = " (by model)";
-const PARTS = [
+const TEXT_PARTS = [
+  "Background",
+  "Place and size",
   "What was decided",
-  "Other options and why this one",
-  "Where it landed",
-  "To overturn it",
+  "Options compared",
+  "If it stays or is overturned",
 ] as const;
+const PARTS = [...TEXT_PARTS, "Where it landed", "To overturn it"] as const;
+const SCOPED_TITLE = /^[^\s:：].*?(?::\s+|：\s*)\S/u;
+const TABLE_DELIMITER = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)+\|?\s*$/u;
 const LANDED = /^- `[^`]+`/u;
 const OVERTURN = /^\/annetaan:workflow \S/u;
 export const DECISIONS_SECTIONS_FIX =
@@ -27,7 +42,12 @@ export type DecisionEntry = {
   readonly parts: Readonly<Record<string, readonly string[]>>;
 };
 
-export type FiledIssue = { readonly title: string; readonly number: number; readonly url: string };
+export type FiledIssue = {
+  readonly title: string;
+  readonly number: number;
+  readonly url: string;
+  readonly missing: readonly MissingFigure[];
+};
 
 type Part = { readonly name: string; readonly body: readonly string[] };
 
@@ -75,11 +95,19 @@ const overturnOk = (lines: readonly string[]): boolean => {
   );
 };
 
+const holdsTable = (lines: readonly string[]): boolean => {
+  const fenced = fencedLines(lines);
+  return lines.some((text, n) => !fenced.has(n + 1) && TABLE_DELIMITER.test(text));
+};
+
 export const decisionEntry = (
   title: string,
   lines: readonly string[],
 ): { readonly reasons: ReadonlySet<LintCode>; readonly entry: DecisionEntry } => {
   const found = new Set<LintCode>();
+  if (!SCOPED_TITLE.test(title)) {
+    found.add("title");
+  }
   const split = splitHeadings(lines, "### ");
   const head = trimmed(split.head);
   const first = head[0];
@@ -96,12 +124,16 @@ export const decisionEntry = (
     names.length === PARTS.length &&
     names.every((name, i) => name === PARTS[i]) &&
     head.length <= 1 &&
-    PARTS.slice(0, 2).every((name) => {
+    TEXT_PARTS.every((name) => {
       const text = texts[name];
       return text === undefined || text.length > 0;
     });
   if (!shaped) {
     found.add("parts");
+  }
+  const options = texts["Options compared"];
+  if (options !== undefined && options.length > 0 && !holdsTable(options)) {
+    found.add("table");
   }
   const landed = texts["Where it landed"];
   if (
@@ -120,9 +152,40 @@ export const decisionEntry = (
 export const byModelAnswers = (design: string): number =>
   splitLines(design).filter((line) => line.startsWith(ANSWERED) && line.endsWith(BY_MODEL)).length;
 
+export const figuresOf = (entry: DecisionEntry): readonly FigureLine[] =>
+  TEXT_PARTS.flatMap((name) => figuresIn(entry.parts[name] ?? []));
+
+export const drawnEntry = (entry: DecisionEntry, figures: readonly Figure[]): DecisionEntry => ({
+  ...entry,
+  parts: {
+    ...entry.parts,
+    ...Object.fromEntries(
+      TEXT_PARTS.map((name) => [name, withFigures(entry.parts[name] ?? [], figures)]),
+    ),
+  },
+});
+
+const figuresFit = (entry: DecisionEntry, lines: readonly string[]): boolean => {
+  const all = figuresIn(lines).length;
+  return (
+    all <= MAX_FIGURES &&
+    all === figuresOf(entry).length &&
+    !holdsOtherImage(lines) &&
+    !holdsMermaid(lines)
+  );
+};
+
+const filesFit = (names: readonly string[], sizes: ReadonlyMap<string, number>): boolean =>
+  new Set(names).size === names.length &&
+  names.every((name) => {
+    const size = sizes.get(name) ?? 0;
+    return size > 0 && size <= MAX_FIGURE_BYTES;
+  });
+
 export const decisionEntries = (
   text: string,
   byModel: number,
+  figures: ReadonlyMap<string, number>,
 ): { readonly reasons: readonly LintReason[]; readonly entries: readonly DecisionEntry[] } => {
   const lines = splitLines(text);
   const split = splitHeadings(lines.slice(1), "## ");
@@ -144,24 +207,43 @@ export const decisionEntries = (
     for (const reason of reasons) {
       found.add(reason);
     }
+    if (!figuresFit(entry, body)) {
+      found.add("figure");
+    }
     return entry;
   });
+  const names = entries.flatMap(figuresOf).map(({ name }) => name);
+  if (!filesFit(names, figures)) {
+    found.add("figure");
+  }
   if (entries.filter((one) => one.area === QUESTION).length !== byModel) {
     found.add("questions");
   }
   return { reasons: ordered(found, DECISIONS_SECTIONS_FIX), entries };
 };
 
-export const decisionBody = (entry: DecisionEntry, pr: number): string => {
-  const part = (name: string): readonly string[] => entry.parts[name] ?? [];
-  const sections: readonly (readonly [string, readonly string[]])[] = [
-    ["What was decided", [`Area: ${entry.area ?? ""}`, "", ...part("What was decided")]],
-    ["Other options and why this one", part("Other options and why this one")],
-    ["Where it landed", [`Pull request: #${pr}`, "", ...part("Where it landed")]],
-    ["To overturn it", part("To overturn it")],
-  ];
-  return `${sections.map(([name, body]) => `## ${name}\n\n${body.join("\n")}`).join("\n\n")}\n`;
+const partLines = (
+  entry: DecisionEntry,
+  level: "##" | "####",
+  pr: number | null,
+): readonly string[] => {
+  const opening = (name: (typeof PARTS)[number]): readonly string[] => {
+    if (name === "Place and size") {
+      return [`Area: ${entry.area ?? ""}`, ""];
+    }
+    return name === "Where it landed" && pr !== null ? [`Pull request: #${pr}`, ""] : [];
+  };
+  return PARTS.flatMap((name) => [
+    `${level} ${name}`,
+    "",
+    ...opening(name),
+    ...(entry.parts[name] ?? []),
+    "",
+  ]);
 };
+
+export const decisionBody = (entry: DecisionEntry, pr: number): string =>
+  partLines(entry, "##", pr).join("\n");
 
 const SECTION = "## Decision issues";
 
@@ -229,9 +311,12 @@ const runSection = (
 const runDecisionBlock = (entry: DecisionEntry): readonly string[] => [
   `### ${entry.title}`,
   "",
-  `Area: ${entry.area ?? ""}`,
+  "<details>",
+  "<summary>Read the decision</summary>",
   "",
-  ...PARTS.flatMap((name) => [`#### ${name}`, "", ...(entry.parts[name] ?? []), ""]),
+  ...partLines(entry, "####", null),
+  "</details>",
+  "",
 ];
 
 export const withRunDecisions = (body: string, entries: readonly DecisionEntry[]): string => {
@@ -243,9 +328,14 @@ export const withRunDecisions = (body: string, entries: readonly DecisionEntry[]
     : [...lines.slice(0, found.at), ...block, ...lines.slice(found.end)].join("\n");
 };
 
-export const filedIssue = (entry: DecisionEntry, out: string): FiledIssue => ({
+export const filedIssue = (
+  entry: DecisionEntry,
+  out: string,
+  missing: readonly MissingFigure[],
+): FiledIssue => ({
   title: entry.title,
   ...createdIssue(out),
+  missing,
 });
 
 export const filedNames = (filed: readonly FiledIssue[]): string =>

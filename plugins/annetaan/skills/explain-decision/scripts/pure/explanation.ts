@@ -28,11 +28,6 @@ export type ClosedIssue = {
 
 export type Answer = { readonly verdict: "close" | "look"; readonly line: string };
 
-export const PAGE_WIDTH = 480;
-export const SCALE = 2;
-export const MEASURING_HEIGHT = 200;
-export const MAX_HEIGHT = 8000;
-
 export const PAGE = "explanation.html";
 export const IMAGE = "explanation.png";
 
@@ -199,40 +194,3 @@ export const leftoversOf = (
     .flatMap((issue) => leftoversIn(issue, version));
 
 export const commentIdOf = (url: string): number => Number(url.slice(url.lastIndexOf("-") + 1));
-
-const MEASURE = `onload = () => {
-  const page = document.querySelector("iframe").contentDocument;
-  document.title = String(Math.max(page.documentElement.scrollHeight, page.body === null ? 0 : page.body.scrollHeight));
-};`;
-
-const attribute = (text: string): string => text.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
-
-export const framedPage = (html: string, height: number): string =>
-  `<!DOCTYPE html><title></title><style>body{margin:0}iframe{border:0;display:block}</style><script>${MEASURE}</script><iframe sandbox="allow-same-origin" width="${PAGE_WIDTH}" height="${height}" srcdoc="${attribute(html)}"></iframe>`;
-
-export const pageUrl = (html: string): string =>
-  `data:text/html;charset=utf-8;base64,${Buffer.from(html).toString("base64")}`;
-
-export type Measurement =
-  | { readonly kind: "fits"; readonly height: number }
-  | { readonly kind: "too tall"; readonly height: number }
-  | { readonly kind: "not measurable" };
-
-export const measurementOf = (dom: string): Measurement => {
-  const height = Number(/<title>(\d+)<\/title>/u.exec(dom)?.[1] ?? 0);
-  if (height === 0) {
-    return { kind: "not measurable" };
-  }
-  return { kind: height <= MAX_HEIGHT ? "fits" : "too tall", height };
-};
-
-export const isWholeDom = (dom: string): boolean =>
-  /<title>[^<]+<\/title>/u.test(dom) && dom.trimEnd().endsWith("</html>");
-
-const PNG_HEAD = "89504e470d0a1a0a0000000d49484452";
-const PNG_END = "0000000049454e44ae426082";
-
-const hexOf = (side: number): string => (side * SCALE).toString(16).padStart(8, "0");
-
-export const isWholeImage = (pngHex: string, height: number): boolean =>
-  pngHex.startsWith(`${PNG_HEAD}${hexOf(PAGE_WIDTH)}${hexOf(height)}`) && pngHex.endsWith(PNG_END);
