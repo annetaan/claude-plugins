@@ -17,11 +17,11 @@ It asks nothing beyond the questions below. `mode=express` in the args makes it 
 
 ## Which pull request
 
-Read `worktree.md`, and run `worktree.sh start` as **The start check** there says. With `mode=express` in the args, take **The opt-in** under **The settings** in `SKILL.md` next. Then take the number the request names, as `#12` or a URL.
+Read `worktree.md`, and run `start.sh check` as **The start check** there says. With `mode=express` in the args, take **The opt-in** under **The settings** in `SKILL.md` next. Then take the number the request names, as `#12` or a URL.
 When it names none and the conversation is about one pull request, take that one. Otherwise:
 
 ```bash
-<plugin>/scripts/worktree.sh pr
+$FLOW/scripts/pr.sh lookup
 ```
 
 `pick` lists in `candidates` the open pull requests of the user that GitHub reports as conflicting. One: take it.
@@ -29,7 +29,7 @@ Several: ask one `AskUserQuestion` with each as `#<number> <title>`, at most fou
 the number, saying that GitHub reports none of the user's open pull requests as conflicting.
 
 ```bash
-<plugin>/scripts/worktree.sh pr <number>
+$FLOW/scripts/pr.sh lookup <number>
 ```
 
 - **`ok`**: keep `pr.head` as `<head>`, `pr.base` as `<base>`, and the number as `<n>`.

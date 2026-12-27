@@ -46,7 +46,7 @@ This skill creates issues, relationships and labels on GitHub. **Start it only w
 `/annetaan:plan-issues`.**
 
 ```bash
-<plugin>/scripts/worktree.sh start --issues
+<plugin>/scripts/start.sh check --issues
 ```
 
 - Act by `status`. **`stop` stops the skill**: say which check failed by `reason` (`not-a-repo`, `no-origin`, `gh`,
@@ -63,7 +63,7 @@ This skill creates issues, relationships and labels on GitHub. **Start it only w
 ### The settings
 
 The repository's settings hold the planner's runner and the level, which picks its model and effort. `<root>` is `main` from
-`worktree.sh start --issues`.
+`start.sh check --issues`.
 
 ```bash
 <plugin>/scripts/settings.sh show <root>
@@ -252,5 +252,5 @@ Then the next steps, in this order:
   place.
 - **Dependencies between planned issues go into blocked-by only**, never into a body
   (**Relationships** in `shared/format.md`).
-- After a context summary, run `<plugin>/scripts/worktree.sh start --issues` again for `main` and `defaultBranch`, then `settings.sh show <root>`.
+- After a context summary, run `<plugin>/scripts/start.sh check --issues` again for `main` and `defaultBranch`, then `settings.sh show <root>`.
   When the planner runs on `agy`, take `conversationId` from the conversation.

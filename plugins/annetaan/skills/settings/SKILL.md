@@ -1,6 +1,6 @@
 ---
 name: settings
-description: Proposes the repository's settings - the level, which sets the model and effort that workflow's design, implementation and review and the planner of plan-issues get, the runners, and whether express mode is on and how a run settles the decisions it makes on its own (`decisions`, `issue`, `pr` or `ask`). With a valid settings file it first asks, in one call, whether to keep the level or research a recommendation, which of the agents that can run on `agy` run there (the runners), whether express mode is on and `decisions`. Only when the user asks for research, or when there is no valid file, does it read the `Level:` lines of the pull requests merged since the last evaluation and have an evaluator read the code, and then it asks which level to use, `standard` or `high`. It writes the answers into `.claude/annetaan-settings.md` in a git worktree of its own, commits it on a new branch, pushes it and opens a pull request into the default branch, and leaves its merge to the user. /annetaan:cleanup removes the worktree and the branch afterwards. Use it only when the user names this skill or invokes /annetaan:settings, because it pushes a branch and opens a pull request on GitHub.
+description: Proposes the repository's settings - the level, which sets the model and effort that workflow's design, implementation and review and the planner of plan-issues get, the runners, and whether express mode is on and how a run settles the decisions it makes on its own (`decisions`, `issue`, `pr` or `ask`). With a valid settings file it first asks, in one call, whether to keep the level or research a recommendation, which of the agents that can run on `agy` run there (the runners), whether express mode is on and `decisions`. Only when the user asks for research, or when there is no valid file, does it read the `Level:` lines of the pull requests merged since the last evaluation and have an evaluator read the code, and then it asks which level to use, `standard` or `high`. It writes the answers into `.claude/annetaan-settings.md` in a git worktree of its own, commits it on a new branch, pushes it and opens a pull request into the default branch, and leaves its merge to the user. It removes the worktree once the pull request is open. Use it only when the user names this skill or invokes /annetaan:settings, because it pushes a branch and opens a pull request on GitHub.
 ---
 
 # settings
@@ -37,8 +37,9 @@ collapsed, as `<skills>` is.
 This skill uses these files:
 
 - the script `<plugin>/scripts/settings.sh`, written `settings.sh` below, for `show`, and `history` with its `--since <YYYY-MM-DD>`
-- the script `<plugin>/scripts/worktree.sh`, written `worktree.sh` below, for `start`, `create`, `proposal` and
-  `propose`
+- the script `<plugin>/scripts/start.sh`, for `check`
+- the script `<plugin>/scripts/worktree.sh`, written `worktree.sh` below, for `create`
+- the script `$SETTINGS/scripts/proposal.sh`, written `proposal.sh` below, for `find`, `open` and `remove`
 - the script `<plugin>/scripts/include.sh`, for `remember` and `share` through steps 3 and 4 of **The worktree**
 - the script `<plugin>/scripts/cleanup.sh`, for `run` in **Ending with nothing changed**
 - `<skills>/workflow/worktree.md`, which you read when **The worktree** below starts and not before, for steps 3 and 4 of
@@ -74,11 +75,11 @@ else, and read no other file.
 Run these two in parallel, in one turn:
 
 ```bash
-<plugin>/scripts/worktree.sh start
+<plugin>/scripts/start.sh check
 <plugin>/scripts/settings.sh show .
 ```
 
-`start` prints `main`, which is `<MAIN>`, and `defaultBranch`, which **Sharing `.worktreeinclude`** needs.
+`start.sh check` prints `main`, which is `<MAIN>`, and `defaultBranch`, which **Sharing `.worktreeinclude`** needs.
 
 - A `stop`: quote `message` and end.
 - A null `defaultBranch`: say that origin's default branch cannot be read, and end.
@@ -92,7 +93,7 @@ takes no branch argument.
 Then look for an open settings pull request:
 
 ```bash
-<plugin>/scripts/worktree.sh proposal settings <base>
+$SETTINGS/scripts/proposal.sh find settings <base>
 ```
 
 A non-null `pr`: give its `url`, say that merging or closing it is the user's job and that either lets this skill run
@@ -304,34 +305,60 @@ No line of it starts with `Level: ` or `Phase: `, because those prefixes mark a 
 in the repository's commit style, as `git log` shows it.
 
 ```bash
-<plugin>/scripts/worktree.sh propose <name> <base> --prefix settings --path .claude/annetaan-settings.md --subject "<subject>" --title "<subject>" --body "$TMP/pr.md"
+$SETTINGS/scripts/proposal.sh open <name> <base> --prefix settings --path .claude/annetaan-settings.md --subject "<subject>" --title "<subject>" --body "$TMP/pr.md"
 ```
 
 It commits the settings file alone on `settings/<stamp>`, pushes it and opens a pull request that is never a draft. Act on
 what it prints:
 
-- `ok`: go on to **Report to the user** with `url`.
-- `unchanged`: say that the file is the same as on `<base>`, and take **Ending with nothing changed** in
-  `<skills>/workflow/worktree.md`.
-- `exists`: give `url`, say that merging or closing it is the user's job, that the commit is on `branch` in `<WT>` and
-  was not pushed, and that `/annetaan:cleanup` removes both.
-- `push-failed`: quote `message`, and say that the commit is on `branch` in `<WT>` and that `/annetaan:cleanup` removes
-  both.
-- `create-failed`: quote `message`, and say that `branch` is pushed with no pull request, and that `/annetaan:cleanup`
-  removes the worktree and the branch on both sides.
-- Exit 1: quote the error and stop, saying where `<WT>` is.
+- `ok`: take **Removing the worktree**, then **Report to the user** with `url`.
+- `unchanged`: say that the file is the same as on `<base>`, take **Removing the worktree**, and end.
+- `create-failed`: quote `message`, say that `branch` is on origin with no pull request, and give
+  `gh pr create --head <branch> --base <base>` to open one. Then take **Removing the worktree**, and end.
+- `exists`: give `url`, and say that merging or closing it is the user's job. The commit is on `branch` in `<WT>` and
+  was not pushed. Take **Dropping the commit**, and end.
+- `push-failed`: quote `message`. The commit is on `branch` in `<WT>` and nowhere else. Take **Dropping the commit**, and
+  end.
+- Exit 1: quote the error and stop, saying where `<WT>` is. Nothing is removed.
+
+### Removing the worktree
+
+Leave it first: `ExitWorktree(action: "keep")`, or `cd <MAIN>` where that tool is not available. Then remove it and its
+local branch, with no question:
+
+```bash
+$SETTINGS/scripts/proposal.sh remove <name>
+```
+
+- `ok`: go on.
+- `stop` with `unpushed`: something in `<WT>` is nowhere else, and nothing was removed. Quote `message` and take
+  **Dropping the commit**.
+- Exit 1: quote the error, say where `<WT>` is, and go on.
+
+### Dropping the commit
+
+```
+AskUserQuestion: The change is only in <WT>. What should happen to it?
+  - Keep it (Recommended) - the worktree and its branch stay as they are
+  - Drop it - removes the worktree, its branch and the change
+```
+
+After either answer, leave `<WT>` as **Removing the worktree** does, unless you have left it already. Only on `Drop it`:
+
+```bash
+$SETTINGS/scripts/proposal.sh remove <name> --discard
+```
+
+On `Keep it`, name `<WT>` and its branch, and say that `/annetaan:cleanup` removes them later.
 
 ## Report to the user
-
-Leave the worktree first: `ExitWorktree(action: "keep")`, or `cd <MAIN>` where that tool is not available. Then report:
 
 - the pull request URL, standing between spaces as **Issues in a report** says
 - after research, the chosen level, and the proposed one when they differ, then the chosen runners, one line per role,
   `express` and `decisions`
 - with the level kept, each changed setting, with its old and its new value, as the pull request body gives them, and that the level was not evaluated
-- the next steps, in order: merge the pull request, after which the next run of `workflow` or `plan-issues`
-  reads the new settings from the default branch; then
-  `/annetaan:cleanup <PR number>`, which removes the worktree and the branch
+- the next step: merge the pull request, after which the next run of `workflow` or `plan-issues` reads the new settings
+  from the default branch
 - the `.worktreeinclude` pull request URL, when **Sharing `.worktreeinclude`** opened or updated one. It is a second
   pull request for the user to merge, and `/annetaan:cleanup <its number>` removes its worktree
 - after research, the entries of `impossible.entries` whose `model` differs from `impossible.signatures.<chosen level>.<chosen
@@ -351,5 +378,6 @@ Leave the worktree first: `ExitWorktree(action: "keep")`, or `cd <MAIN>` where t
   question in **The proposal**.
 - A stop before the pull request step takes **Ending with nothing changed** in `<skills>/workflow/worktree.md` when
   `<WT>` exists, and removes nothing when it does not.
+- Pass `--discard` to `proposal.sh remove` only after the user picked `Drop it`.
 - Never merge, and never update an open pull request.
 - After a context summary, take `<WT>` again from the `worktree` line.

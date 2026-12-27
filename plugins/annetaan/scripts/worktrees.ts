@@ -8,6 +8,7 @@ import { withCloneLock } from "./fetch.ts";
 import { freeName, stampOf } from "./pure/reports.ts";
 import { parseSettings, SETTINGS_PATH } from "./pure/settings-file.ts";
 import { byName, splitLines } from "./pure/text.ts";
+import type { WorktreeKind } from "./pure/worktree-kind.ts";
 import { Failure, stop } from "./status.ts";
 import { moveReports } from "./work-reports.ts";
 import { closeSeats } from "./seats.ts";
@@ -44,12 +45,12 @@ const entriesOf = (root: string): readonly string[] => {
 
 export const addWorktree = (
   main: string,
-  prefix: string,
+  kind: WorktreeKind,
   ref: string,
 ): { readonly name: string; readonly path: string } =>
   withCloneLock(main, () => {
     const taken = [...entriesOf(join(main, WORKTREES)), ...listedNames(main, "")];
-    const name = freeName(prefix, stampOf(new Date()), taken);
+    const name = freeName(kind, stampOf(new Date()), taken);
     const path = join(main, WORKTREES, name);
     git(main, ["worktree", "add", "--quiet", "--detach", path, ref]);
     return { name, path };

@@ -1,19 +1,21 @@
+import { worktreePrefix } from "./worktree-kind.ts";
+
 export type OpenPull = {
   readonly number: number;
   readonly url: string;
   readonly headRefName: string;
 };
 
-const PROPOSE = "propose-";
+const PREFIX = worktreePrefix("propose");
 
 export const proposalBranch = (prefix: string, name: string): string | null => {
-  const rest = name.startsWith(PROPOSE) ? name.slice(PROPOSE.length) : "";
+  const rest = name.startsWith(PREFIX) ? name.slice(PREFIX.length) : "";
   return rest === "" ? null : `${prefix}/${rest}`;
 };
 
 export const proposalName = (prefix: string, branch: string): string | null => {
   const rest = branch.startsWith(`${prefix}/`) ? branch.slice(prefix.length + 1) : "";
-  return rest === "" ? null : `${PROPOSE}${rest}`;
+  return rest === "" ? null : `${PREFIX}${rest}`;
 };
 
 export const newestProposal = (

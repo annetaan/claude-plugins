@@ -33,6 +33,7 @@ import {
 import { LIST, pattern } from "./pure/include-rules.ts";
 import { proposalName } from "./pure/proposal.ts";
 import { byName } from "./pure/text.ts";
+import { worktreePrefix } from "./pure/worktree-kind.ts";
 import { addWorktree, listedNames, located, removeWorktree, WORKTREES } from "./worktrees.ts";
 
 const linked = (wt: string): boolean => {
@@ -135,7 +136,7 @@ const updated = (s: Shared, open: ListedPull): string => {
   if (
     name === null ||
     wt === null ||
-    !listedNames(s.main, "propose-").includes(name) ||
+    !listedNames(s.main, worktreePrefix("propose")).includes(name) ||
     worktreeList(s.main).find((e) => realPath(e.path) === realPath(wt))?.branch !== branch
   ) {
     return stop(

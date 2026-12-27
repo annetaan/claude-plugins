@@ -33,7 +33,7 @@ says.
 This skill posts comments on GitHub. **Start it only when the user names it or invokes `/annetaan:pr-humans`.**
 
 ```bash
-<plugin>/scripts/worktree.sh start
+<plugin>/scripts/start.sh check
 ```
 
 On `ok`, go on. On a `stop`, or a non-zero exit, quote `message` and end.

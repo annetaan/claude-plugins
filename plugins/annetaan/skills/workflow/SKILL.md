@@ -29,12 +29,12 @@ A request to resolve a conflict is a request to do it: never answer it with a re
 
 Parts of this skill live in files next to this one, named by their bare name from here on: `$FLOW/merge-task.md`, `$FLOW/from-pr.md`, `$FLOW/from-run.md`, `$FLOW/worktree.md`, `$FLOW/finish.md`, `$FLOW/from-issue.md`, `$FLOW/cut.md`, `$FLOW/loop.md`, `$FLOW/approve-decisions.md`, `$FLOW/recover.md`.
 
-The scripts are `<plugin>/scripts/<name>.sh`, written by their bare name in this skill's files (`flow.sh`,
-`worktree.sh`, `settings.sh`, `include.sh`, `issue.sh`, `cleanup.sh`, `agy-agent.sh`), with `<WT>` and every file they
-take as absolute paths. Each prints one JSON object: act on its `status`. A non-zero exit is a usage error or an
-unexpected failure: quote its message and stop, unless the step that runs it says otherwise, as **The decisions** in
-`finish.md` does. `<plugin>/scripts/flow.sh --help` gives what each subcommand prints and where each stops, and the
-shape of each file a session writes for it.
+The scripts are `<plugin>/scripts/<name>.sh`, written by their bare name in this skill's files (`flow.sh`, `start.sh`,
+`worktree.sh`, `settings.sh`, `include.sh`, `issue.sh`, `cleanup.sh`, `agy-agent.sh`), and `$FLOW/scripts/pr.sh`, with
+`<WT>` and every file they take as absolute paths. Each prints one JSON object: act on its `status`. A non-zero exit is
+a usage error or an unexpected failure: quote its message and stop, unless the step that runs it says otherwise, as
+**The decisions** in `finish.md` does. `<plugin>/scripts/flow.sh --help` gives what each subcommand prints and where
+each stops, and the shape of each file a session writes for it.
 
 ## The settings
 

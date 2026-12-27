@@ -288,7 +288,8 @@ It works in a
 [worktree of its own](skills/workflow/README.md#the-worktree-and-cleaning-up), writes `.claude/annetaan-settings.md`,
 commits it on a new branch, pushes it and opens a pull request into the default branch. It never merges, and never touches your working tree
 except for adding your answers to `.worktreeinclude`, which it proposes in a pull request of its own.
-`/annetaan:cleanup` removes the worktree and the branch after you merge it.
+Once the pull request is open, it removes the worktree and its local branch. When the push is refused, or another settings
+pull request opened meanwhile, the commit is nowhere else, so it asks whether to keep the worktree or drop it.
 
 What it needs: push access to origin, and gh logged in.
 

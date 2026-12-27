@@ -71,13 +71,3 @@ export const losses = (facts: LossFacts): readonly string[] => [
   ...(facts.submodules ? ["submodules"] : []),
   ...(facts.detached || losesCommits(facts.branch) ? ["commits"] : []),
 ];
-
-export const targetKind = (name: string): "run" | "propose" | null => {
-  if (/^run-[A-Za-z0-9._-]+$/.test(name)) {
-    return "run";
-  }
-  if (/^propose-[A-Za-z0-9._-]+$/.test(name)) {
-    return "propose";
-  }
-  return null;
-};
