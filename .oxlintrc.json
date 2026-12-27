@@ -30,7 +30,8 @@
       "files": [
         "plugins/*/scripts/*.ts",
         "plugins/*/skills/*/scripts/*.ts",
-        "tests/**/*.ts"
+        "tests/**/*.ts",
+        "tools/**/*.ts"
       ],
       "rules": {
         "no-restricted-imports": "off",

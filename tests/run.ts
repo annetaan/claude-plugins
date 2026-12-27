@@ -1,27 +1,34 @@
-import { readdirSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { cpus } from "node:os";
 import { performance } from "node:perf_hooks";
 import { spawn, spawnSync } from "node:child_process";
-import { modeOf, select, touchedBy, type Mode, type Touched } from "./tiers.ts";
+import { modeOf, select, sourcesOf, touchedBy, type Mode, type Touched } from "./tiers.ts";
 
 const TESTS = import.meta.dirname;
 const ROOT = join(TESTS, "..");
 
-type Check = { readonly name: string; readonly command: string; readonly args: readonly string[] };
+const WHERE_A_TEST_STANDS =
+  "A test stands in tests/<plugin>/ or tests/repository/, and its name gives its tier: <name>.test.ts is quick, and <name>.<tier>.test.ts is slow, race, model or ffmpeg.";
 
-const SCRIPT_ARGS: ReadonlyMap<string, readonly string[]> = new Map([
-  ["role-words.sh", ["--check"]],
-]);
+type Check = { readonly name: string; readonly command: string; readonly args: readonly string[] };
 
 const git = (args: readonly string[]): string | null => {
   const result = spawnSync("git", args, { cwd: ROOT, encoding: "utf8", stdio: "pipe" });
   return result.status === 0 ? result.stdout : null;
 };
 
-const EVERYTHING: Touched = { verify: true, model: true, replay: true };
+const EVERYTHING: Touched = { race: true, model: true, replay: true };
 
-const touchedOnBranch = (): Touched => {
+const read = (path: string): string | null => {
+  try {
+    return readFileSync(join(ROOT, path), "utf8");
+  } catch {
+    return null;
+  }
+};
+
+const touchedOnBranch = (tests: readonly string[]): Touched => {
   const defaultBranch =
     git(["symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD"])?.trim() || "origin/main";
   const base = git(["merge-base", "HEAD", defaultBranch])?.trim();
@@ -32,7 +39,10 @@ const touchedOnBranch = (): Touched => {
   if (changed === null) {
     return EVERYTHING;
   }
-  return touchedBy(changed.split("\n").filter((line) => line !== ""));
+  return touchedBy(
+    changed.split("\n").filter((line) => line !== ""),
+    sourcesOf(tests, read),
+  );
 };
 
 const runCheck = (check: Check): Promise<boolean> =>
@@ -81,47 +91,37 @@ const pool = async (queue: readonly Check[], width: number): Promise<boolean> =>
 };
 
 const run = async (mode: Mode): Promise<number> => {
-  const found = readdirSync(TESTS).filter(
-    (name) => name.endsWith(".test.ts") || (name.endsWith(".sh") && name !== "run.sh"),
-  );
-  const selection = select(found, mode, touchedOnBranch());
+  const tests = readdirSync(TESTS, { recursive: true, encoding: "utf8" })
+    .filter((path) => path.endsWith(".test.ts"))
+    .map((path) => `tests/${path}`);
+  const plugins = readdirSync(join(ROOT, "plugins"), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map(({ name }) => name);
+  const selection = select(tests, plugins, mode, touchedOnBranch(tests));
   if (selection.kind === "stray") {
     process.stdout.write(
-      [
-        ...selection.unlisted.map((name) => `unlisted ${name}\n`),
-        ...selection.missing.map((name) => `missing ${name}\n`),
-      ].join(""),
+      [...selection.paths.map((path) => `stray ${path}\n`), `${WHERE_A_TEST_STANDS}\n`].join(""),
     );
     return 1;
   }
   const checks: readonly Check[] = [
-    { name: "tsc", command: "node_modules/.bin/tsc", args: ["-p", "."] },
-    {
-      name: "oxlint",
-      command: "node_modules/.bin/oxlint",
-      args: ["--type-aware", "--deny-warnings"],
-    },
-    { name: "oxfmt", command: "node_modules/.bin/oxfmt", args: ["--check"] },
-    ...selection.files.map((file) =>
-      file.endsWith(".sh")
-        ? {
-            name: file,
-            command: "bash",
-            args: [join(TESTS, file), ...(SCRIPT_ARGS.get(file) ?? [])],
-          }
-        : {
-            name: file,
-            command: "plugins/annetaan/scripts/ts.sh",
-            args: ["--test", join(TESTS, file)],
-          },
+    ...selection.commands.map(({ name, script, args }) =>
+      script.endsWith(".sh")
+        ? { name, command: "bash", args: [script, ...args] }
+        : { name, command: script, args },
     ),
+    ...selection.tests.map((path) => ({
+      name: path,
+      command: "plugins/annetaan/scripts/ts.sh",
+      args: ["--test", join(ROOT, path)],
+    })),
   ];
   return (await pool(checks, cpus().length)) ? 0 : 1;
 };
 
 const mode = modeOf(process.argv.slice(2));
 if (mode === null) {
-  process.stderr.write("usage: bash tests/run.sh [ci|pr|full|all]\n");
+  process.stderr.write("usage: bash tests/run.sh [commit|pull-request|runtime|main]\n");
   process.exitCode = 1;
 } else {
   process.exitCode = await run(mode);

@@ -24,7 +24,7 @@ jobs:
       - run: "! command -v bun"
       - run: pnpm install --frozen-lockfile
       - uses: ./.github/actions/quint-evaluator
-      - run: bash tests/run.sh pr
+      - run: bash tests/run.sh pull-request
 
   test:
     strategy:
@@ -69,9 +69,9 @@ jobs:
           EVENT: ${{ github.event_name }}
         run: |
           if [ "$EVENT" = push ]; then
-            bash tests/run.sh all
+            bash tests/run.sh main
           else
-            bash tests/run.sh full
+            bash tests/run.sh runtime
           fi
 
   old-node:
@@ -84,7 +84,7 @@ jobs:
           node-version: 23.11.1
       - run: |
           dir="$(dirname "$(command -v node)")"
-          if out="$(env PATH="$dir" /bin/bash plugins/annetaan/scripts/ts.sh tests/ts.test.ts 2>&1)"; then
+          if out="$(env PATH="$dir" /bin/bash plugins/annetaan/scripts/ts.sh tests/repository/ts.test.ts 2>&1)"; then
             code=0
           else
             code=$?
@@ -110,7 +110,7 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
-          if git diff --quiet "$BASE" HEAD -- plugins/annetaan/skills/experience-video/ plugins/annetaan/scripts/ts.sh tests/slow/ .github/workflows/test.yml; then
+          if git diff --quiet "$BASE" HEAD -- plugins/annetaan/skills/experience-video/ plugins/annetaan/scripts/ts.sh 'tests/*/*.ffmpeg.test.ts' .github/workflows/test.yml; then
             echo "video=false" >> "$GITHUB_OUTPUT"
           else
             echo "video=true" >> "$GITHUB_OUTPUT"
@@ -120,4 +120,4 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ffmpeg fonts-noto-cjk
       - if: steps.paths.outputs.video == 'true'
-        run: plugins/annetaan/scripts/ts.sh --test tests/slow/experience-video.test.ts
+        run: plugins/annetaan/scripts/ts.sh --test tests/*/*.ffmpeg.test.ts
