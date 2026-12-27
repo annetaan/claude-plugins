@@ -413,9 +413,9 @@ a picture explanation on open issues labelled `decision`, so you can tell on you
 comment starts with `Safe to close` or `Please look` and the reason in one sentence, with the picture below it. It never
 closes an issue.
 
-The picture is written for somebody who did not follow the change. It shows the conclusion, the architecture with the
-part in question marked, where the decision sits in development, the use cases it touches, what to know first, the
-options compared, and what happens if it stays or is overturned. A drawing leads every part after the conclusion, and
+The picture is written for somebody who did not follow the change. It shows what to know first, the architecture
+with the part in question marked, where the decision sits in development, the use cases it touches, the decision itself,
+the options compared, and what happens if it stays or is overturned. A drawing leads every part but the decision, and
 the text under it says what to notice. The reason and the picture are a model's reading of the committed files of
 origin's default branch, the decision issue, the pull request the decision was made in and the issues of this
 repository which that pull request closes. No comment is part of that material.

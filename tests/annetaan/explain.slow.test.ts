@@ -16,6 +16,7 @@ import {
 } from "./explain-fakes.ts";
 import { fakeCommands } from "../helpers/fake-commands.ts";
 import { EXPLANATION } from "../../plugins/annetaan/scripts/pure/comment-markers.ts";
+import { decisionBody } from "../../plugins/annetaan/scripts/pure/decisions-file.ts";
 import { EXPLANATION_VERSION } from "../../plugins/annetaan/skills/explain-decision/scripts/pure/instructions.ts";
 import {
   gitEnvironment,
@@ -312,6 +313,19 @@ test("the session gets the committed files of origin's default branch and the th
     "material/source-issue-5.md":
       "# #5 Source 5\n\nhttps://github.com/o/r/issues/5\nState: CLOSED\n\nBody 5\n",
   });
+});
+
+test("an issue in the seven parts of decisions.md reaches the session whole, with its pull request", () => {
+  const entry = {
+    title: "Session store: keep sessions in Redis",
+    area: "infrastructure",
+    parts: { Background: ["A deploy signs everyone out."], "Where it landed": ["- `a.ts`"] },
+  };
+  const issue = { ...decision(7, entry.title), body: decisionBody(entry, 6) };
+  setup({ issues: [issue], pulls: [pull(6, [])] });
+  assert.deepEqual(numbers(printed(["run"])), [7]);
+  assert.equal(sessionFiles()["material/decision-issue.md"], decisionFile(issue));
+  assert.match(sessionFiles()["material/pull-request.md"] ?? "", /^# #6 Pull 6\n/u);
 });
 
 test("a committed symlink is a plain file, and a file marked export-ignore is there", () => {

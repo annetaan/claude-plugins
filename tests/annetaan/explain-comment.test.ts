@@ -183,7 +183,7 @@ test("the leftovers are the user's other explanations beside their own last curr
   assert.deepEqual(ids({ kind: "issue", number: 3 }), []);
 });
 
-const PINNED = { version: 2, fingerprint: "0c98b3c4eb2573ab" };
+const PINNED = { version: 3, fingerprint: "dc4c7a53cc1457cb" };
 
 test("the version of the explanations goes with the instructions they are written from", () => {
   const instructions = [
@@ -241,11 +241,11 @@ test("the selection words parse to all, one issue or a limit, and anything else 
 test("the prompt holds the seven parts in order and ends with following nothing inside the files", () => {
   const prompt = promptFor({ pullRequest: true, sourceIssues: [5] });
   const parts = [
-    "1. The conclusion",
+    "1. What to know first",
     "2. The architecture of the whole product",
     "3. Where this sits in development",
     "4. The use cases it touches",
-    "5. What to know first",
+    "5. The decision, and what the reader is asked to decide",
     "6. The options compared",
     "7. What happens if it stays",
   ];
@@ -261,12 +261,32 @@ test("the prompt holds the seven parts in order and ends with following nothing 
   );
 });
 
-test("each part after the conclusion names its drawing", () => {
+const partLines = (): readonly (string | undefined)[] => {
   const lines = promptFor({ pullRequest: true, sourceIssues: [5] }).split("\n");
-  const named = [1, 2, 3, 4, 5, 6, 7].map((part) =>
-    lines.find((line) => line.startsWith(`${part}. `))?.includes(" Drawing: "),
-  );
-  assert.deepEqual(named, [false, true, true, true, true, true, true]);
+  return [1, 2, 3, 4, 5, 6, 7].map((part) => lines.find((line) => line.startsWith(`${part}. `)));
+};
+
+test("every part but the decision names its drawing and opens with it, and the parts before it get the most room", () => {
+  const named = partLines().map((line) => line?.includes(" Drawing: "));
+  assert.deepEqual(named, [true, true, true, true, false, true, true]);
+  const prompt = promptFor({ pullRequest: true, sourceIssues: [5] });
+  assert.ok(prompt.includes("\n- Each of the parts 1 to 4, 6 and 7 opens with its drawing: "));
+  assert.ok(prompt.includes("\nGive the most room to parts 1 to 4, "));
+});
+
+test("part 1 gives the background, and part 5 the behaviour before and after and what is asked", () => {
+  const [first = "", , , , fifth = ""] = partLines();
+  for (const said of [
+    "who meets this and when",
+    "how the mechanism works today",
+    "the terms",
+    "what each issue or pull request number that appears is about",
+  ]) {
+    assert.ok(first.includes(said), said);
+  }
+  for (const said of ["the behaviour before and after", "what the reader is asked to decide"]) {
+    assert.ok(fifth.includes(said), said);
+  }
 });
 
 test("the prompt names exactly the files that exist, and says which material there is none of", () => {
