@@ -3,12 +3,16 @@ import assert from "node:assert/strict";
 import { scopeState } from "../../plugins/annetaan/scripts/pure/review-file.ts";
 import {
   beginFields,
+  nextStep,
   parseRecord,
+  runPull,
   designSessionOf,
   type BeginFlags,
   type IssueRun,
+  type ListedPull,
   type PrRun,
   type RunRecord,
+  type RunState,
 } from "../../plugins/annetaan/scripts/pure/run-record.ts";
 
 const START = "83ff391085338ee35a020c935cba23a2e57a17f8";
@@ -25,6 +29,7 @@ const ISSUE: IssueRun = {
   mode: "normal",
   decisions: "issue",
   designSession: null,
+  pullRequest: null,
   phases: PHASES,
 };
 
@@ -176,6 +181,13 @@ test("parseRecord returns null for an issue or a pr that is no positive integer,
   assert.equal(parsed(PR, { head: null }), null);
 });
 
+test("parseRecord reads the pullRequest of a run from an issue, null or a positive integer", () => {
+  assert.deepEqual(parsed(ISSUE, { pullRequest: 5 }), { ...ISSUE, pullRequest: 5 });
+  for (const value of [undefined, 0, -1, 1.5, "5"]) {
+    assert.equal(parsed(ISSUE, { pullRequest: value }), null, `pullRequest ${String(value)}`);
+  }
+});
+
 test("parseRecord returns null for the record that held every key of both entries", () => {
   assert.equal(parsed(ISSUE, { head: null, pr: null }), null);
   assert.equal(parsed(PR, { issue: null, decisions: null, designSession: null }), null);
@@ -200,4 +212,82 @@ test("the types refuse what parseRecord refuses", () => {
 test("the types refuse a scope that is no task-<k> and not merge", () => {
   // @ts-expect-error a scope is task-<k> or merge
   assert.equal(scopeState({}, "work").round, 1);
+});
+
+const DESIGNED: IssueRun = {
+  ...ISSUE,
+  designSession: { runner: "claude", conversationId: null },
+};
+
+const ASKED: IssueRun = { ...DESIGNED, mode: "ask", decisions: null };
+
+const APPROVED =
+  "# Round\n\n## Earlier findings\n\nNone.\n\n## New findings\n\nNone.\n\n## Verdict\n\napprove\n";
+
+const PUSHED: RunState = {
+  branch: "feat",
+  progress: ["1234567 the change"],
+  dirty: false,
+  merging: false,
+  pushed: true,
+  delivered: false,
+  tasks: ["the change"],
+  files: {
+    design: "/w/design.md",
+    plan: "/w/plan.md",
+    details: ["/w/detail/task-1.md"],
+    merge: null,
+    notApproved: null,
+    designReview: "/w/design-review.md",
+    log: "/w/log.md",
+    decisions: null,
+  },
+  review: { "review/task-1-round-1.md": APPROVED },
+};
+
+const finishOf = (record: RunRecord, state: Partial<RunState> = {}) =>
+  nextStep(record, { ...PUSHED, ...state });
+
+test("nextStep of a pushed run from an issue is done only with a recorded pull request and every decision delivered", () => {
+  assert.deepEqual(
+    [
+      finishOf({ ...ASKED, pullRequest: null }).next,
+      finishOf({ ...ASKED, pullRequest: 7 }).next,
+      finishOf({ ...DESIGNED, pullRequest: 7 }, { delivered: false }).next,
+      finishOf({ ...DESIGNED, pullRequest: 7 }, { delivered: true }).next,
+    ],
+    ["pull-request", "done", "decisions", "done"],
+  );
+});
+
+test("nextStep of a delivered run whose pull request is not recorded is pull-request", () => {
+  assert.equal(finishOf(DESIGNED, { delivered: true }).next, "pull-request");
+});
+
+test("nextStep keeps a delivered run done once its branch is gone from origin, and pushes a later commit of a recorded ask run", () => {
+  const gone = { pushed: false, delivered: true };
+  assert.equal(finishOf({ ...DESIGNED, pullRequest: 7 }, gone).next, "done");
+  assert.equal(finishOf({ ...ASKED, pullRequest: 7 }, { pushed: false }).next, "push");
+});
+
+const HEAD_OID = "b93401cd2bfc1e8834e825ff78c2abe2162a151e";
+
+const pull = (number: number, changed: Partial<ListedPull> = {}): ListedPull => ({
+  number,
+  url: `https://github.com/o/r/pull/${number}`,
+  state: "OPEN",
+  headRefOid: START,
+  isCrossRepository: false,
+  ...changed,
+});
+
+test("runPull takes the open pull request, else one at HEAD, and never an older one or one from a fork", () => {
+  const merged = pull(8, { state: "MERGED", headRefOid: HEAD_OID });
+  const closed = pull(6, { state: "CLOSED" });
+  const fork = pull(9, { headRefOid: HEAD_OID, isCrossRepository: true });
+  assert.deepEqual(runPull([fork, merged, closed, pull(7)], HEAD_OID), pull(7));
+  assert.deepEqual(runPull([fork, closed, merged], HEAD_OID), merged);
+  assert.equal(runPull([closed], HEAD_OID), null);
+  assert.equal(runPull([fork], HEAD_OID), null);
+  assert.equal(runPull([], HEAD_OID), null);
 });

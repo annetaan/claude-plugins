@@ -47,6 +47,7 @@ type IssueFields = Shared & {
   readonly entry: "issue";
   readonly issue: number;
   readonly designSession: DesignSession | null;
+  readonly pullRequest: number | null;
 } & Asked;
 
 type PrMode = Extract<RunMode, "normal" | "express">;
@@ -76,7 +77,7 @@ export type RunFiles = {
   readonly notApproved: string | null;
   readonly designReview: string | null;
   readonly log: string | null;
-  readonly decisionsRecord: string | null;
+  readonly decisions: string | null;
 };
 
 export type NextStep =
@@ -95,6 +96,7 @@ export type NextStep =
   | "round-cap"
   | "commit"
   | "push"
+  | "pull-request"
   | "decisions"
   | "done";
 
@@ -117,6 +119,7 @@ export type RunState = {
   readonly dirty: boolean;
   readonly merging: boolean;
   readonly pushed: boolean;
+  readonly delivered: boolean;
   readonly tasks: readonly string[] | null;
   readonly files: Readonly<RunFiles>;
   readonly review: ReviewDir;
@@ -164,7 +167,7 @@ export const beginFields = (given: BeginFlags): Read<RunFields> => {
     const asked = askedOf(mode, decisions);
     return asked === null || issue === null || pr !== null || head !== null
       ? { problem: TAKES.issue }
-      : { value: { entry, ...shared, issue, ...asked, designSession: null } };
+      : { value: { entry, ...shared, issue, ...asked, designSession: null, pullRequest: null } };
   }
   return !isPrMode(mode) || pr === null || head === null || issue !== null || decisions !== null
     ? { problem: TAKES.pr }
@@ -230,18 +233,21 @@ const phasesOf = (value: unknown): value is readonly PhaseEntry[] =>
 type Found = Readonly<Record<string, unknown>>;
 
 const issueFieldsOf = (found: Found, shared: Shared): IssueFields | null => {
-  const { issue, mode, decisions, designSession } = found;
+  const { issue, mode, decisions, designSession, pullRequest } = found;
   if (
     !isPositive(issue) ||
     typeof mode !== "string" ||
     !isRunMode(mode) ||
     !(decisions === null || (typeof decisions === "string" && isDelivery(decisions))) ||
-    !designSessionOrNull(designSession)
+    !designSessionOrNull(designSession) ||
+    !(pullRequest === null || isPositive(pullRequest))
   ) {
     return null;
   }
   const asked = askedOf(mode, decisions);
-  return asked === null ? null : { entry: "issue", ...shared, issue, ...asked, designSession };
+  return asked === null
+    ? null
+    : { entry: "issue", ...shared, issue, ...asked, designSession, pullRequest };
 };
 
 const prFieldsOf = (found: Found, shared: Shared): PrFields | null => {
@@ -352,8 +358,8 @@ const designStep = (record: IssueRun, state: Readonly<RunState>): NextStep | nul
 };
 
 const finishStep = (record: IssueRun, state: Readonly<RunState>): NextStep => {
-  const { files, pushed } = state;
-  if (files.decisionsRecord !== null) {
+  const { files, pushed, delivered } = state;
+  if (record.pullRequest !== null && delivered) {
     return "done";
   }
   if (files.log === null) {
@@ -361,6 +367,9 @@ const finishStep = (record: IssueRun, state: Readonly<RunState>): NextStep => {
   }
   if (!pushed) {
     return "push";
+  }
+  if (record.pullRequest === null) {
+    return "pull-request";
   }
   return record.decisions === null ? "done" : "decisions";
 };
@@ -400,4 +409,21 @@ export const nextStep = (record: RunRecord, state: Readonly<RunState>): Step => 
   return k >= 2 && !hasDetail(files, k)
     ? { next: "detail", scope: taskScope(k) }
     : inScope(record, state, taskScope(k));
+};
+
+export type ListedPull = {
+  readonly number: number;
+  readonly url: string;
+  readonly state: string;
+  readonly headRefOid: string;
+  readonly isCrossRepository: boolean;
+};
+
+export const runPull = (pulls: readonly ListedPull[], head: string): ListedPull | null => {
+  const own = pulls.filter((pull) => !pull.isCrossRepository);
+  return (
+    own.find((pull) => pull.state === "OPEN") ??
+    own.find((pull) => pull.headRefOid === head) ??
+    null
+  );
 };

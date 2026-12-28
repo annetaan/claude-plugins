@@ -1,14 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import {
   begun,
+  bin,
   captured,
   env,
   evidenceFile,
   FACT_KEYS,
+  fakePath,
   finding,
   FIXED,
   flow,
@@ -28,6 +30,7 @@ import {
   fromIssueIn,
   replyFile,
   roundFile,
+  script,
   seatFile,
   setup,
   FROM_ISSUE,
@@ -50,6 +53,45 @@ const stepOf = (): readonly unknown[] => {
   const d = flowJson("status", wt);
   return [d.next, d.scope];
 };
+
+const pullsFile = join(tmp, "pulls.json");
+
+const openPull = (changed: Readonly<Record<string, unknown>> = {}) => ({
+  number: 7,
+  url: "https://github.com/o/r/pull/7",
+  state: "OPEN",
+  headRefOid: "0".repeat(40),
+  isCrossRepository: false,
+  ...changed,
+});
+
+const ghLists = (pulls: readonly ReturnType<typeof openPull>[] | null): void => {
+  rmSync(pullsFile, { force: true });
+  if (pulls !== null) {
+    writeFileSync(pullsFile, JSON.stringify(pulls));
+  }
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(
+    join(bin, "gh"),
+    `#!/usr/bin/env bash
+if [ "$*" != "pr list --head feat --base main --state all --json number,url,state,headRefOid,isCrossRepository" ]; then echo "unexpected gh $*" >&2; exit 1; fi
+if [ ! -e '${pullsFile}' ]; then echo "HTTP 503" >&2; exit 1; fi
+cat '${pullsFile}'
+`,
+    { mode: 0o755 },
+  );
+};
+
+const pullRequest = () =>
+  JSON.parse(
+    printed(
+      spawnSync("bash", [script, "pull-request", wt], {
+        cwd: main,
+        env: { ...env, PATH: fakePath },
+        encoding: "utf8",
+      }),
+    ),
+  );
 
 const TAKES_ISSUE =
   "begin --entry issue takes --issue, --mode and, unless --mode is ask, --decisions";
@@ -115,7 +157,7 @@ test("begin records the level and source it is given, unchanged, in run.json and
 });
 
 test("begin writes every field of each entry to run.json and prints them, and status reads them back", () => {
-  const issue = { base: "main", issue: 5, designSession: null };
+  const issue = { base: "main", issue: 5, designSession: null, pullRequest: null };
   const cases: readonly (readonly [
     "issue" | "pr",
     readonly string[],
@@ -560,7 +602,7 @@ test("status prints branch, agents, seats, progress and files from git, the leve
     notApproved: null,
     designReview: null,
     log: null,
-    decisionsRecord: null,
+    decisions: null,
   });
   write(join(wt, "a"), "the first commit\n");
   git(wt, "commit", "-q", "-am", "the first commit");
@@ -571,7 +613,7 @@ test("status prints branch, agents, seats, progress and files from git, the leve
     "not-approved.md",
     "design-review.md",
     "log.md",
-    "decisions.json",
+    "decisions.md",
   ];
   for (const name of names) {
     write(join(workdir, name), "# File\n");
@@ -592,10 +634,22 @@ test("status prints branch, agents, seats, progress and files from git, the leve
     notApproved: join(workdir, "not-approved.md"),
     designReview: join(workdir, "design-review.md"),
     log: join(workdir, "log.md"),
-    decisionsRecord: join(workdir, "decisions.json"),
+    decisions: join(workdir, "decisions.md"),
   });
   write(join(workdir, "plan.md"), planText("the first", "the second"));
   assert.deepEqual(flowJson("status", wt).tasks, ["the first", "the second"]);
+});
+
+test("status exits 1 and names decisions.json when it is not a complete flag and a filed list", () => {
+  setup();
+  const workdir = begun(...FROM_ISSUE, "--level", "high", "--source", "default");
+  const path = join(workdir, "decisions.json");
+  for (const text of ["[]", "{", '{"complete":"yes","filed":[]}', '{"complete":true}']) {
+    write(path, `${text}\n`);
+    const result = flow("status", wt);
+    assert.equal(result.status, 1, text);
+    assert.ok(result.stderr.includes(path), result.stderr);
+  }
 });
 
 test("status names each step of a run from an issue and its scope: the design, the rounds, the base, the push and the decisions", () => {
@@ -653,6 +707,9 @@ test("status names each step of a run from an issue and its scope: the design, t
   write(join(workdir, "log.md"), "# Log\n");
   assert.deepEqual(stepOf(), ["push", null]);
   git(wt, "push", "-q", "-u", "origin", "feat");
+  assert.deepEqual(stepOf(), ["pull-request", null]);
+  ghLists([openPull()]);
+  assert.equal(pullRequest().status, "ok");
   assert.deepEqual(stepOf(), ["decisions", null]);
   commit("a commit after the push");
   assert.deepEqual(stepOf(), ["push", null]);
@@ -662,14 +719,14 @@ test("status names each step of a run from an issue and its scope: the design, t
   git(wt, "push", "-q", "origin", "feat");
   git(wt, "reset", "-q", "--keep", "HEAD~1");
   assert.deepEqual(stepOf(), ["decisions", null], "origin's branch moved past HEAD");
-  write(join(workdir, "decisions.json"), "[]\n");
+  write(join(workdir, "decisions.json"), '{"complete":true,"filed":[]}\n');
   assert.deepEqual(stepOf(), ["done", null]);
 });
 
-test("status: a pushed run from an issue in mode ask is done", () => {
+const pushedRun = (mode: string): string => {
   setup();
   withOrigin();
-  const workdir = begun(...fromIssueIn("ask"), "--level", "high", "--source", "default");
+  const workdir = begun(...fromIssueIn(mode), "--level", "high", "--source", "default");
   assert.equal(flowJson("design-session", wt, "claude").status, "ok");
   write(join(workdir, "design.md"), "# Design\n");
   planned(workdir, "Fix the cache");
@@ -681,11 +738,59 @@ test("status: a pushed run from an issue in mode ask is done", () => {
   write(join(workdir, "log.md"), "# Log\n");
   assert.deepEqual(stepOf(), ["push", null]);
   git(wt, "push", "-q", "-u", "origin", "feat");
+  assert.deepEqual(stepOf(), ["pull-request", null]);
+  return workdir;
+};
+
+test("status: a pushed run from an issue in mode ask is done once its pull request is recorded, and goes back to push after a commit", () => {
+  pushedRun("ask");
+  ghLists([]);
+  assert.equal(pullRequest().reason, "no-pull-request");
+  assert.deepEqual(stepOf(), ["pull-request", null]);
+  ghLists([openPull()]);
+  assert.equal(pullRequest().status, "ok");
   assert.deepEqual(stepOf(), ["done", null]);
   commit("a commit after the push");
   assert.deepEqual(stepOf(), ["push", null]);
   git(wt, "push", "-q", "origin", "feat");
   assert.deepEqual(stepOf(), ["done", null]);
+});
+
+test("pull-request records the number status then prints, keeps it past a new prompt, and stops without a write when there is none or gh fails", () => {
+  const workdir = pushedRun("normal");
+  const path = join(workdir, "run.json");
+  const before = read(path);
+  ghLists([]);
+  assert.deepEqual([pullRequest().reason, read(path)], ["no-pull-request", before]);
+  ghLists([openPull({ state: "CLOSED", headRefOid: "0".repeat(40) })]);
+  assert.deepEqual([pullRequest().reason, read(path)], ["no-pull-request", before]);
+  ghLists(null);
+  const failed = pullRequest();
+  assert.deepEqual([failed.status, failed.reason, read(path)], ["stop", "gh", before]);
+  assert.match(failed.message, /HTTP 503/u);
+  ghLists([openPull()]);
+  for (const _time of ["first", "second"]) {
+    assert.deepEqual(pullRequest(), { status: "ok", number: 7, url: openPull().url });
+    assert.deepEqual(JSON.parse(read(path)), { ...JSON.parse(before), pullRequest: 7 });
+  }
+  assert.equal(flowJson("prompt", wt, "decisions").status, "ok");
+  assert.equal(flowJson("status", wt).pullRequest, 7);
+});
+
+test("pull-request stops with no-pull-request on no branch, and exits 1 on a run from a pull request", () => {
+  setup();
+  begun(...FROM_ISSUE, "--level", "high", "--source", "default");
+  assert.equal(pullRequest().reason, "no-pull-request");
+  setup();
+  const path = join(begun(...PR_FLAGS), "run.json");
+  const before = read(path);
+  const result = flow("pull-request", wt);
+  assert.equal(result.status, 1, result.stdout);
+  assert.equal(
+    lines(result.stderr).at(-1),
+    "flow: pull-request needs a run begun with --entry issue",
+  );
+  assert.equal(read(path), before);
 });
 
 test("status keeps a run from an issue with design.md, plan.md and detail/task-1.md and no design session at design", () => {

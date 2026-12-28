@@ -342,6 +342,8 @@ ${GH_FUNCTIONS}case "$1 $2" in
   "issue view" | "pr view")
     refuse view "$3"
     shown "$3" ;;
+  "pr list")
+    echo '[{"number":7,"url":"https://github.com/o/r/pull/7","state":"OPEN","headRefOid":"","isCrossRepository":false}]' ;;
   "issue edit" | "pr edit")
     refuse edit "$3"
     publish "$(file_of "$3")" "$@"
@@ -362,10 +364,10 @@ esac
   );
 };
 
-const filing = (browser = chrome) =>
+const withGh = (args: readonly string[], browser: string) =>
   JSON.parse(
     printed(
-      spawnSync("bash", [script, "decisions", wt, "7"], {
+      spawnSync("bash", [script, ...args], {
         cwd: main,
         env: { ...env, PATH: fakePath, ANNETAAN_CHROME: browser },
         encoding: "utf8",
@@ -373,19 +375,26 @@ const filing = (browser = chrome) =>
     ),
   );
 
+const filing = (browser = chrome) => withGh(["decisions", wt, "7"], browser);
+
 const ghLog = (): string => read(join(fake, "gh.log"));
 
 type Filed = { title: string; number: number; url: string };
 
 const triples = (filed: readonly Filed[]) => filed.map((i) => [i.title, i.number, i.url]);
 
+const keptIn = (
+  workdir: string,
+): { readonly complete: boolean; readonly filed: readonly Filed[] } =>
+  JSON.parse(read(join(workdir, "decisions.json")));
+
 const FILED = [
   ["Session store: keep sessions in Redis", 41, "https://github.com/o/r/issues/41"],
   ["Build: add the date library", 42, "https://github.com/o/r/issues/42"],
 ];
 
-test("decisions: None. files nothing, creates no label and writes [] to decisions.json", () => {
-  const W = decided();
+test("decisions: None. files nothing, creates no label and leaves decisions.json complete", () => {
+  const W = pushedRun("issue");
   write(join(W, "decisions.md"), "# Decisions\n\nNone.\n");
   assert.ok(!existsSync(join(W, "decisions.json")), "decisions.json before the first run");
   const d = filing();
@@ -393,7 +402,8 @@ test("decisions: None. files nothing, creates no label and writes [] to decision
   assert.equal(ghLog(), "", "decisions on None. called gh");
   assert.equal(read(join(fake, "pr-body")), PR_BODY);
   assert.equal(read(join(fake, "labels")), "", "decisions on None. created a label");
-  assert.equal(read(join(W, "decisions.json")), "[]\n");
+  assert.deepEqual(keptIn(W), { complete: true, filed: [] });
+  assert.equal(flowJson("status", wt).next, "done");
 });
 
 test("decisions: one issue per entry labelled decision, Pull request: #<m> under Where it landed, label made sure first, already-exists tolerated", () => {
@@ -460,7 +470,8 @@ test("decisions: one issue per entry labelled decision, Pull request: #<m> under
     second.includes("### not a heading inside a fence"),
     "the second body lost its fenced block",
   );
-  assert.deepEqual(triples(JSON.parse(read(join(W, "decisions.json")))), FILED);
+  const kept = keptIn(W);
+  assert.deepEqual([kept.complete, triples(kept.filed)], [true, FILED]);
 });
 
 test("decisions: a second run files nothing twice", () => {
@@ -492,16 +503,26 @@ test("decisions: the pull request body gets ## Decision issues after its head, a
   assert.equal(filing().body, "unchanged");
 });
 
-test("decisions: a failed gh pr edit stops gh and keeps what it filed", () => {
-  const W = decided();
+test("decisions: a failed gh pr edit stops gh and keeps what it filed and next at decisions, and a rerun writes the section alone", () => {
+  const W = pushedRun("issue");
   decisionsFile(join(W, "decisions.md"));
   writeFileSync(join(fake, "fail-edit"), "");
   const d = filing();
   assert.deepEqual([d.status, d.reason], ["stop", "gh"]);
   assert.match(d.message, /HTTP 403: not allowed/u);
   assert.deepEqual(triples(d.filed), FILED);
-  assert.deepEqual(triples(JSON.parse(read(join(W, "decisions.json")))), FILED);
+  const kept = keptIn(W);
+  assert.deepEqual([kept.complete, triples(kept.filed)], [false, FILED]);
   assert.equal(read(join(fake, "pr-body")), PR_BODY);
+  assert.equal(flowJson("status", wt).next, "decisions");
+  rmSync(join(fake, "fail-edit"));
+  writeFileSync(join(fake, "gh.log"), "");
+  const again = filing();
+  assert.deepEqual([again.body, triples(again.filed)], ["written", FILED]);
+  assert.deepEqual(lines(ghLog()), PR_CALLS, "the rerun filed an issue");
+  assert.equal(read(join(fake, "pr-body")), LINKED);
+  assert.equal(keptIn(W).complete, true);
+  assert.equal(flowJson("status", wt).next, "done");
 });
 
 test("decisions: a missing Area: question entry stops malformed with questions before any gh call", () => {
@@ -532,8 +553,8 @@ test("decisions: a label that cannot be created stops gh and files no issue", ()
   assert.ok(!existsSync(join(W, "decisions.json")), "a failed label wrote decisions.json");
 });
 
-test("decisions: a failed gh call stops gh, and the next run files only the rest", () => {
-  const W = decided();
+test("decisions: a failed gh call stops gh and keeps next at decisions, and the next run files only the rest and is done", () => {
+  const W = pushedRun("issue");
   decisionsFile(join(W, "decisions.md"));
   writeFileSync(join(fake, "fail-title"), "Build: add the date library\n");
   const d = filing();
@@ -542,10 +563,9 @@ test("decisions: a failed gh call stops gh, and the next run files only the rest
     d.message,
     /HTTP 502: the server is down[\s\S]*#41 Session store: keep sessions in Redis/,
   );
-  assert.deepEqual(
-    JSON.parse(read(join(W, "decisions.json"))).map((i: Filed) => i.number),
-    [41],
-  );
+  const kept = keptIn(W);
+  assert.deepEqual([kept.complete, kept.filed.map((i) => i.number)], [false, [41]]);
+  assert.equal(flowJson("status", wt).next, "decisions");
   rmSync(join(fake, "fail-title"));
   writeFileSync(join(fake, "gh.log"), "");
   assert.deepEqual(
@@ -558,6 +578,8 @@ test("decisions: a failed gh call stops gh, and the next run files only the rest
     log.some((line) => line.includes("issue create --title Build: add the date library ")),
     ghLog(),
   );
+  assert.equal(keptIn(W).complete, true);
+  assert.equal(flowJson("status", wt).next, "done");
 });
 
 test("decisions: no decisions.md stops no-decisions, a malformed one stops malformed, both with no gh call", () => {
@@ -636,8 +658,8 @@ test("decisions: a non-number pr exits 1 with usage", () => {
   assert.equal(ghLog(), "", "a refused decisions called gh");
 });
 
-const pushedPrRun = (): string => {
-  const W = decided("pr");
+const pushedRun = (decisions: "issue" | "pr"): string => {
+  const W = decided(decisions);
   withOrigin();
   write(join(W, "design.md"), "# Design\n");
   planned(W, "Fix the cache");
@@ -650,7 +672,14 @@ const pushedPrRun = (): string => {
   git(wt, "commit", "-q", "-m", "the change");
   write(join(W, "log.md"), "# Log\n");
   git(wt, "push", "-q", "-u", "origin", "feat");
+  assert.equal(flowJson("status", wt).next, "pull-request");
+  assert.deepEqual(withGh(["pull-request", wt], chrome), {
+    status: "ok",
+    number: 7,
+    url: "https://github.com/o/r/pull/7",
+  });
   assert.equal(flowJson("status", wt).next, "decisions");
+  writeFileSync(join(fake, "gh.log"), "");
   return W;
 };
 
@@ -705,8 +734,8 @@ const REPORTED_HEAD = [
   "",
 ].join("\n");
 
-test("decisions: a decisions pr run writes ## Run decisions after the head, files no issue, writes [] and is done", () => {
-  const W = pushedPrRun();
+test("decisions: a decisions pr run writes ## Run decisions after the head, files no issue, and is done", () => {
+  const W = pushedRun("pr");
   decisionsFile(join(W, "decisions.md"));
   const d = filing();
   assert.deepEqual(
@@ -730,7 +759,7 @@ test("decisions: a decisions pr run writes ## Run decisions after the head, file
     body.endsWith(`\`\`\`\n\n</details>\n\n${PR_BODY.slice("Closes #5\n\n".length)}`),
     "the report after the section changed",
   );
-  assert.equal(read(join(W, "decisions.json")), "[]\n");
+  assert.deepEqual(keptIn(W), { complete: true, filed: [] });
   assert.equal(flowJson("status", wt).next, "done");
   writeFileSync(join(fake, "gh.log"), "");
   const again = filing();
@@ -739,18 +768,19 @@ test("decisions: a decisions pr run writes ## Run decisions after the head, file
   assert.equal(read(join(fake, "pr-body")), body);
 });
 
-test("decisions: None. on a decisions pr run calls no gh and writes []", () => {
-  const W = decided("pr");
+test("decisions: None. on a decisions pr run calls no gh and leaves decisions.json complete", () => {
+  const W = pushedRun("pr");
   write(join(W, "decisions.md"), "# Decisions\n\nNone.\n");
   const d = filing();
   assert.deepEqual([d.status, d.filed, d.reported, d.body], ["ok", [], [], "none"]);
   assert.equal(ghLog(), "", "None. on a pr run called gh");
   assert.equal(read(join(fake, "pr-body")), PR_BODY);
-  assert.equal(read(join(W, "decisions.json")), "[]\n");
+  assert.deepEqual(keptIn(W), { complete: true, filed: [] });
+  assert.equal(flowJson("status", wt).next, "done");
 });
 
 test("decisions: a failed gh pr edit on a decisions pr run stops gh, writes no decisions.json, and a rerun writes the section", () => {
-  const W = pushedPrRun();
+  const W = pushedRun("pr");
   decisionsFile(join(W, "decisions.md"));
   writeFileSync(join(fake, "fail-edit"), "");
   const d = filing();
@@ -760,9 +790,33 @@ test("decisions: a failed gh pr edit on a decisions pr run stops gh, writes no d
   assert.equal(read(join(fake, "pr-body")), PR_BODY);
   assert.equal(flowJson("status", wt).next, "decisions");
   rmSync(join(fake, "fail-edit"));
-  assert.deepEqual([filing().body, read(join(W, "decisions.json"))], ["written", "[]\n"]);
+  assert.deepEqual([filing().body, keptIn(W)], ["written", { complete: true, filed: [] }]);
   assert.ok(read(join(fake, "pr-body")).startsWith(REPORTED_HEAD));
   assert.equal(flowJson("status", wt).next, "done");
+});
+
+test("decisions: a delivery that runs again after a complete one and stops leaves next at decisions, until a rerun delivers the rest", () => {
+  for (const [delivery, failing] of [
+    ["issue", "fail-title"],
+    ["pr", "fail-edit"],
+  ] as const) {
+    const W = pushedRun(delivery);
+    const F = join(W, "decisions.md");
+    write(F, "# Decisions\n\nNone.\n");
+    assert.equal(filing().status, "ok");
+    assert.equal(flowJson("status", wt).next, "done", delivery);
+    write(F, "# Decisions\n");
+    assert.equal(filing().reason, "malformed");
+    assert.equal(flowJson("status", wt).next, "decisions", `${delivery}, malformed`);
+    decisionsFile(F);
+    writeFileSync(join(fake, failing), "Session store: keep sessions in Redis\n");
+    assert.equal(filing().reason, "gh");
+    assert.deepEqual(keptIn(W), { complete: false, filed: [] });
+    assert.equal(flowJson("status", wt).next, "decisions", `${delivery}, gh`);
+    rmSync(join(fake, failing));
+    assert.equal(filing().status, "ok");
+    assert.equal(flowJson("status", wt).next, "done", `${delivery}, delivered`);
+  }
 });
 
 const PLACE = "Only the session store. Every later service reads sessions from it.";
@@ -919,7 +973,7 @@ test("decisions: without a browser every issue is filed with its missing figures
     ghCalls("issue edit"),
     urls.map((url) => `${wt} issue edit ${url} --body-file -`),
   );
-  assert.deepEqual(JSON.parse(read(join(W, "decisions.json"))), d.filed);
+  assert.deepEqual(keptIn(W), { complete: true, filed: d.filed });
   assert.deepEqual(filing().filed, d.filed);
 });
 
@@ -1073,7 +1127,7 @@ test("decisions: when nothing uploads the issue is filed once more without pictu
   assert.deepEqual([stopped.status, stopped.reason], ["stop", "gh"]);
   assert.match(stopped.message, /HTTP 502: the server is down; filed before: #41 /u);
   assert.equal(ghCalls("issue create").length, 3);
-  assert.deepEqual(triples(JSON.parse(read(join(again, "decisions.json")))), FILED.slice(0, 1));
+  assert.deepEqual(triples(keptIn(again).filed), FILED.slice(0, 1));
 });
 
 const EDIT = "pr edit 7 --body-file -";

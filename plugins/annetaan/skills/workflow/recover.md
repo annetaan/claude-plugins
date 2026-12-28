@@ -12,8 +12,8 @@ them back from the run's files and from git, and names the one step to run next.
    in `worktree.md`). A resume has entered it already.
 2. Run `<plugin>/scripts/flow.sh status <WT>`, and read the entry's file again: `from-issue.md` or
    `from-pr.md`.
-   - `base` and `mode` come from it, with `issue` and `decisions` in a run from an issue, and `pr` and `head` in a run
-     from a pull request. So do `start` and `workdir`, written out in full as `<START>` and `<WORKDIR>`.
+   - `base` and `mode` come from it, with `issue`, `decisions` and `pullRequest`, the number of the run's pull request or
+     null until it is recorded, in a run from an issue, and `pr` and `head` in a run from a pull request. So do `start` and `workdir`, written out in full as `<START>` and `<WORKDIR>`.
    - Each agent's model and effort come from `agents` and `seats`, the design, the plan and the details from `files`, the task names from `tasks`, and the progress from
      `progress`.
    - In a run from an issue, `designSession` comes from it. While it is null, and whenever **Design review** in
@@ -61,8 +61,15 @@ entry that prints the code.
   in `finish.md`; from a pull request, **The merge** in `from-pr.md`.
 - `push`: in a run from an issue, `flow.sh record` of **The work report** in `finish.md`, then **The pull
   request** and, when `decisions` is not null, **The decisions** there; from a pull request, **The push** in `from-pr.md`.
-- `decisions`: look the pull request up with `gh pr view <branch> --json number,url,state`. An open one goes to **The
-  decisions** in `finish.md` with its number. With none, open it first with **The pull
-  request** there.
-- `done`: in a run from an issue, **Report to the user** in `from-issue.md`; from a pull request, **Cleaning up and the report**
+- `pull-request`: run `flow.sh pull-request <WT>`.
+  - `ok`: `flow.sh status <WT>` again.
+  - `no-pull-request`: **The pull request** in `finish.md`, with `--draft` when `files.notApproved` is set, then **The
+    decisions** there when `decisions` is not null.
+  - `gh`: run it once more. On a second one, quote `message` and go to **Report to the user** in `from-issue.md`.
+- `decisions`: **The decisions** in `finish.md` with `pullRequest` as `<m>`. When `files.decisions` is set, start at its
+  step 2: a second `decisions.md` with other titles would be filed again. When this session's own `flow.sh decisions`
+  already ended in a stop or a non-zero exit and its message is kept, try once more, and then go on to **Report to the
+  user** in `from-issue.md` whatever it prints.
+- `done`: in a run from an issue, **Report to the user** in `from-issue.md`, with the URL that
+  `gh pr view <pullRequest> --json url` prints; from a pull request, **Cleaning up and the report**
   in `from-pr.md`.

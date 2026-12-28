@@ -2,6 +2,7 @@ import { DIGIT, splitLines } from "./text.ts";
 import { FENCE, ordered, type LintCode, type LintReason } from "./review-file.ts";
 import { fencedLines } from "./fences.ts";
 import { createdIssue } from "./github-issue.ts";
+import { isObject, parseJson } from "./json.ts";
 import { HEAD_LINE } from "./run-record.ts";
 import {
   figuresIn,
@@ -344,3 +345,19 @@ export const filedIssue = (
 
 export const filedNames = (filed: readonly FiledIssue[]): string =>
   filed.map((issue) => `#${issue.number} ${issue.title}`).join(", ") || "none";
+
+export type DecisionsRecord = {
+  readonly complete: boolean;
+  readonly filed: readonly FiledIssue[];
+};
+
+export const decisionsRecordOf = (text: string): DecisionsRecord | null => {
+  const found = parseJson(text);
+  if (!isObject(found)) {
+    return null;
+  }
+  const { complete, filed } = found;
+  return typeof complete === "boolean" && Array.isArray(filed)
+    ? { complete, filed: filed as readonly FiledIssue[] }
+    : null;
+};
