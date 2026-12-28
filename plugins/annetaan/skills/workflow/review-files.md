@@ -22,6 +22,10 @@ to write. This file holds what takes judgement.
 | `<scope>-evidence.md` | the implementation session, what it ran before the first review |
 | `<scope>-round-<r>-evidence.md` | the implementation session, a full pass after fixes to round `r` |
 
+The `merge` files here belong to the current merge alone. Before `worktree.sh sync` starts another merge in the same
+run, it moves those of the merge before it, with `<WORKDIR>/merge.md` and the drafts, to `<WORKDIR>/merges/<n>/`, `<n>`
+from 1, under the same names, so the rounds of the next merge count from 1.
+
 Keep these names, and `log.md` for the work report. Claude Code refuses a Write from a sub-agent when the name of the
 `.md` file starts with `report`, `summary`, `findings` or `analysis`, in upper or lower case, and no setting turns that
 off.

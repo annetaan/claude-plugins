@@ -100,7 +100,7 @@ With `Decisions: ask` in your prompt, nothing files the run's decisions as issue
 - Its probe exits non-zero while the decision stands in the tree, and 0 once the change takes it out, such as a `run.sh` that exits 1 while `package.json` names the new dependency.
 - Its `Required:` line reads `the user's approval: <what the design leaves open>`.
 - **Raise nothing for a decision that applies once**, as the **Never report** list of **Judging the decisions** defines it.
-- **Do not raise again** a decision whose title a round file's `## Dropped` already carries after `approved by the user: `: the user approved it.
+- **Do not raise again** a decision whose title a round file's `## Dropped`, those under `<WORKDIR>/merges/<n>/review/` included, already carries after `approved by the user: `: the user approved it.
 
 ## Judging the decisions
 
@@ -113,6 +113,12 @@ A decision counts when it falls in one of five areas, its `Area:`:
 - **`database`**: the choice of store, tables, columns, keys, indexes, constraints, migrations, retention and partitioning.
 - **`delivery`**: deploy and release pipelines, promotion between environments, rollback, release versioning.
 - **`question`**: an open question of the design that the run answered without the user, whose `Answered:` line ends in `(by model)`.
+
+**When the file on `Write:` is there already**, an earlier finish of this run wrote it, and its entries may be filed. Rewrite it for the whole run:
+
+- **Keep each entry whose decision still stands word for word**, its title and its figures included. `flow.sh decisions` skips a title it has filed, so a reworded title is filed twice.
+- Add an entry for each new decision.
+- **Take an entry out only when a later commit took its decision back**, and name it in your report.
 
 Read three sources. One is the design's model decisions, with the reasons the work report gives. The second is `changes.diff` itself, because a decision can land without the design naming it: read its manifests, lock files, migration directories, IaC and deploy workflows. The third is the design's `Answered: ... (by model)` lines, one `question` entry each, whatever area its subject is in, and its `### To overturn it` is a full `/annetaan:workflow` request for another option of the question. `flow.sh lint` counts them against the design.
 
@@ -153,7 +159,7 @@ Write each figure as an HTML file in the directory on `Figures:`, by the rules i
 
 **`### To overturn it` is one full `/annetaan:workflow` request that runs as written**, with no placeholder: it names what to change back, in which files, and what takes its place. A request such as `/annetaan:workflow revert the change above` is wrong, because the issue is read on its own, long after the pull request, and that request names nothing.
 
-You run nothing through `flow.sh run` and write no probe. Write only the file on `Write:` and its figures in the directory on `Figures:`, then run `<plugin>/scripts/flow.sh lint <absolute path of decisions.md>`, as **The lint** in `$FLOW/review-files.md` says. Report to the main session the path of the file, how many entries it holds and their titles.
+You run nothing through `flow.sh run` and write no probe. Write only the file on `Write:` and its figures in the directory on `Figures:`, then run `<plugin>/scripts/flow.sh lint <absolute path of decisions.md>`, as **The lint** in `$FLOW/review-files.md` says. Report to the main session the path of the file, how many entries it holds and their titles, and the title of each entry you took out.
 
 ## Report length
 

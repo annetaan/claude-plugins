@@ -40,7 +40,7 @@ const skills = join(plugin, "skills");
 const throughDots = `${scripts}/../scripts/flow.sh`;
 
 const PLACEHOLDER =
-  /<(skills|plugin|WT|MAIN|branch|WORKDIR|START|head|progress|scope|round|last|k|prev|seat|n|P)>/;
+  /<(skills|plugin|WT|MAIN|branch|WORKDIR|START|head|progress|scope|round|last|k|prev|seat|n|P|pull|pull commit)>/;
 
 const prompted = (...args: readonly string[]) => {
   const json = JSON.parse(
@@ -439,6 +439,24 @@ test("prompt: commit and report carry the capped paragraphs when not-approved.md
   const merge = prompted("commit", "merge").text;
   lacks(merge, capped);
   holds(merge, "The merge passed review.");
+});
+
+test("prompt: the report prompt names the earlier pull request and its commit once one is recorded, and neither before", () => {
+  setup();
+  const W = begun(...FROM_ISSUE, "--level", "high", "--source", "default");
+  const path = join(W, "run.json");
+  const commit = "0123456789abcdef0123456789abcdef01234567";
+  const earlier = `pull request #7, recorded at commit ${commit}`;
+  const first = prompted("report").text;
+  lacks(first, "recorded at commit");
+  lacks(first, "gh pr view");
+  write(
+    path,
+    `${JSON.stringify({ ...JSON.parse(read(path)), pullRequest: { number: 7, commit } })}\n`,
+  );
+  const second = prompted("report").text;
+  holds(second, earlier);
+  holds(second, "`gh pr view 7 --json state`");
 });
 
 test("prompt design-review on a run from an issue names its role, the request's issue to read before the design, the design and the work directory, for workflow-design-reviewer at the run's level", () => {

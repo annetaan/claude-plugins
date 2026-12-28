@@ -347,7 +347,7 @@ export const filedNames = (filed: readonly FiledIssue[]): string =>
   filed.map((issue) => `#${issue.number} ${issue.title}`).join(", ") || "none";
 
 export type DecisionsRecord = {
-  readonly complete: boolean;
+  readonly delivered: string | null;
   readonly filed: readonly FiledIssue[];
 };
 
@@ -356,8 +356,8 @@ export const decisionsRecordOf = (text: string): DecisionsRecord | null => {
   if (!isObject(found)) {
     return null;
   }
-  const { complete, filed } = found;
-  return typeof complete === "boolean" && Array.isArray(filed)
-    ? { complete, filed: filed as readonly FiledIssue[] }
+  const { delivered, filed } = found;
+  return (delivered === null || typeof delivered === "string") && Array.isArray(filed)
+    ? { delivered, filed: filed as readonly FiledIssue[] }
     : null;
 };

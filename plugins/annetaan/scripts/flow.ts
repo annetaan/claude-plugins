@@ -76,7 +76,7 @@ express or driven, and --decisions in every mode but ask; pr takes --pr, --head 
 mode is who the run asks; driven is an express run whose issue.sh take printed driven true.
 The entry's fields are "entry","base","level","source" and then
 issue: "issue","mode","decisions" (null in mode ask),"designSession" (null until flow.sh design-session),
-       "pullRequest" (null until flow.sh pull-request)
+       "pullRequest" (null until flow.sh pull-request, then {"number","commit"})
 pr:    "pr","head","mode"
 ok    {"status":"ok","start","workdir",<the entry's fields>,"phases"}
 stop  unknown, not-ignored (work-reports/ is not ignored), begun (the worktree already holds a run)`,
@@ -101,9 +101,10 @@ stop  unknown, not-ignored (work-reports/ is not ignored), begun (the worktree a
       the ### <k>. headings under ## Tasks in plan.md, null when plan.md is missing or does not lint; next is the
       step to run, one of design, design-file, plan-file, design-review, open-questions, detail, bring-base-in,
       merge-task, implement, seats, verify, respond, round-cap, commit, push, pull-request, decisions and done,
-      never decisions when decisions is null; pull-request until flow.sh pull-request recorded it, decisions until
-      decisions.json is complete; a task is done once its scope is approved and committed, counted as the smaller of
-      the approved task scopes and the commits since the start; the steps of a task run in task-<k> for the first
+      never decisions when decisions is null; push, and once pushed pull-request, until flow.sh pull-request
+      recorded HEAD as its commit, then decisions until delivered of decisions.json is HEAD too, so a commit after
+      done starts at push again, and a branch gone from origin with no later commit stays done; a task is
+      done once its scope is approved and committed, counted as the smaller of the approved task scopes and the commits since the start; the steps of a task run in task-<k> for the first
       task not done, detail first when k is 2 or more and detail/task-<k>.md is missing; once not-approved.md
       exists the first task not done goes to commit while the tree is dirty, and then to the finish steps, and no
       later task runs; files.notApproved is its path or null, files.plan the path of plan.md or null,
@@ -245,9 +246,10 @@ stop  no-run`,
       run: (given) => statusLine(prompt(given.wt, settled(promptCall(given.kind, given.scope)))),
     }),
     "pull-request": command({
-      about: `Look up the run's pull request on GitHub, from the branch of <WT> into the run's base, and record its number as
-pullRequest in run.json. It is the open one, else one whose head is HEAD, merged or closed, never one from a
-fork. A second call gives the same. A run from a pull request exits 1.
+      about: `Look up the run's pull request on GitHub, from the branch of <WT> into the run's base, and record its number
+and the commit HEAD as pullRequest in run.json, {"number","commit"}. It is the open one, else one whose head
+is HEAD, merged or closed, never one from a fork. A second call at the same HEAD gives the same. A run from a pull
+request exits 1.
 ok    {"status":"ok","number","url"}
 stop  no-run, no-pull-request (none, or <WT> is on no branch), gh; none writes run.json`,
       takes: { wt: required(worktree) },
@@ -256,9 +258,9 @@ stop  no-run, no-pull-request (none, or <WT> is on no branch), gh; none writes r
     }),
     decisions: command({
       about: `File one issue labelled decision per entry of decisions.md, each pointing at pull request #<pr>, write each
-to decisions.json, {"complete","filed":[...]}, and skip the entries its filed lists. None. files nothing. Every
-ok leaves complete true. A run sets a complete of an earlier one to false before anything else, so a stop never
-leaves it true, and a second run delivers the rest. Then put the section
+to decisions.json, {"delivered","filed":[...]}, and skip the entries whose title its filed lists. None. files
+nothing. Every ok leaves delivered at the commit HEAD. A run sets the delivered of an earlier one to null before
+anything else, so a stop never leaves a commit in it, and a second run delivers the rest. Then put the section
 ## Decision issues, one line - #<number> <title> per issue of filed, into the body of #<pr> right
 after its Closes #<issue> line, or in place of the section it already holds. A run begun
 with --decisions pr files no issue and creates no label: it puts the section ## Run decisions, one

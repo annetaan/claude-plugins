@@ -317,11 +317,11 @@ Every run from an issue that got past the start message ends here, finished or s
 
 - **how the base came in**: already in, merging cleanly, merged after `merge-resolver` settled the files `settled` names, or merged after the merge task resolved the files it names, or why it did not
 
-- **the pull request URL**, when one was opened, and that it is assigned to you
+- **the pull request URL**, when one was opened, and that it is assigned to you. When commits followed an earlier finish and the run opened a second pull request, the URL of both, and that the first was merged or closed before the later commits. After a resume, the first line of `log.md` below `Closes #<n>` names the first one
 - **the issue URL**
 - **the `.worktreeinclude` pull request URL**, when **Sharing `.worktreeinclude`** opened or updated one, and that `/annetaan:cleanup <its number>` removes its worktree once it is merged or closed
-- **the decisions**, when **The decisions** in `finish.md` ran: under `issue` the URL of each issue in `filed`, under `pr` the `title` of each entry in `reported`, which the pull request body holds under `## Run decisions`, each on a line of its own, with the `figure` and `why` of each entry of its `missing`, or that the run made no decision to report, or the stop message it kept
-- **the approved decisions**, in mode `ask`: each `approved by the user: ` reason of the round files under `<WORKDIR>/review/`, one line each, or that none came up. The pull request body carries them under `## Approved decisions`
+- **the decisions**, when **The decisions** in `finish.md` ran: under `issue` the URL of each issue in `filed`, under `pr` the `title` of each entry in `reported`, which the pull request body holds under `## Run decisions`, each on a line of its own, with the `figure` and `why` of each entry of its `missing`, or that the run made no decision to report, or the stop message it kept. When seat a took entries of an earlier finish out, also the title of each, that a later commit took its decision back, and under `issue` that its issue is still open and yours to close
+- **the approved decisions**, in mode `ask`: each `approved by the user: ` reason of the round files under `<WORKDIR>/review/` and each `<WORKDIR>/merges/<n>/review/`, one line each, or that none came up. The pull request body carries them under `## Approved decisions`
 - **the worktree `<WT>`**, and that the work report lives under it until cleanup, and the review seat worktrees beside it, `seat-<name of WT>-<seat>`, which the same cleanup removes. The probes of the seats are under `<WORKDIR>/seats/`
 - **the path of the work report** (`<WORKDIR>/log.md`), which opens in an editor with the screenshots inline
 - the review files, under `<WORKDIR>/review/`

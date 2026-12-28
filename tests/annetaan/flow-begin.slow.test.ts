@@ -49,6 +49,8 @@ const commit = (text: string): void => {
   git(wt, "commit", "-q", "-am", text);
 };
 
+const headOf = (): string => captured(git(wt, "rev-parse", "HEAD"));
+
 const stepOf = (): readonly unknown[] => {
   const d = flowJson("status", wt);
   return [d.next, d.scope];
@@ -640,11 +642,17 @@ test("status prints branch, agents, seats, progress and files from git, the leve
   assert.deepEqual(flowJson("status", wt).tasks, ["the first", "the second"]);
 });
 
-test("status exits 1 and names decisions.json when it is not a complete flag and a filed list", () => {
+test("status exits 1 and names decisions.json when it is not a delivered commit or null and a filed list", () => {
   setup();
   const workdir = begun(...FROM_ISSUE, "--level", "high", "--source", "default");
   const path = join(workdir, "decisions.json");
-  for (const text of ["[]", "{", '{"complete":"yes","filed":[]}', '{"complete":true}']) {
+  for (const text of [
+    "[]",
+    "{",
+    '{"filed":[]}',
+    '{"delivered":true,"filed":[]}',
+    '{"delivered":null}',
+  ]) {
     write(path, `${text}\n`);
     const result = flow("status", wt);
     assert.equal(result.status, 1, text);
@@ -714,12 +722,14 @@ test("status names each step of a run from an issue and its scope: the design, t
   commit("a commit after the push");
   assert.deepEqual(stepOf(), ["push", null]);
   git(wt, "push", "-q", "origin", "feat");
-  assert.deepEqual(stepOf(), ["decisions", null]);
+  assert.deepEqual(stepOf(), ["pull-request", null]);
   git(wt, "commit", "-q", "--allow-empty", "-m", "a commit someone else pushed");
   git(wt, "push", "-q", "origin", "feat");
   git(wt, "reset", "-q", "--keep", "HEAD~1");
-  assert.deepEqual(stepOf(), ["decisions", null], "origin's branch moved past HEAD");
-  write(join(workdir, "decisions.json"), '{"complete":true,"filed":[]}\n');
+  assert.deepEqual(stepOf(), ["pull-request", null], "origin's branch moved past HEAD");
+  assert.equal(pullRequest().status, "ok");
+  assert.deepEqual(stepOf(), ["decisions", null]);
+  write(join(workdir, "decisions.json"), `${JSON.stringify({ delivered: headOf(), filed: [] })}\n`);
   assert.deepEqual(stepOf(), ["done", null]);
 });
 
@@ -742,7 +752,7 @@ const pushedRun = (mode: string): string => {
   return workdir;
 };
 
-test("status: a pushed run from an issue in mode ask is done once its pull request is recorded, and goes back to push after a commit", () => {
+test("status: a pushed run from an issue in mode ask is done once its pull request is recorded, and goes through push and pull-request again after a commit", () => {
   pushedRun("ask");
   ghLists([]);
   assert.equal(pullRequest().reason, "no-pull-request");
@@ -750,13 +760,51 @@ test("status: a pushed run from an issue in mode ask is done once its pull reque
   ghLists([openPull()]);
   assert.equal(pullRequest().status, "ok");
   assert.deepEqual(stepOf(), ["done", null]);
+  git(wt, "update-ref", "-d", "refs/remotes/origin/feat");
+  assert.deepEqual(stepOf(), ["done", null], "the branch is gone from origin");
   commit("a commit after the push");
   assert.deepEqual(stepOf(), ["push", null]);
   git(wt, "push", "-q", "origin", "feat");
+  assert.deepEqual(stepOf(), ["pull-request", null]);
+  assert.equal(pullRequest().status, "ok");
   assert.deepEqual(stepOf(), ["done", null]);
 });
 
-test("pull-request records the number status then prints, keeps it past a new prompt, and stops without a write when there is none or gh fails", () => {
+test("status: a delivered run goes through the finish again after a commit, into its open pull request or a new one once that is merged", () => {
+  const workdir = pushedRun("normal");
+  write(join(workdir, "decisions.md"), "# Decisions\n\nNone.\n");
+  const recordsAndDelivers = (number: number): void => {
+    assert.equal(pullRequest().number, number);
+    assert.deepEqual(flowJson("status", wt).pullRequest, { number, commit: headOf() });
+    assert.deepEqual(stepOf(), ["decisions", null]);
+    assert.equal(flowJson("decisions", wt, String(number)).status, "ok");
+    assert.deepEqual(stepOf(), ["done", null]);
+  };
+  ghLists([openPull()]);
+  recordsAndDelivers(7);
+
+  commit("a commit while the pull request is open");
+  assert.deepEqual(stepOf(), ["push", null]);
+  git(wt, "push", "-q", "origin", "feat");
+  assert.deepEqual(stepOf(), ["pull-request", null]);
+  recordsAndDelivers(7);
+
+  const merged = openPull({ state: "MERGED", headRefOid: headOf() });
+  ghLists([merged]);
+  git(wt, "update-ref", "-d", "refs/remotes/origin/feat");
+  assert.deepEqual(stepOf(), ["done", null], "merged, with no later commit");
+
+  commit("a commit after the merge");
+  assert.deepEqual(stepOf(), ["push", null]);
+  git(wt, "push", "-q", "origin", "feat");
+  assert.deepEqual(stepOf(), ["pull-request", null]);
+  assert.equal(pullRequest().reason, "no-pull-request");
+  assert.deepEqual(stepOf(), ["pull-request", null]);
+  ghLists([openPull({ number: 8, url: "https://github.com/o/r/pull/8" }), merged]);
+  recordsAndDelivers(8);
+});
+
+test("pull-request records the number and HEAD as status then prints them, keeps them past a new prompt, and stops without a write when there is none or gh fails", () => {
   const workdir = pushedRun("normal");
   const path = join(workdir, "run.json");
   const before = read(path);
@@ -769,12 +817,13 @@ test("pull-request records the number status then prints, keeps it past a new pr
   assert.deepEqual([failed.status, failed.reason, read(path)], ["stop", "gh", before]);
   assert.match(failed.message, /HTTP 503/u);
   ghLists([openPull()]);
+  const recorded = { number: 7, commit: headOf() };
   for (const _time of ["first", "second"]) {
     assert.deepEqual(pullRequest(), { status: "ok", number: 7, url: openPull().url });
-    assert.deepEqual(JSON.parse(read(path)), { ...JSON.parse(before), pullRequest: 7 });
+    assert.deepEqual(JSON.parse(read(path)), { ...JSON.parse(before), pullRequest: recorded });
   }
   assert.equal(flowJson("prompt", wt, "decisions").status, "ok");
-  assert.equal(flowJson("status", wt).pullRequest, 7);
+  assert.deepEqual(flowJson("status", wt).pullRequest, recorded);
 });
 
 test("pull-request stops with no-pull-request on no branch, and exits 1 on a run from a pull request", () => {

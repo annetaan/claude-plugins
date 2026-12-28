@@ -1,4 +1,12 @@
-import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { basename, dirname, join, normalize } from "node:path";
 import { git, run } from "./command.ts";
 import { worktreeList } from "./clone.ts";
@@ -150,6 +158,7 @@ export const gitFacts = (
 ): {
   readonly main: string;
   readonly branch: string | null;
+  readonly commit: string;
   readonly progress: readonly string[];
   readonly dirty: boolean;
   readonly merging: boolean;
@@ -159,6 +168,7 @@ export const gitFacts = (
   return {
     main: entries[0]?.path ?? "",
     branch: entries.find((one) => realPath(one.path) === here)?.branch ?? null,
+    commit: git(wt, ["rev-parse", "HEAD"]).trim(),
     progress: splitLines(git(wt, ["log", "--oneline", `${start}..HEAD`])),
     dirty: git(wt, ["status", "--porcelain"]).trim() !== "",
     merging: run(["git", "-C", wt, "rev-parse", "--verify", "--quiet", "MERGE_HEAD"]).code === 0,
@@ -221,6 +231,34 @@ export const workdirReview = (workdir: string): ReviewDir =>
     ...mdFiles(join(workdir, "drafts"), "drafts"),
   ]);
 
+export const setAsideMerge = (wt: string): void => {
+  if (runsIn(join(wt, "work-reports")).length === 0) {
+    return;
+  }
+  const { workdir } = currentRun(wt);
+  const rounds = ["review", "drafts"].flatMap((sub) => {
+    const dir = join(workdir, sub);
+    return isDirectory(dir)
+      ? readdirSync(dir)
+          .filter((name) => name.startsWith("merge-"))
+          .map((name) => join(sub, name))
+      : [];
+  });
+  const paths = [...(isFile(join(workdir, "merge.md")) ? ["merge.md"] : []), ...rounds];
+  if (paths.length === 0) {
+    return;
+  }
+  let n = 1;
+  while (existsSync(join(workdir, "merges", String(n)))) {
+    n += 1;
+  }
+  for (const path of paths) {
+    const target = join(workdir, "merges", String(n), path);
+    mkdirSync(dirname(target), { recursive: true });
+    renameSync(join(workdir, path), target);
+  }
+};
+
 export const keptDecisions = (workdir: string): DecisionsRecord | null => {
   const path = join(workdir, DECISIONS_RECORD);
   if (!isFile(path)) {
@@ -236,13 +274,14 @@ export const keptDecisions = (workdir: string): DecisionsRecord | null => {
 export const status = (wt: string): StatusObject => {
   const { workdir, record } = currentRun(wt);
   const review = workdirReview(workdir);
-  const { branch, progress, dirty, merging } = gitFacts(wt, record.start);
+  const { branch, commit, progress, dirty, merging } = gitFacts(wt, record.start);
   const files = runFiles(workdir);
   const tasks = files.plan === null ? null : planTasks(readFileSync(files.plan, "utf8"));
   const pushed = pushedTo(wt, branch ?? (record.entry === "pr" ? record.head : null));
-  const delivered = keptDecisions(workdir)?.complete === true;
+  const delivered = keptDecisions(workdir)?.delivered ?? null;
   const step = nextStep(record, {
     branch,
+    commit,
     progress,
     dirty,
     merging,

@@ -181,10 +181,27 @@ test("parseRecord returns null for an issue or a pr that is no positive integer,
   assert.equal(parsed(PR, { head: null }), null);
 });
 
-test("parseRecord reads the pullRequest of a run from an issue, null or a positive integer", () => {
-  assert.deepEqual(parsed(ISSUE, { pullRequest: 5 }), { ...ISSUE, pullRequest: 5 });
-  for (const value of [undefined, 0, -1, 1.5, "5"]) {
-    assert.equal(parsed(ISSUE, { pullRequest: value }), null, `pullRequest ${String(value)}`);
+test("parseRecord reads the pullRequest of a run from an issue, null or a number with the commit it was recorded at", () => {
+  const recorded = { number: 5, commit: START };
+  assert.deepEqual(parsed(ISSUE, { pullRequest: null }), ISSUE);
+  assert.deepEqual(parsed(ISSUE, { pullRequest: recorded }), { ...ISSUE, pullRequest: recorded });
+  for (const value of [
+    undefined,
+    5,
+    "5",
+    [5, START],
+    {},
+    { number: 5 },
+    { commit: START },
+    { ...recorded, url: "https://github.com/o/r/pull/5" },
+    { ...recorded, commit: "" },
+    { ...recorded, commit: null },
+    { ...recorded, number: 0 },
+    { ...recorded, number: -1 },
+    { ...recorded, number: 1.5 },
+    { ...recorded, number: "5" },
+  ]) {
+    assert.equal(parsed(ISSUE, { pullRequest: value }), null, JSON.stringify(value));
   }
 });
 
@@ -224,13 +241,20 @@ const ASKED: IssueRun = { ...DESIGNED, mode: "ask", decisions: null };
 const APPROVED =
   "# Round\n\n## Earlier findings\n\nNone.\n\n## New findings\n\nNone.\n\n## Verdict\n\napprove\n";
 
+const HEAD_OID = "b93401cd2bfc1e8834e825ff78c2abe2162a151e";
+
+const RECORDED = { number: 7, commit: HEAD_OID } as const;
+
+const EARLIER = { number: 7, commit: START } as const;
+
 const PUSHED: RunState = {
   branch: "feat",
+  commit: HEAD_OID,
   progress: ["1234567 the change"],
   dirty: false,
   merging: false,
   pushed: true,
-  delivered: false,
+  delivered: null,
   tasks: ["the change"],
   files: {
     design: "/w/design.md",
@@ -248,29 +272,50 @@ const PUSHED: RunState = {
 const finishOf = (record: RunRecord, state: Partial<RunState> = {}) =>
   nextStep(record, { ...PUSHED, ...state });
 
-test("nextStep of a pushed run from an issue is done only with a recorded pull request and every decision delivered", () => {
+test("nextStep of a pushed run from an issue is done only with its pull request and every decision at HEAD", () => {
   assert.deepEqual(
     [
       finishOf({ ...ASKED, pullRequest: null }).next,
-      finishOf({ ...ASKED, pullRequest: 7 }).next,
-      finishOf({ ...DESIGNED, pullRequest: 7 }, { delivered: false }).next,
-      finishOf({ ...DESIGNED, pullRequest: 7 }, { delivered: true }).next,
+      finishOf({ ...ASKED, pullRequest: RECORDED }).next,
+      finishOf({ ...DESIGNED, pullRequest: RECORDED }, { delivered: null }).next,
+      finishOf({ ...DESIGNED, pullRequest: RECORDED }, { delivered: START }).next,
+      finishOf({ ...DESIGNED, pullRequest: RECORDED }, { delivered: HEAD_OID }).next,
     ],
-    ["pull-request", "done", "decisions", "done"],
+    ["pull-request", "done", "decisions", "decisions", "done"],
   );
 });
 
-test("nextStep of a delivered run whose pull request is not recorded is pull-request", () => {
-  assert.equal(finishOf(DESIGNED, { delivered: true }).next, "pull-request");
+test("nextStep of a pushed commit the recorded pull request does not name is pull-request", () => {
+  assert.equal(finishOf(DESIGNED, { delivered: HEAD_OID }).next, "pull-request");
+  assert.equal(finishOf({ ...ASKED, pullRequest: EARLIER }).next, "pull-request");
+  for (const delivered of [null, START]) {
+    assert.equal(
+      finishOf({ ...DESIGNED, pullRequest: EARLIER }, { delivered }).next,
+      "pull-request",
+      String(delivered),
+    );
+  }
 });
 
-test("nextStep keeps a delivered run done once its branch is gone from origin, and pushes a later commit of a recorded ask run", () => {
-  const gone = { pushed: false, delivered: true };
-  assert.equal(finishOf({ ...DESIGNED, pullRequest: 7 }, gone).next, "done");
-  assert.equal(finishOf({ ...ASKED, pullRequest: 7 }, { pushed: false }).next, "push");
+test("nextStep keeps a run at its recorded commit in the finish once its branch is gone from origin", () => {
+  const gone = { pushed: false };
+  assert.equal(
+    finishOf({ ...DESIGNED, pullRequest: RECORDED }, { ...gone, delivered: HEAD_OID }).next,
+    "done",
+  );
+  assert.equal(finishOf({ ...ASKED, pullRequest: RECORDED }, gone).next, "done");
+  assert.equal(finishOf({ ...DESIGNED, pullRequest: RECORDED }, gone).next, "decisions");
 });
 
-const HEAD_OID = "b93401cd2bfc1e8834e825ff78c2abe2162a151e";
+test("nextStep pushes a commit that follows a delivered run, whether its branch is behind on origin or gone", () => {
+  const later = { pushed: false, delivered: START };
+  assert.equal(finishOf({ ...DESIGNED, pullRequest: EARLIER }, later).next, "push");
+  assert.equal(
+    finishOf({ ...DESIGNED, pullRequest: EARLIER }, { ...later, delivered: null }).next,
+    "push",
+  );
+  assert.equal(finishOf({ ...ASKED, pullRequest: EARLIER }, { pushed: false }).next, "push");
+});
 
 const pull = (number: number, changed: Partial<ListedPull> = {}): ListedPull => ({
   number,
