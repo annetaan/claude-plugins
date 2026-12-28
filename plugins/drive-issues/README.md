@@ -483,13 +483,15 @@ Every comment starts with the marker of the skill that posts it:
 
 ## Several members
 
-Each member of a team can run one drive, in their own clone on their own machine, under their own GitHub account, with
-gh logged in there; two drives on one account are not supported. The drives build no server and share no file: what they
-share lives on GitHub, on the `drive-dashboard` issue, which also shows by whom each issue is in progress, and on the
-`queue-dashboard` issue, whose waits belong to no machine and outlast the drive that wrote them. Each machine keeps one
-`**[drive]** Machine: <login>` comment on the `drive-dashboard` issue with its plugin version, the newer one it
-needs, whether it is stopping or has stopped, the skills of the [settings file](#the-settings-file) that are not
-installed on it, its runs, the issues they work on, its free slots, the issues it left to
+The drive is designed for several members running it at the same time. Its team features (takeover, dealing by usage,
+queue order, moving to a newer version) are judged at that scale, not by whether one repository's dashboard shows a
+single machine. Each member of a team can run one drive, in their own clone on their own machine, under their own
+GitHub account, with gh logged in there; two drives on one account are not supported. The drives build no server and
+share no file: what they share lives on GitHub, on the `drive-dashboard` issue, which also shows by whom each issue is
+in progress, and on the `queue-dashboard` issue, whose waits belong to no machine and outlast the drive that wrote them.
+Each machine keeps one `**[drive]** Machine: <login>` comment on the `drive-dashboard` issue with its plugin version,
+the newer one it needs, whether it is stopping or has stopped, the skills of the [settings file](#the-settings-file)
+that are not installed on it, its runs, the issues they work on, its free slots, the issues it left to
 other members, and the member's 7-day usage window, the spare first, then the values it is computed from: how many
 percent is used, when it resets and the member's `keep`, updated every tick. Anyone who can read the repository sees
 them. With a free slot a drive also reads the usage while deps runs, at most every 10 minutes, so that the other
