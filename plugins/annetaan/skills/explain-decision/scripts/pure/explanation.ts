@@ -26,15 +26,15 @@ export type ClosedIssue = {
   readonly repository: { readonly name: string; readonly owner: { readonly login: string } };
 };
 
-export type Answer = { readonly verdict: "close" | "look"; readonly line: string };
+export type Answer = { readonly choice: string; readonly alternative: string };
 
 export const PAGE = "explanation.html";
 export const IMAGE = "explanation.png";
 
 export const ANSWER_SCHEMA = JSON.stringify({
   type: "object",
-  properties: { verdict: { enum: ["close", "look"] }, line: { type: "string" } },
-  required: ["verdict", "line"],
+  properties: { choice: { type: "string" }, alternative: { type: "string" } },
+  required: ["choice", "alternative"],
   additionalProperties: false,
 });
 
@@ -71,17 +71,19 @@ export const sourceIssuesOf = (
     ({ repository }) => `${repository.owner.login}/${repository.name}` === nameWithOwner,
   );
 
-export const answerOf = ({ verdict, line }: Answer): Answer => ({ verdict, line: squeeze(line) });
+export const answerOf = ({ choice, alternative }: Answer): Answer => ({
+  choice: squeeze(choice),
+  alternative: squeeze(alternative),
+});
 
-const FIRST_WORDS: Readonly<Record<Answer["verdict"], string>> = {
-  close: "Safe to close",
-  look: "Please look",
-};
+const notifyingNobody = (text: string): string => text.replaceAll("@", "@\u200b");
 
 export const altOf = (issue: number): string => `Picture explanation of issue ${issue}`;
 
 export const commentOf = (issue: number, answer: Answer, by: WrittenBy): string =>
-  `${EXPLANATION} ${FIRST_WORDS[answer.verdict]}: ${answer.line.replaceAll("@", "@​")}
+  `${EXPLANATION} ${notifyingNobody(answer.choice)}
+
+${notifyingNobody(answer.alternative)}
 
 ![${altOf(issue)}](./${IMAGE})
 

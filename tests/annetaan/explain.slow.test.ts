@@ -225,16 +225,16 @@ test("run explains the issues in order, reads no usage, and closes none", () => 
         number: 4,
         title: "Title 4",
         url: "https://github.com/o/r/issues/4",
-        verdict: "close",
-        line: "Because of Title 4",
+        choice: "Chosen in Title 4",
+        alternative: "Instead of Title 4",
         replaced: false,
       },
       {
         number: 12,
         title: "risky move",
         url: "https://github.com/o/r/issues/12",
-        verdict: "look",
-        line: "Because of risky move",
+        choice: "Chosen in risky move",
+        alternative: "Instead of risky move",
         replaced: false,
       },
     ],
@@ -545,8 +545,8 @@ test("a too tall page that fits after one or two shortenings is posted with the 
         number: 1,
         title: "Title 1",
         url: "https://github.com/o/r/issues/1",
-        verdict: "look",
-        line: `Because of Title 1${shorter}`,
+        choice: `Chosen in Title 1${shorter}`,
+        alternative: `Instead of Title 1${shorter}`,
         replaced: false,
       },
     ]);
@@ -565,7 +565,11 @@ test("a too tall page that fits after one or two shortenings is posted with the 
     assert.deepEqual(drawnSizes(), ["--window-size=480,7000"]);
     assert.equal(steps().filter((one) => one.startsWith("post")).length, 1);
     const [posted] = (JSON.parse(readFileSync(stateFile, "utf8")) as FakeState).issues;
-    assert.match(posted?.comments[0]?.body ?? "", new RegExp(`Please look: .*${shorter}\\n`, "u"));
+    assert.ok(
+      posted?.comments[0]?.body.startsWith(
+        `${EXPLANATION} Chosen in Title 1${shorter}\n\nInstead of Title 1${shorter}\n\n![`,
+      ),
+    );
   }
 });
 
@@ -644,7 +648,7 @@ const PRESENT = `annetaan 0.175.0 / explain-decision ${EXPLANATION_VERSION}`;
 const OLDER = `annetaan 0.174.0 / explain-decision ${EXPLANATION_VERSION - 1}`;
 
 const explanation = (id: number, last: string | null, viewerDidAuthor = true): FakeComment => ({
-  body: `**[explain-decision]** Safe to close: a\n\n![x](https://github.com/user-attachments/assets/1)\n${last === null ? "" : `\n${last}\n`}`,
+  body: `**[explain-decision]** a\n\nb\n\n![x](https://github.com/user-attachments/assets/1)\n${last === null ? "" : `\n${last}\n`}`,
   url: `https://github.com/o/r/issues/1#issuecomment-${id}`,
   viewerDidAuthor,
 });

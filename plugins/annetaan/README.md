@@ -411,15 +411,17 @@ it stays in the run's work report, or in a temporary directory.
 ### explain-decision
 
 `/annetaan:explain-decision [all | #<n> | limit=<n> [old|latest]]` ([details](skills/explain-decision/SKILL.md)) puts
-a picture explanation on open issues labelled `decision`, so you can tell on your phone which ones to close. Each
-comment starts with `Safe to close` or `Please look` and the reason in one sentence, with the picture below it. It never
-closes an issue.
+a picture explanation on open issues labelled `decision`, so you can go through them on your phone. Each
+comment starts with two sentences, with the picture below them. The first says what was chosen and the main reason. The
+second names the strongest alternative and what it would do better, and it may be one the decision did not list. When
+there is no serious alternative, the comment says so. Whether to accept the decision or overturn it is left to you: the
+comment does not judge it, and the skill never closes an issue.
 
 The picture is written for somebody who did not follow the change. It shows what to know first, the architecture
 with the part in question marked, where the decision sits in development, the use cases it touches, the decision itself,
 the options compared, and what happens if it stays or is overturned. A drawing leads every part but the decision, and
-the text under it says what to notice. The reason and the picture are a model's reading of the committed files of
-origin's default branch, the decision issue, the pull request the decision was made in and the issues of this
+the text under it says what to notice. The two sentences and the picture are a model's reading of the committed files
+of origin's default branch, the decision issue, the pull request the decision was made in and the issues of this
 repository which that pull request closes. No comment is part of that material.
 
 The last line of a comment says what wrote it, such as `annetaan 0.178.0 / explain-decision 2`: the version of the

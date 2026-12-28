@@ -226,11 +226,9 @@ const claude: Fake = (call) => {
     const page =
       before === undefined ? `<!DOCTYPE html><title>t</title><p>${title}` : `${before}, shorter`;
     writeFileSync(join(call.cwd, "explanation.html"), page);
+    const shown = page.slice(page.indexOf("<p>") + 3);
     return json({
-      structured_output: {
-        verdict: before !== undefined || title.includes("risky") ? "look" : "close",
-        line: `Because of ${page.slice(page.indexOf("<p>") + 3)}`,
-      },
+      structured_output: { choice: `Chosen in ${shown}`, alternative: `Instead of ${shown}` },
     });
   }
   return failed(`unexpected claude ${said}`);

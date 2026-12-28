@@ -1,6 +1,6 @@
 ---
 name: explain-decision
-description: Puts a picture explanation on open issues labelled `decision`, so the user can tell on a phone which ones to close, and replaces the ones an older version of the skill wrote. Takes `/annetaan:explain-decision [all | #<n> | limit=<n> [old|latest]]`: with nothing or `all` every such issue with no explanation of the present version, oldest first, with `#<n>` that one issue in any case, and with `limit=<n>` the oldest `<n>` of them, or the newest with `latest`. One script writes each explanation from the repository, the pull request the decision was made in and the issue behind it, with the architecture, the stage of development and the use cases it touches, and posts it as an image in a comment that starts with `Safe to close` or `Please look` and the reason and ends with the version. It deletes the user's own older explanations once the new one stands. Explaining runs on macOS, asks the user to turn off sleep on AC power first and to put it back at the end, and closes no issue. `/annetaan:explain-decision add-image [#<n>]` instead draws the figures marked `Figure missing` in those issues, or in issue or pull request `<n>`, on any system with a browser. Use it only when the user names this skill or invokes /annetaan:explain-decision, because it posts and deletes comments and edits issues on GitHub, and explaining uses the user's Claude usage for hours.
+description: Puts a picture explanation on open issues labelled `decision`, so the user can choose on a phone which ones to accept and which to overturn, and replaces the explanations an older version of the skill wrote. Takes `/annetaan:explain-decision [all | #<n> | limit=<n> [old|latest]]`: with nothing or `all` every such issue with no explanation of the present version, oldest first, with `#<n>` that one issue in any case, and with `limit=<n>` the oldest `<n>` of them, or the newest with `latest`. One script writes each explanation from the repository, the pull request the decision was made in and the issue behind it, with the architecture, the stage of development and the use cases it touches, and posts it as an image in a comment that starts with what was chosen and why, then the strongest alternative and what it would do better, or that there is no serious one, and ends with the version. It deletes the user's own older explanations once the new one stands. Explaining runs on macOS, asks the user to turn off sleep on AC power first and to put it back at the end, and closes no issue. `/annetaan:explain-decision add-image [#<n>]` instead draws the figures marked `Figure missing` in those issues, or in issue or pull request `<n>`, on any system with a browser. Use it only when the user names this skill or invokes /annetaan:explain-decision, because it posts and deletes comments and edits issues on GitHub, and explaining uses the user's Claude usage for hours.
 ---
 
 # explain-decision
@@ -8,6 +8,10 @@ description: Puts a picture explanation on open issues labelled `decision`, so t
 Puts a picture explanation on the open `decision` issues the user's words select. It is written from the committed
 files of origin's default branch, the decision issue, the pull request the decision was made in and the issues that pull
 request closes, for a reader who knows none of them.
+
+Two sentences stand above the picture. The first says what was chosen and the main reason. The second names the
+strongest alternative, which may be one the decision did not list, and what it would do better, or says that there is no
+serious one. The explanation does not judge the decision: whether to accept or overturn it is left to the user.
 
 Each comment ends with the version of the plugin and of the explanation, such as `annetaan 0.178.0 / explain-decision 2`.
 An issue waits until it holds an explanation of the present version or a higher one, by anybody. An older one is
@@ -102,9 +106,10 @@ one line per issue.
 
 When it returns `ok`:
 
-1. List the `explained` issues in two groups, those explained for the first time and those with `replaced` true. In
-   each, put `verdict` `look` first, and give each issue its `title`, its `line` and its `url`. Then the `failed` ones
-   with their `message`, and say that a new run tries those again and that an explanation they held is still there.
+1. List the `explained` issues in two groups, those explained for the first time and those with `replaced` true, each
+   in the order the script gives. Give each issue its `title`, its `choice`, its `alternative` and its `url`, and add no
+   judgement of your own. Then the `failed` ones with their `message`, and say that a new run tries those again and that
+   an explanation they held is still there.
 2. When `undeleted` is not empty, give the `url` of each comment and its `message`, and say that a new run tries to
    delete them again. When the run explained nothing, say how many old explanations it `deleted`.
 3. Unless section 2 was skipped or the first value was 0, ask the user to run `sudo pmset -c sleep <the first value>` in their own terminal.

@@ -58,7 +58,8 @@ Or let Claude Code do it. Open `/plugin`, go to Marketplaces, pick `annetaan` an
 - [try-it](plugins/annetaan/README.md#try-it) builds each option of a question about how something looks or feels,
   as a small page or command, so you can try them before you choose.
 - [explain-decision](plugins/annetaan/README.md#explain-decision) puts a picture explanation on every open
-  `decision` issue, one you name or the oldest or newest few, so you can tell at a glance which ones to close.
+  `decision` issue, one you name or the oldest or newest few. It names the strongest alternative to what was chosen, so
+  you can choose between them.
   `/annetaan:explain-decision add-image` adds the figures that a workflow run had to leave out of a decision.
 - [spare-run](plugins/annetaan/README.md#spare-run) waits until your usage windows have room to spare, then starts
   the slash command you gave it.

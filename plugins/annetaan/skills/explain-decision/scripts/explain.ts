@@ -474,14 +474,15 @@ AC Power in pmset -g custom, 0 for never.`,
     run: command({
       about: `Explain the open decision issues the selection takes, and delete the explanations of the user that a newer one
 replaced.
-{"status":"ok","explained":[{"number","title","url","verdict":"close"|"look","line","replaced"}],
+{"status":"ok","explained":[{"number","title","url","choice","alternative","replaced"}],
 "failed":[{"number","title","url","message"}],"deleted","undeleted":[{"number","url","message"}]}, once the
-selection takes no more. replaced: the issue held an explanation before. deleted: the number of comments
-deleted. undeleted: the comments that could not be deleted, url being the comment's. It prints one line
-per step on stderr. It explains one issue after another with no wait, and waits 10 minutes when the issues
-cannot be read. A page too tall for its image is shortened, up to twice, each time in one more session, and
-fails the issue when it still does not fit. A failed issue is not tried again in the same run, and counts
-toward limit=<n>.
+selection takes no more. choice: what was chosen and the main reason. alternative: the strongest alternative
+and what it would do better, or that there is no serious one. replaced: the issue held an explanation
+before. deleted: the number of comments deleted. undeleted: the comments that could not be deleted, url
+being the comment's. It prints one line per step on stderr. It explains one issue after another with no wait, and waits
+10 minutes when the issues cannot be read. A page too tall for its image is shortened, up to twice, each
+time in one more session, and fails the issue when it still does not fit. A failed issue is not tried again
+in the same run, and counts toward limit=<n>.
 Where GitHub shows a present explanation the user posted, it deletes the user's other explanations of
 that issue, those an earlier run left among them: of every open decision issue, or with #<n> of that one.
 It deletes no comment of anybody else, and tries each comment once.`,
