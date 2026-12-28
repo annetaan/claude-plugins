@@ -621,6 +621,22 @@ test("design --design posts the marker, the fingerprint of the issue's title and
   assert.deepEqual(writes(), []);
 });
 
+test("design --design rewrites in place a design comment that holds an unescaped U+0085", () => {
+  setup();
+  const comments = `${JSON.stringify({ id: 21, body: "**[workflow]** Design\n\nRetry\u0085failed jobs.\n" })}\n`;
+  assert.ok(comments.includes("\u0085"));
+  writeFileSync(join(fake, "comments"), comments);
+  const designMd = file("design.md", `# Design: retry\n\n${FILES}\n## Design review\n\nNone.\n`);
+  assert.deepEqual(printed(issue("design", "9", "--design", designMd)), {
+    status: "ok",
+    action: "updated",
+  });
+  assert.deepEqual(writesNoRead(), [
+    "api -X PATCH repos/{owner}/{repo}/issues/comments/21 -F body=@-",
+  ]);
+  assert.equal(read(join(fake, "patched")), `${DESIGN_HEAD}${read(designMd)}`);
+});
+
 test("design --design stops malformed with the lines of a bad Design review section, writing nothing", () => {
   setup();
   const pathless = "- DR2 rejected: the title — the reason";

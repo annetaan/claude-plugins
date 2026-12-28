@@ -296,6 +296,15 @@ test("cut stops cut-before on a marked issue, planned on a planned one, and writ
   assert.deepEqual(writes(), []);
 });
 
+test("cut stops cut-before on a mark that holds an unescaped U+0085, and writes nothing", () => {
+  setup();
+  marked("**[plan-issues]** Cut: complete\n\n- #7\n- #8\n\nFiled\u0085by hand.\n");
+  assert.ok(read("comments").includes("\u0085"));
+  const out = cutIssue("cut", "5", "--plan", twoParts());
+  assert.deepEqual([out["reason"], out["issues"]], ["cut-before", [7, 8]]);
+  assert.deepEqual(writes(), []);
+});
+
 test("cut on an issue the login does not hold alone under driving stops not-driven and writes nothing", () => {
   setup();
   const plan = twoParts();
