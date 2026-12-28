@@ -35,7 +35,7 @@ import {
 export const pullRequest = (wt: string): StatusObject => {
   const { workdir, record: begunRecord } = currentRun(wt);
   const runRecord = requireIssueRun(begunRecord, "pull-request");
-  const { branch } = gitFacts(wt, runRecord.start);
+  const { branch, commit } = gitFacts(wt, runRecord.start);
   if (branch === null) {
     return stop("no-pull-request", `${wt} is on no branch`);
   }
@@ -51,17 +51,14 @@ export const pullRequest = (wt: string): StatusObject => {
       `cannot list the pull requests of ${branch} into ${base}: ${listed.stderr.trim()}`,
     );
   }
-  const found = runPull(
-    JSON.parse(listed.stdout) as readonly ListedPull[],
-    git(wt, ["rev-parse", "HEAD"]).trim(),
-  );
+  const found = runPull(JSON.parse(listed.stdout) as readonly ListedPull[], commit);
   if (found === null) {
     return stop("no-pull-request", `no pull request of this run goes from ${branch} into ${base}`);
   }
   const { number, url } = found;
   writeFileSync(
     join(workdir, "run.json"),
-    `${JSON.stringify({ ...runRecord, pullRequest: number })}\n`,
+    `${JSON.stringify({ ...runRecord, pullRequest: { number, commit } })}\n`,
   );
   return { status: "ok", number, url };
 };
@@ -69,13 +66,14 @@ export const pullRequest = (wt: string): StatusObject => {
 export const decisions = (wt: string, pr: number): StatusObject => {
   const { workdir, record } = currentRun(wt);
   const delivery = requireDelivery(record);
+  const commit = git(wt, ["rev-parse", "HEAD"]).trim();
   const path = join(workdir, DECISIONS);
   const keep = (kept: DecisionsRecord): void => {
     writeFileSync(join(workdir, DECISIONS_RECORD), `${JSON.stringify(kept)}\n`);
   };
   const earlier = keptDecisions(workdir);
   if (earlier !== null) {
-    keep({ ...earlier, complete: false });
+    keep({ ...earlier, delivered: null });
   }
   if (!isFile(path)) {
     stop("no-decisions", `no ${DECISIONS} in ${workdir}`);
@@ -105,7 +103,7 @@ export const decisions = (wt: string, pr: number): StatusObject => {
             failed: (what, stderr) =>
               stop("gh", `cannot ${what} pull request #${pr}: ${stderr.trim()}`),
           });
-    keep({ complete: true, filed: [] });
+    keep({ delivered: commit, filed: [] });
     return {
       status: "ok",
       filed: [],
@@ -145,7 +143,7 @@ export const decisions = (wt: string, pr: number): StatusObject => {
       ...filed,
       filedIssue(one, published.stdout, missingIn(published.figures, published.body)),
     ];
-    keep({ complete: false, filed });
+    keep({ delivered: null, filed });
   }
   const { state } =
     filed.length === 0
@@ -163,7 +161,7 @@ export const decisions = (wt: string, pr: number): StatusObject => {
               { filed },
             ),
         });
-  keep({ complete: true, filed });
+  keep({ delivered: commit, filed });
   return { status: "ok", filed, reported: [], body: state };
 };
 

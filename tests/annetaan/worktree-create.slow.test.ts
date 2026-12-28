@@ -6,9 +6,11 @@ import {
   readFileSync,
   readdirSync,
   realpathSync,
+  rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { stampOf } from "../../plugins/annetaan/scripts/pure/reports.ts";
 import {
@@ -389,4 +391,133 @@ test("sync prints conflict and never runs the merge-resolver when the settings f
     JSON.stringify(s),
   );
   assert.equal(existsSync(join(run.worktree, RAN)), false);
+});
+
+const flowSh = join(import.meta.dirname, "../../plugins/annetaan/scripts/flow.sh");
+
+const flowIn = (root: string, ...args: readonly string[]) => {
+  const result = spawnSync("bash", [flowSh, ...args], { cwd: root, env, encoding: "utf8" });
+  assert.equal(result.status, 0, result.stderr);
+  return JSON.parse(result.stdout);
+};
+
+const filesUnder = (dir: string): Readonly<Record<string, string>> =>
+  Object.fromEntries(
+    readdirSync(dir, { recursive: true, encoding: "utf8" })
+      .filter((path) => statSync(join(dir, path)).isFile())
+      .toSorted()
+      .map((path) => [path, readFileSync(join(dir, path), "utf8")]),
+  );
+
+const mergeFiles = (mark: string): Readonly<Record<string, string>> => ({
+  "drafts/merge-round-1-judgement.md": `# Judgement ${mark}\n`,
+  "drafts/merge-round-1.md": `# Draft ${mark}\n`,
+  "merge.md": `# Merge ${mark}\n`,
+  "review/merge-evidence.md": `# Evidence ${mark}\n`,
+  "review/merge-round-1-a.md": `# Seat ${mark}\n`,
+  "review/merge-round-1.md": `# Round ${mark}\n\n## Earlier findings\n\nNone.\n\n## New findings\n\nNone.\n\n## Verdict\n\napprove\n`,
+});
+
+const putIn = (dir: string, files: Readonly<Record<string, string>>): void => {
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    writeFileSync(join(dir, path), text);
+  }
+};
+
+const TASK_FILES = {
+  "design.md": "# Design\n",
+  "plan.md": "## Tasks\n\n### 1. Mine\n\nReason: whole\n",
+  "detail/task-1.md": "# Task 1\n",
+  "review/task-1-round-1.md": mergeFiles("of task 1")["review/merge-round-1.md"] ?? "",
+  "drafts/task-1-round-1.md": "# Draft of task 1\n",
+};
+
+const conflictingRun = (name: string) => {
+  const made = repository(name, "#!/usr/bin/env bash\nexit 1\n");
+  const { root, run } = made;
+  const wt = run.worktree;
+  git(wt, "switch", "-q", "-c", `feat-${name}`);
+  const issue = "--entry issue --issue 5 --mode normal --decisions issue";
+  const flags = `${issue} --base main --level high --source default`.split(" ");
+  const workdir: string = flowIn(root, "begin", wt, ...flags).workdir;
+  flowIn(root, "design-session", wt, "claude");
+  putIn(workdir, TASK_FILES);
+  const theirs = join(tmp, `${name}-theirs`);
+  return {
+    root,
+    wt,
+    workdir,
+    sync: () => syncOf(root, run.name),
+    commitMine: (text: string): void => {
+      writeFileSync(join(wt, "a.txt"), `${text}\n`);
+      git(wt, "commit", "-q", "-am", text);
+    },
+    pushTheirs: (file: string, text: string): void => {
+      writeFileSync(join(theirs, file), `${text}\n`);
+      git(theirs, "commit", "-q", "-am", text);
+      git(theirs, "push", "-q", "origin", "main");
+    },
+  };
+};
+
+const mergeStep = (root: string, wt: string): readonly unknown[] => {
+  const { next, scope, round, verdict } = flowIn(root, "status", wt);
+  return [next, scope, round, verdict];
+};
+
+test("sync sets the files of a finished merge aside before it starts the next one", () => {
+  const { root, wt, workdir, sync, commitMine, pushTheirs } = conflictingRun("aside");
+  assert.equal(sync().status, "conflict");
+  assert.deepEqual(mergeStep(root, wt), ["merge-task", "merge", 1, null]);
+  assert.ok(!existsSync(join(workdir, "merges")), "the first merge set something aside");
+  putIn(workdir, mergeFiles("one"));
+  assert.deepEqual(mergeStep(root, wt), ["commit", "merge", 2, "approve"]);
+  commitMine("the first merge");
+
+  pushTheirs("a.txt", "theirs again");
+  assert.equal(sync().status, "conflict");
+  assert.deepEqual(mergeStep(root, wt), ["merge-task", "merge", 1, null]);
+  assert.deepEqual(filesUnder(join(workdir, "merges/1")), mergeFiles("one"));
+  for (const [path, text] of Object.entries(TASK_FILES)) {
+    assert.equal(readFileSync(join(workdir, path), "utf8"), text, path);
+  }
+  putIn(workdir, { "merge.md": "# Merge two\n" });
+  assert.deepEqual(mergeStep(root, wt), ["implement", "merge", 1, null]);
+  putIn(workdir, mergeFiles("two"));
+  commitMine("the second merge");
+
+  pushTheirs("a.txt", "theirs a third time");
+  assert.equal(sync().status, "conflict");
+  assert.deepEqual(mergeStep(root, wt), ["merge-task", "merge", 1, null]);
+  assert.deepEqual(filesUnder(join(workdir, "merges/1")), mergeFiles("one"));
+  assert.deepEqual(filesUnder(join(workdir, "merges/2")), mergeFiles("two"));
+});
+
+test("sync moves no file of the work directory unless it starts a merge in a worktree that holds a run", () => {
+  const { wt, workdir, sync, commitMine, pushTheirs } = conflictingRun("kept");
+  putIn(workdir, mergeFiles("one"));
+  const before = filesUnder(workdir);
+  const keeps = (status: string, reason?: string): void => {
+    const s: Synced & { readonly reason?: string } = sync();
+    assert.deepEqual([s.status, s.reason], [status, reason], JSON.stringify(s));
+    assert.deepEqual(filesUnder(workdir), before, reason ?? status);
+  };
+  writeFileSync(join(wt, "c.txt"), "not committed\n");
+  keeps("stop", "dirty");
+  git(wt, "checkout", "-q", "c.txt");
+  git(wt, "fetch", "-q", "origin", "main");
+  assert.notEqual(gitResult(wt, "merge", "-q", "origin/main").status, 0);
+  keeps("stop", "unfinished");
+  commitMine("the merge");
+  keeps("current");
+  pushTheirs("c.txt", "theirs elsewhere");
+  keeps("clean");
+
+  const runJson = join(workdir, "run.json");
+  rmSync(runJson);
+  pushTheirs("a.txt", "theirs again");
+  assert.equal(sync().status, "conflict");
+  const { "run.json": _gone, ...rest } = before;
+  assert.deepEqual(filesUnder(workdir), rest);
 });

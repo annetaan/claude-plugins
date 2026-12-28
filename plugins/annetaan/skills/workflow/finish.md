@@ -25,11 +25,29 @@ It reads the `run.json` that `flow.sh begin` wrote. It drops the diff next to `l
 
 Then open the pull request.
 
+**A run finishes again when commits follow its finish.** `next` of `flow.sh status <WT>` is `push` then, and the steps of this file run once more over the whole branch: the report is written anew, and **The pull request** and **The decisions** say what differs.
+
 ## The pull request
 
 ```bash
 git push -u origin <branch>
 ```
+
+**With `pullRequest` of `flow.sh status <WT>` set**, an earlier finish opened a pull request. Read it before any `gh pr create`, and keep its number for the entry's ending:
+
+```bash
+gh pr view <pullRequest.number> --json state,headRefOid
+```
+
+- **`state` is `OPEN`, or `headRefOid` is `HEAD` of `<WT>`**: rewrite its body, and open nothing. The title, the assignee and the draft state stay as they are.
+
+  ```bash
+  gh pr edit <pullRequest.number> --body-file <WORKDIR>/log.md
+  ```
+
+  With screenshots, run it from `<WORKDIR>` with `--body-file log.md` and the same `--attach` flags as `gh pr create` below.
+- **Otherwise** it was merged or closed without these commits: open a new pull request from the same branch with `gh pr create` below, as in a first finish. The push has put the branch back on origin when it was gone.
+- **The read or the edit fails**: quote the error and go to the entry's ending, as for a failed push. Record nothing, so that `next` stays `pull-request`.
 
 **When the change shows on screen, the screenshots go into the pull request.** Which ones depends on the change.
 
@@ -68,7 +86,7 @@ gh pr create --base <base> --title "..." --body-file log.md --assignee @me \
 
 When the push fails, quote the error and go to the entry's ending, as the entry's file says. The branch and its commits stay in `<WT>`.
 
-After `gh pr create`, whatever its exit code, because a failed upload still creates the pull request, look it up and record it:
+After `gh pr create`, whatever its exit code, because a failed upload still creates the pull request, or after the `gh pr edit` of an earlier one, look it up and record its number and `HEAD`:
 
 ```bash
 <plugin>/scripts/flow.sh pull-request <WT>
@@ -82,7 +100,7 @@ After `gh pr create`, whatever its exit code, because a failed upload still crea
 
 It runs when `decisions` of `flow.sh status <WT>` is not null. In mode `ask` it is null, because the user approved or rejected the decisions during review: `flow.sh prompt <WT> decisions` and `flow.sh decisions` exit 1, and the entry's ending follows the pull request. It runs once the pull request exists, with `<m>` as its number. Seat a reads the whole change and names the design decisions in technology, infrastructure, database or delivery that the run made on its own, leaving out one that applies once and has no lasting effect, and each open question it answered, and `flow.sh decisions` files each one as an issue labelled `decision`, or under `pr` writes each one in full into the pull request body under `## Run decisions` and files no issue. **Nothing here holds the pull request back or counts as a failed step of the finish.** A non-zero exit of `flow.sh decisions` is quoted for the entry's ending like a stop, and does not stop the run, because the pull request already exists.
 
-Seat a of the review is still alive, at every level, and this is its last turn.
+Seat a of the review is still alive, at every level, and this is its last turn of the finish.
 
 1. **Ask seat a.** Write its prompt:
 
@@ -91,6 +109,8 @@ Seat a of the review is still alive, at every level, and this is its last turn.
    ```
 
    `SendMessage` its line to seat a. When no seat a is left, start `annetaan:workflow-reviewer`, as seat a, with the line (**The prompts** in `SKILL.md`). When the seat returns and `<WORKDIR>/decisions.md` does not exist, send the same line once more.
+
+   When an earlier finish left a `<WORKDIR>/decisions.md`, seat a rewrites it for the whole run and keeps the title of each entry that still stands, so step 2 files only the new ones. Its report names each entry it took out because a later commit took the decision back. Keep those titles for the entry's ending: `flow.sh decisions` closes nothing, so under `issue` the issue of such an entry is still open.
 2. **Deliver them.** Give this Bash call a `timeout` of 600000, the longest there is, because it draws the figures and uploads them.
 
    ```bash
@@ -98,5 +118,5 @@ Seat a of the review is still alive, at every level, and this is its last turn.
    ```
 
    - **`ok`**: keep `filed` under `issue`, or `reported`, the entries the body now carries, under `pr`, for the entry's ending. Each holds `missing`, the figures its text stands without, each with its `figure` and `why`. **A missing figure is no failed step**: the decision is filed, and nothing is run again for it. An empty `filed` or `reported` means the run made no decision to report.
-   - **`malformed`**: `SendMessage` the seat one line that forwards `message` and names `<WORKDIR>/decisions.md`, and run step 2 once more when it reports. With no seat a left, take step 1 again instead, then step 2: nothing is filed yet, because the lint runs before any `gh` call.
+   - **`malformed`**: `SendMessage` the seat one line that forwards `message` and names `<WORKDIR>/decisions.md`, and run step 2 once more when it reports. With no seat a left, take step 1 again instead, then step 2: this delivery has filed nothing yet, because the lint runs before any `gh` call.
    - **`malformed` a second time, `no-decisions`, `gh` or `no-run`**: keep `message` for the entry's ending, and go on.

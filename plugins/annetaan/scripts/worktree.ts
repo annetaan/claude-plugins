@@ -7,6 +7,7 @@ import { fetchBranch } from "./fetch.ts";
 import { start } from "./command-line.ts";
 import { command, oneOf, required, text, type Form } from "./pure/arguments.ts";
 import { Failure, statusLine, stop, type Output } from "./status.ts";
+import { setAsideMerge } from "./flow-run.ts";
 import { includeIgnored } from "./include-copy.ts";
 import {
   isWorktreeName,
@@ -98,6 +99,7 @@ const sync = (name: string, base: string): string => {
   if (tree.code === 0) {
     return statusLine({ status: "clean", sha: head, behind, ...out });
   }
+  setAsideMerge(wt);
   const merged = mergeIn(wt, `origin/${base}`);
   if (merged.kind === "conflict") {
     return statusLine({ status: "conflict", start: head, files: merged.files, behind, ...out });
@@ -132,7 +134,9 @@ Exit 1 means a usage error or an unexpected failure.`,
     }),
     sync: command({
       about: `Whether HEAD of the run-* worktree <name> conflicts with origin/<base>; on a conflict, start the merge, and
-print merged when the merge-resolver of .claude/annetaan-settings.md settles every conflict.`,
+print merged when the merge-resolver of .claude/annetaan-settings.md settles every conflict. Before that merge
+starts, the files of an earlier merge of the run in <name>, merge.md, review/merge-* and drafts/merge-* of its
+work directory, move to merges/<n>/ there, <n> the first free number from 1.`,
       takes: { name: required(text("name")), base: required(text("base")) },
       flags: {},
       run: ({ name, base }) => sync(name, base),

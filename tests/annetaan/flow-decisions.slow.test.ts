@@ -383,9 +383,11 @@ type Filed = { title: string; number: number; url: string };
 
 const triples = (filed: readonly Filed[]) => filed.map((i) => [i.title, i.number, i.url]);
 
+const headOf = (): string => captured(git(wt, "rev-parse", "HEAD"));
+
 const keptIn = (
   workdir: string,
-): { readonly complete: boolean; readonly filed: readonly Filed[] } =>
+): { readonly delivered: string | null; readonly filed: readonly Filed[] } =>
   JSON.parse(read(join(workdir, "decisions.json")));
 
 const FILED = [
@@ -393,7 +395,7 @@ const FILED = [
   ["Build: add the date library", 42, "https://github.com/o/r/issues/42"],
 ];
 
-test("decisions: None. files nothing, creates no label and leaves decisions.json complete", () => {
+test("decisions: None. files nothing, creates no label and leaves HEAD as delivered in decisions.json", () => {
   const W = pushedRun("issue");
   write(join(W, "decisions.md"), "# Decisions\n\nNone.\n");
   assert.ok(!existsSync(join(W, "decisions.json")), "decisions.json before the first run");
@@ -402,7 +404,7 @@ test("decisions: None. files nothing, creates no label and leaves decisions.json
   assert.equal(ghLog(), "", "decisions on None. called gh");
   assert.equal(read(join(fake, "pr-body")), PR_BODY);
   assert.equal(read(join(fake, "labels")), "", "decisions on None. created a label");
-  assert.deepEqual(keptIn(W), { complete: true, filed: [] });
+  assert.deepEqual(keptIn(W), { delivered: headOf(), filed: [] });
   assert.equal(flowJson("status", wt).next, "done");
 });
 
@@ -471,7 +473,7 @@ test("decisions: one issue per entry labelled decision, Pull request: #<m> under
     "the second body lost its fenced block",
   );
   const kept = keptIn(W);
-  assert.deepEqual([kept.complete, triples(kept.filed)], [true, FILED]);
+  assert.deepEqual([kept.delivered, triples(kept.filed)], [headOf(), FILED]);
 });
 
 test("decisions: a second run files nothing twice", () => {
@@ -512,7 +514,7 @@ test("decisions: a failed gh pr edit stops gh and keeps what it filed and next a
   assert.match(d.message, /HTTP 403: not allowed/u);
   assert.deepEqual(triples(d.filed), FILED);
   const kept = keptIn(W);
-  assert.deepEqual([kept.complete, triples(kept.filed)], [false, FILED]);
+  assert.deepEqual([kept.delivered, triples(kept.filed)], [null, FILED]);
   assert.equal(read(join(fake, "pr-body")), PR_BODY);
   assert.equal(flowJson("status", wt).next, "decisions");
   rmSync(join(fake, "fail-edit"));
@@ -521,7 +523,7 @@ test("decisions: a failed gh pr edit stops gh and keeps what it filed and next a
   assert.deepEqual([again.body, triples(again.filed)], ["written", FILED]);
   assert.deepEqual(lines(ghLog()), PR_CALLS, "the rerun filed an issue");
   assert.equal(read(join(fake, "pr-body")), LINKED);
-  assert.equal(keptIn(W).complete, true);
+  assert.equal(keptIn(W).delivered, headOf());
   assert.equal(flowJson("status", wt).next, "done");
 });
 
@@ -564,7 +566,7 @@ test("decisions: a failed gh call stops gh and keeps next at decisions, and the 
     /HTTP 502: the server is down[\s\S]*#41 Session store: keep sessions in Redis/,
   );
   const kept = keptIn(W);
-  assert.deepEqual([kept.complete, kept.filed.map((i) => i.number)], [false, [41]]);
+  assert.deepEqual([kept.delivered, kept.filed.map((i) => i.number)], [null, [41]]);
   assert.equal(flowJson("status", wt).next, "decisions");
   rmSync(join(fake, "fail-title"));
   writeFileSync(join(fake, "gh.log"), "");
@@ -578,7 +580,7 @@ test("decisions: a failed gh call stops gh and keeps next at decisions, and the 
     log.some((line) => line.includes("issue create --title Build: add the date library ")),
     ghLog(),
   );
-  assert.equal(keptIn(W).complete, true);
+  assert.equal(keptIn(W).delivered, headOf());
   assert.equal(flowJson("status", wt).next, "done");
 });
 
@@ -759,7 +761,7 @@ test("decisions: a decisions pr run writes ## Run decisions after the head, file
     body.endsWith(`\`\`\`\n\n</details>\n\n${PR_BODY.slice("Closes #5\n\n".length)}`),
     "the report after the section changed",
   );
-  assert.deepEqual(keptIn(W), { complete: true, filed: [] });
+  assert.deepEqual(keptIn(W), { delivered: headOf(), filed: [] });
   assert.equal(flowJson("status", wt).next, "done");
   writeFileSync(join(fake, "gh.log"), "");
   const again = filing();
@@ -768,14 +770,14 @@ test("decisions: a decisions pr run writes ## Run decisions after the head, file
   assert.equal(read(join(fake, "pr-body")), body);
 });
 
-test("decisions: None. on a decisions pr run calls no gh and leaves decisions.json complete", () => {
+test("decisions: None. on a decisions pr run calls no gh and leaves HEAD as delivered in decisions.json", () => {
   const W = pushedRun("pr");
   write(join(W, "decisions.md"), "# Decisions\n\nNone.\n");
   const d = filing();
   assert.deepEqual([d.status, d.filed, d.reported, d.body], ["ok", [], [], "none"]);
   assert.equal(ghLog(), "", "None. on a pr run called gh");
   assert.equal(read(join(fake, "pr-body")), PR_BODY);
-  assert.deepEqual(keptIn(W), { complete: true, filed: [] });
+  assert.deepEqual(keptIn(W), { delivered: headOf(), filed: [] });
   assert.equal(flowJson("status", wt).next, "done");
 });
 
@@ -790,12 +792,12 @@ test("decisions: a failed gh pr edit on a decisions pr run stops gh, writes no d
   assert.equal(read(join(fake, "pr-body")), PR_BODY);
   assert.equal(flowJson("status", wt).next, "decisions");
   rmSync(join(fake, "fail-edit"));
-  assert.deepEqual([filing().body, keptIn(W)], ["written", { complete: true, filed: [] }]);
+  assert.deepEqual([filing().body, keptIn(W)], ["written", { delivered: headOf(), filed: [] }]);
   assert.ok(read(join(fake, "pr-body")).startsWith(REPORTED_HEAD));
   assert.equal(flowJson("status", wt).next, "done");
 });
 
-test("decisions: a delivery that runs again after a complete one and stops leaves next at decisions, until a rerun delivers the rest", () => {
+test("decisions: a delivery that runs again after a finished one and stops leaves next at decisions, until a rerun delivers the rest", () => {
   for (const [delivery, failing] of [
     ["issue", "fail-title"],
     ["pr", "fail-edit"],
@@ -811,12 +813,45 @@ test("decisions: a delivery that runs again after a complete one and stops leave
     decisionsFile(F);
     writeFileSync(join(fake, failing), "Session store: keep sessions in Redis\n");
     assert.equal(filing().reason, "gh");
-    assert.deepEqual(keptIn(W), { complete: false, filed: [] });
+    assert.deepEqual(keptIn(W), { delivered: null, filed: [] });
     assert.equal(flowJson("status", wt).next, "decisions", `${delivery}, gh`);
     rmSync(join(fake, failing));
     assert.equal(filing().status, "ok");
     assert.equal(flowJson("status", wt).next, "done", `${delivery}, delivered`);
   }
+});
+
+test("decisions: after a later commit a second delivery files only the new entry and names the new commit", () => {
+  const W = pushedRun("issue");
+  const F = join(W, "decisions.md");
+  decisionsFile(F);
+  const both = read(F);
+  const second = both.indexOf("## Build: add the date library");
+  write(F, both.slice(0, second));
+  assert.deepEqual(triples(filing().filed), FILED.slice(0, 1));
+  const first = headOf();
+  assert.equal(keptIn(W).delivered, first);
+  assert.equal(flowJson("status", wt).next, "done");
+
+  write(join(wt, "a"), "a later change\n");
+  git(wt, "commit", "-q", "-am", "a later change");
+  assert.notEqual(headOf(), first);
+  assert.equal(flowJson("status", wt).next, "push");
+  git(wt, "push", "-q", "origin", "feat");
+  assert.equal(flowJson("status", wt).next, "pull-request");
+  assert.equal(withGh(["pull-request", wt], chrome).status, "ok");
+  assert.equal(flowJson("status", wt).next, "decisions");
+  writeFileSync(join(fake, "pr-body"), PR_BODY);
+  writeFileSync(join(fake, "gh.log"), "");
+  write(F, both);
+  assert.deepEqual(triples(filing().filed), FILED);
+  const created = lines(ghLog()).filter((line) => line.includes("issue create"));
+  assert.equal(created.length, 1, ghLog());
+  assert.ok(created[0]?.includes("--title Build: add the date library "), ghLog());
+  assert.equal(read(join(fake, "pr-body")), LINKED);
+  const kept = keptIn(W);
+  assert.deepEqual([kept.delivered, triples(kept.filed)], [headOf(), FILED]);
+  assert.equal(flowJson("status", wt).next, "done");
 });
 
 const PLACE = "Only the session store. Every later service reads sessions from it.";
@@ -973,7 +1008,7 @@ test("decisions: without a browser every issue is filed with its missing figures
     ghCalls("issue edit"),
     urls.map((url) => `${wt} issue edit ${url} --body-file -`),
   );
-  assert.deepEqual(keptIn(W), { complete: true, filed: d.filed });
+  assert.deepEqual(keptIn(W), { delivered: headOf(), filed: d.filed });
   assert.deepEqual(filing().filed, d.filed);
 });
 

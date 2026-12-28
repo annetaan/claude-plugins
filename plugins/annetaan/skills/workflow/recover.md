@@ -12,8 +12,8 @@ them back from the run's files and from git, and names the one step to run next.
    in `worktree.md`). A resume has entered it already.
 2. Run `<plugin>/scripts/flow.sh status <WT>`, and read the entry's file again: `from-issue.md` or
    `from-pr.md`.
-   - `base` and `mode` come from it, with `issue`, `decisions` and `pullRequest`, the number of the run's pull request or
-     null until it is recorded, in a run from an issue, and `pr` and `head` in a run from a pull request. So do `start` and `workdir`, written out in full as `<START>` and `<WORKDIR>`.
+   - `base` and `mode` come from it, with `issue`, `decisions` and `pullRequest`, the `number` of the run's pull request and the
+     `commit` it was recorded at, or null until it is recorded, in a run from an issue, and `pr` and `head` in a run from a pull request. So do `start` and `workdir`, written out in full as `<START>` and `<WORKDIR>`.
    - Each agent's model and effort come from `agents` and `seats`, the design, the plan and the details from `files`, the task names from `tasks`, and the progress from
      `progress`.
    - In a run from an issue, `designSession` comes from it. While it is null, and whenever **Design review** in
@@ -59,17 +59,23 @@ entry that prints the code.
 - `commit`: `flow.sh prompt <WT> commit <scope>`, then **Commit** in `loop.md`; with `files.notApproved` set, step 2 of **The round cap** in `from-issue.md`.
 - `bring-base-in`: in a run from an issue, **Bringing the base in** in `from-issue.md`, then the finish from **The work report**
   in `finish.md`; from a pull request, **The merge** in `from-pr.md`.
-- `push`: in a run from an issue, `flow.sh record` of **The work report** in `finish.md`, then **The pull
-  request** and, when `decisions` is not null, **The decisions** there; from a pull request, **The push** in `from-pr.md`.
-- `pull-request`: run `flow.sh pull-request <WT>`.
+- `push`: from a pull request, **The push** in `from-pr.md`. In a run from an issue:
+  - with `pullRequest` null, `flow.sh record` of **The work report** in `finish.md`, then **The pull
+    request** and, when `decisions` is not null, **The decisions** there.
+  - with `pullRequest` set, commits followed an earlier finish, and `log.md` may describe only the earlier ones:
+    **Bringing the base in** in `from-issue.md`, then the finish from **The work report** in `finish.md`.
+- `pull-request` with `pullRequest` set: the push is done and the record is not. **The pull request** in `finish.md`,
+  whose push then changes nothing, with `--draft` on a `gh pr create` when `files.notApproved` is set, then **The
+  decisions** there when `decisions` is not null.
+- `pull-request` with `pullRequest` null: run `flow.sh pull-request <WT>`.
   - `ok`: `flow.sh status <WT>` again.
   - `no-pull-request`: **The pull request** in `finish.md`, with `--draft` when `files.notApproved` is set, then **The
     decisions** there when `decisions` is not null.
   - `gh`: run it once more. On a second one, quote `message` and go to **Report to the user** in `from-issue.md`.
-- `decisions`: **The decisions** in `finish.md` with `pullRequest` as `<m>`. When `files.decisions` is set, start at its
-  step 2: a second `decisions.md` with other titles would be filed again. When this session's own `flow.sh decisions`
-  already ended in a stop or a non-zero exit and its message is kept, try once more, and then go on to **Report to the
-  user** in `from-issue.md` whatever it prints.
+- `decisions`: **The decisions** in `finish.md` with `pullRequest.number` as `<m>`, from its step 1, also when
+  `files.decisions` is set: that file may describe only earlier commits, and seat a keeps its entries that still stand.
+  When this session's own `flow.sh decisions` already ended in a stop or a non-zero exit and its message is kept, try
+  its step 2 once more, and then go on to **Report to the user** in `from-issue.md` whatever it prints.
 - `done`: in a run from an issue, **Report to the user** in `from-issue.md`, with the URL that
-  `gh pr view <pullRequest> --json url` prints; from a pull request, **Cleaning up and the report**
+  `gh pr view <pullRequest.number> --json url` prints; from a pull request, **Cleaning up and the report**
   in `from-pr.md`.

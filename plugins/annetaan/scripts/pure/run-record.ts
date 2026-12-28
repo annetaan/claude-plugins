@@ -37,6 +37,8 @@ export type DesignSession =
   | { readonly runner: Extract<Runner, "agy">; readonly conversationId: string }
   | { readonly runner: Extract<Runner, "claude">; readonly conversationId: null };
 
+export type RecordedPull = { readonly number: number; readonly commit: string };
+
 type Shared = { readonly base: string; readonly level: Level; readonly source: Source };
 
 type Asked =
@@ -47,7 +49,7 @@ type IssueFields = Shared & {
   readonly entry: "issue";
   readonly issue: number;
   readonly designSession: DesignSession | null;
-  readonly pullRequest: number | null;
+  readonly pullRequest: RecordedPull | null;
 } & Asked;
 
 type PrMode = Extract<RunMode, "normal" | "express">;
@@ -115,11 +117,12 @@ export type RunFacts = {
 
 export type RunState = {
   readonly branch: string | null;
+  readonly commit: string;
   readonly progress: readonly string[];
   readonly dirty: boolean;
   readonly merging: boolean;
   readonly pushed: boolean;
-  readonly delivered: boolean;
+  readonly delivered: string | null;
   readonly tasks: readonly string[] | null;
   readonly files: Readonly<RunFiles>;
   readonly review: ReviewDir;
@@ -210,6 +213,23 @@ const designSessionOrNull = (value: unknown): value is DesignSession | null => {
   );
 };
 
+const recordedPullOrNull = (value: unknown): value is RecordedPull | null => {
+  if (value === null) {
+    return true;
+  }
+  if (typeof value !== "object" || Array.isArray(value)) {
+    return false;
+  }
+  const found: Readonly<Record<string, unknown>> = Object.fromEntries(Object.entries(value));
+  const { number, commit } = found;
+  return (
+    Object.keys(found).length === 2 &&
+    isPositive(number) &&
+    typeof commit === "string" &&
+    commit !== ""
+  );
+};
+
 const PHASE_KEYS: readonly string[] = ["phase", "start", "end"];
 
 const isPhaseEntry = (value: unknown): value is PhaseEntry => {
@@ -240,7 +260,7 @@ const issueFieldsOf = (found: Found, shared: Shared): IssueFields | null => {
     !isRunMode(mode) ||
     !(decisions === null || (typeof decisions === "string" && isDelivery(decisions))) ||
     !designSessionOrNull(designSession) ||
-    !(pullRequest === null || isPositive(pullRequest))
+    !recordedPullOrNull(pullRequest)
   ) {
     return null;
   }
@@ -358,20 +378,14 @@ const designStep = (record: IssueRun, state: Readonly<RunState>): NextStep | nul
 };
 
 const finishStep = (record: IssueRun, state: Readonly<RunState>): NextStep => {
-  const { files, pushed, delivered } = state;
-  if (record.pullRequest !== null && delivered) {
-    return "done";
+  const { files, commit, pushed, delivered } = state;
+  if (record.pullRequest?.commit === commit) {
+    return record.decisions === null || delivered === commit ? "done" : "decisions";
   }
   if (files.log === null) {
     return "bring-base-in";
   }
-  if (!pushed) {
-    return "push";
-  }
-  if (record.pullRequest === null) {
-    return "pull-request";
-  }
-  return record.decisions === null ? "done" : "decisions";
+  return pushed ? "pull-request" : "push";
 };
 
 export const nextStep = (record: RunRecord, state: Readonly<RunState>): Step => {

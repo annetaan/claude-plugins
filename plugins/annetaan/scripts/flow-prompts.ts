@@ -118,7 +118,7 @@ export const writePrompt = (wt: string, call: PromptCall): PromptEntry => {
   const pair = pairOf(call, record.level);
   const [model, effort] = pair ?? [null, null];
   const fallback = pair === null ? null : withFallback(pair[0], pair[1]).fallback;
-  const { main, branch, progress, dirty } = gitFacts(wt, record.start);
+  const { main, branch, commit, progress, dirty } = gitFacts(wt, record.start);
   const values: (readonly [string, string])[] = [
     ["skills", SKILLS],
     ["plugin", PLUGIN],
@@ -127,7 +127,7 @@ export const writePrompt = (wt: string, call: PromptCall): PromptEntry => {
     ["branch", branch ?? "none"],
     ["WORKDIR", workdir],
     ["START", record.start],
-    ["head", git(wt, ["rev-parse", "HEAD"]).trim()],
+    ["head", commit],
     ["progress", progress.length === 0 ? "none" : progress.join("\n")],
     ["drawing rules", DRAWING_RULES],
   ];
@@ -156,6 +156,13 @@ export const writePrompt = (wt: string, call: PromptCall): PromptEntry => {
   }
   if (record.entry === "issue") {
     values.push(["n", String(record.issue)]);
+    if (record.pullRequest !== null) {
+      values.push(
+        ["pull", String(record.pullRequest.number)],
+        ["pull commit", record.pullRequest.commit],
+      );
+      holds.push("recorded");
+    }
   }
   if (record.mode === "express" || record.mode === "driven") {
     holds.push("express");

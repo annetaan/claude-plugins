@@ -251,7 +251,7 @@ files of `<WORKDIR>`, each with one writer.
 
 | File | Writer | Written |
 | --- | --- | --- |
-| `<WORKDIR>/run.json` | `flow.sh begin`, `flow.sh design-session` for its `designSession`, `flow.sh pull-request` for its `pullRequest`, and `begin`, `design-session`, `prompt`, `seats`, `round` and `record` for its `phases` | once, at **Begin**, its `designSession` when the design session starts, its `pullRequest` once the pull request is open (**The pull request** in `finish.md`), and its `phases` when a phase starts or ends |
+| `<WORKDIR>/run.json` | `flow.sh begin`, `flow.sh design-session` for its `designSession`, `flow.sh pull-request` for its `pullRequest`, and `begin`, `design-session`, `prompt`, `seats`, `round` and `record` for its `phases` | once, at **Begin**, its `designSession` when the design session starts, its `pullRequest`, the number and the commit it was recorded at, each time the finish has pushed and its pull request is open (**The pull request** in `finish.md`), and its `phases` when a phase starts or ends |
 | `<WORKDIR>/design.md` | the design session | **Design** in `from-issue.md`, and again when the answers come back |
 | `<WORKDIR>/nothing-left.md` | the design session | in place of the design, when nothing is left of an issue that was cut (**Nothing left** in `from-issue.md`) |
 | `<WORKDIR>/plan.md` | the design session | with the design, and again when **When the plan breaks** in `loop.md` redraws the remaining tasks |
@@ -260,6 +260,7 @@ files of `<WORKDIR>`, each with one writer.
 | `<WORKDIR>/checks.md` | the main session | on each `check wanted:` line of a commit report |
 | `<WORKDIR>/restarts.md` | the main session | when the implementation session's context runs out and a new one takes over |
 | `<WORKDIR>/merge.md` | the main session | when **The merge task** starts |
+| `<WORKDIR>/merges/<n>/` | `worktree.sh sync` | before it starts another merge: `<WORKDIR>/merge.md`, `review/merge-*` and `drafts/merge-*` of the merge before it, moved there |
 | `<WORKDIR>/stopped.md` | the main session | an express run: whole, in **A question to the user** and in **Recording a stop** in `from-issue.md` |
 | `<WORKDIR>/not-approved.md` | the main session | an express run: **The round cap** in `from-issue.md` |
 
