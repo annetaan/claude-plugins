@@ -1,4 +1,4 @@
-import { splitLines, squeeze } from "./text.ts";
+import { squeeze } from "./text.ts";
 
 export type AgyResult =
   | Readonly<{ status: "ok"; conversationId: string; text: string }>
@@ -51,7 +51,7 @@ const parsedObject = (text: string): Fields | null => {
 const AGY_ERROR = "AGY_ERROR: ";
 
 const agyErrorStatus = (stderr: string): string | null => {
-  const line = splitLines(stderr).findLast((each) => each.startsWith(AGY_ERROR));
+  const line = stderr.split("\n").findLast((each) => each.startsWith(AGY_ERROR));
   if (line === undefined) {
     return null;
   }

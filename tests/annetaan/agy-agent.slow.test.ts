@@ -115,6 +115,17 @@ test("readOutcome reads a signed-out run, UNAUTHENTICATED, RESOURCE_EXHAUSTED an
   });
 });
 
+test("readOutcome reads RESOURCE_EXHAUSTED as unavailable when the AGY_ERROR JSON holds an unescaped U+0085", () => {
+  assert.deepEqual(
+    readOutcome({
+      ...agyError("RESOURCE_EXHAUSTED"),
+      stderr:
+        'some log line\nAGY_ERROR: {"short_error":"quota\u0085reached","status":"RESOURCE_EXHAUSTED","retryable":true,"reason":"r"}\n',
+    }),
+    { status: "unavailable", reason: "agy said RESOURCE_EXHAUSTED" },
+  );
+});
+
 test("readOutcome reads every other failure as error", () => {
   assert.deepEqual(readOutcome(DENIED), { status: "error", reason: "denied: write_file" });
   assert.deepEqual(readOutcome(UNKNOWN_CONVERSATION), {
