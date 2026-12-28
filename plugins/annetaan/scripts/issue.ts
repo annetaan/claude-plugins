@@ -15,7 +15,6 @@ import {
   type Kind,
   type Read,
 } from "./pure/arguments.ts";
-import { splitLines } from "./pure/text.ts";
 import {
   CUT_COMMENT,
   DESIGN_COMMENT,
@@ -225,15 +224,14 @@ const plannedWrite = (a: PlannedArgs): StatusObject => {
 type MarkedComment = { readonly id: number; readonly body: string };
 
 const markedComments = (n: number, marker: string): readonly MarkedComment[] =>
-  splitLines(
-    gh([
-      "api",
-      `repos/{owner}/{repo}/issues/${n}/comments`,
-      "--paginate",
-      "--jq",
-      `.[] | select(.body | startswith("${marker}")) | {id, body}`,
-    ]),
-  )
+  gh([
+    "api",
+    `repos/{owner}/{repo}/issues/${n}/comments`,
+    "--paginate",
+    "--jq",
+    `.[] | select(.body | startswith("${marker}")) | {id, body}`,
+  ])
+    .split("\n")
     .filter((line) => line.trim() !== "")
     .map((line) => JSON.parse(line) as MarkedComment);
 
