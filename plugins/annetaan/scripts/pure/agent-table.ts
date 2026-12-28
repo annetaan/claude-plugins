@@ -81,7 +81,7 @@ export const DESIGN_RUNNERS = ["agy", "claude", "none"] as const;
 
 export type DesignRunner = (typeof DESIGN_RUNNERS)[number];
 
-export const isDesignRunner = (word: string): word is DesignRunner =>
+const isDesignRunner = (word: string): word is DesignRunner =>
   (DESIGN_RUNNERS as readonly string[]).includes(word);
 
 export type RecordFields = {

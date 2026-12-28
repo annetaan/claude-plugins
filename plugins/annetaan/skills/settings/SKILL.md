@@ -17,9 +17,7 @@ research a recommendation. Without a valid file, the research comes first.
 **The research** has two parts. Every workflow run ends its pull request body with a `Level:` line that records the
 level it ran at and how its review went, after `Phase:` lines that record when each phase started and ended. This skill
 reads those lines from the pull requests merged since the last evaluation, with which of those pull requests were
-reverted or fixed on the same lines within 14 days, and has an evaluator read the code. It also lists the runs
-`<MAIN>/IMPOSSIBLE.md` holds, the ones that stopped with no pull request, that ran on other models than the chosen
-level and runners give, so the user can try them again.
+reverted or fixed on the same lines within 14 days, and has an evaluator read the code.
 
 The choice lands as a pull request that the user merges.
 
@@ -227,10 +225,6 @@ Show:
   is not null. Nothing when the list is empty
 - the proposal and its three reasons
 - the `unread` entries of `history`, one line each as `#<pr>: <line>`, saying that no level reads them. Nothing when the list is empty
-- the entries of `impossible.entries` whose `model` differs from `impossible.signatures.<proposed level>.<runner of
-  workflow-design>`, one line each with `date`, `request`, `reason`, `check`, `missing` and `report`, under a line saying that
-  these runs stopped on other models than the proposal gives. The runner is the answered one in the `file` case and the
-  current one in the `default` case. Nothing when there is none
 - the file `.claude/annetaan-settings.md` as **Write** gives it after research, with the proposed level. `runners`,
   `express` and `decisions` hold the answers in the `file` case and the current values in the `default` case, where
   nothing is asked yet
@@ -361,10 +355,6 @@ On `Keep it`, name `<WT>` and its branch, and say that `/annetaan:cleanup` remov
   from the default branch
 - the `.worktreeinclude` pull request URL, when **Sharing `.worktreeinclude`** opened or updated one. It is a second
   pull request for the user to merge, and `/annetaan:cleanup <its number>` removes its worktree
-- after research, the entries of `impossible.entries` whose `model` differs from `impossible.signatures.<chosen level>.<chosen
-  runners.workflow-design>`, one line each with `date`, `request`, `reason`, `missing` and `report`, and that after the merge the user
-  can pick any of them to run again with `/annetaan:workflow`. Nothing when there is none. Nothing reruns on its own,
-  and no entry leaves `IMPOSSIBLE.md`
 
 ## Rules
 

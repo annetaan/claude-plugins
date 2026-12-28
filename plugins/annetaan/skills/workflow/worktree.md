@@ -114,8 +114,8 @@ A non-zero exit is quoted and the run goes on too. Unlike `worktree.sh`, nothing
 ### Ending with nothing changed
 
 When the run ends before it creates its branch (**The branch** in `from-issue.md`), leave the worktree and remove it.
-In a run from an issue whose `flow.sh begin` printed `ok`, take **Recording a stop** in `from-issue.md` first, while
-`<WT>` and its `run.json` are still there, unless the run cut its issue or closed it with nothing left.
+In an express run from an issue whose `flow.sh begin` printed `ok`, take **Saying why the run stopped** in
+`from-issue.md` first, while `<WT>` is still there, unless the run cut its issue or closed it with nothing left.
 
 1. When you have entered `<WT>` (**The worktree** step 4), `ExitWorktree(action: "keep")`, or `cd <MAIN>` where that tool is not available.
 2. Remove it:

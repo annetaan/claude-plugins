@@ -413,26 +413,7 @@ one per phase of the run that ended, as `Phase: task-1-round-1 2026-12-03T01:20:
 head from the issue, the `Phase:` lines from the phases in `run.json`, and the line from the level and source that `flow.sh begin` stored in `run.json` and the runner `flow.sh design-session` stored there last.
 `/annetaan:settings` reads these lines from the merged pull requests when it researches the level. `review/` holds how each finding was raised and answered.
 
-**A run that stops with no pull request also leaves one entry in `IMPOSSIBLE.md`** at the root of your clone, beside
-`work-reports/`: a stopped round cap, a design that did not hold, a merge or a finish that failed, or your stop. `flow.sh impossible` writes it, and adds `/IMPOSSIBLE.md` to `.git/info/exclude`, so it is
-never committed and no cleanup removes it. A run from an issue, unless it is an express run, first asks what was missing (the goal was vague, a check
-was missing, the model could not do it, or skip). A second stop of the same run replaces its entry.
-
-```markdown
-## 2026-12-03 · #390 Design: Keep an IMPOSSIBLE.md
-
-- Level: standard (file)
-- Runner: agy
-- Model: design=agy, worker=opus/medium, review=opus/high
-- Reason: round-cap
-- Check: task-1 round 5 left open R5.1 the cache keeps a stale value
-- Missing: a check was missing
-- Report: work-reports/2026-12-03-1202-4d67fa4
-```
-
-`Model:` names what the run ran on. When `/annetaan:settings` researches the level, it lists the entries
-whose `Model:` differs from what the choice gives, and you pick which to run again. Notes you add to the
-file stay.
+A run that stops with no pull request says why in its final report, and an express run also posts it on the issue.
 
 ## Screenshots
 
@@ -461,7 +442,7 @@ In the pull request the before and after sit side by side, and a portrait shot i
 | File | What it is |
 | --- | --- |
 | `SKILL.md` | the procedure for the orchestrator, which is the main session: which file each of the three entries reads, who the run asks in each of its four modes, **Begin**, the run's files, the agents, the prompts and the rules every entry shares |
-| `from-issue.md` | the run from an issue: design, the open questions and the start message, the branch, the round cap, bringing the base in, recording a stop in `IMPOSSIBLE.md` and the report |
+| `from-issue.md` | the run from an issue: design, the open questions and the start message, the branch, the round cap, bringing the base in, saying why an express run stopped and the report |
 | `cut.md` | how a run in mode `driven`, one that a drive started, has its issue cut into planned issues and files them, with no approval |
 | `approve-decisions.md` | how a run in mode `ask` has the user approve or reject each `Decision:` finding of a review round |
 | `loop.md` | the loop every entry runs: implement, review, respond, commit, a broken design and the round cap |
@@ -491,10 +472,10 @@ Workflow runs these from the plugin's `scripts/`:
 - [proposals.ts](../../scripts/proposals.ts): commits one file on a `<prefix>/<stamp>` branch in a `propose-*` worktree, pushes it and opens the pull request, for `proposal.sh open` of `settings` and `include.sh share`
 - [settings.sh](../../scripts/settings.sh): reads the repository's settings from origin's default branch and prints them with the line a skill prints, the model and effort the level gives the design session, the design reviewer, the implementation session, the review seats and the planner of plan-issues, each with the model and effort to fall back to when that agent cannot start, and the runner, `agy` or `claude`, of each agent that can run on `agy`
 - [settings.ts](../../scripts/settings.ts): the code `settings.sh` runs
-- [flow.sh](../../scripts/flow.sh): makes the run's work directory and reads it back, with the state of the working tree and the next step of the run, reports a scope's round, cap, open findings and the seat and evidence files of its next round, runs a review seat's probe in a git worktree beside the run's, at a snapshot of the working tree, runs every probe of a round again and writes the draft of the round, writes the round file from the draft and the main session's judgement, or its own for a round with nothing to judge, lints a review file, writes `changes.diff`, the pull request head, the `Phase:` lines and the `Level:` line into `log.md`, records when each phase of the run starts and ends, writes the prompt of each sub-agent call, records the design session's runner, looks up the run's pull request and records its number, draws the figures of `decisions.md`, files its decision issues and lists them in the pull request body, or writes them into the body under `## Run decisions`, records a run that stopped with no pull request in `IMPOSSIBLE.md`, and merges an express run's pull request once its checks pass, for `ex-workflow`
+- [flow.sh](../../scripts/flow.sh): makes the run's work directory and reads it back, with the state of the working tree and the next step of the run, reports a scope's round, cap, open findings and the seat and evidence files of its next round, runs a review seat's probe in a git worktree beside the run's, at a snapshot of the working tree, runs every probe of a round again and writes the draft of the round, writes the round file from the draft and the main session's judgement, or its own for a round with nothing to judge, lints a review file, writes `changes.diff`, the pull request head, the `Phase:` lines and the `Level:` line into `log.md`, records when each phase of the run starts and ends, writes the prompt of each sub-agent call, records the design session's runner, looks up the run's pull request and records its number, draws the figures of `decisions.md`, files its decision issues and lists them in the pull request body, or writes them into the body under `## Run decisions`, and merges an express run's pull request once its checks pass, for `ex-workflow`
 - [pr-merge.ts](../../scripts/pr-merge.ts): waits for the checks on a pull request and merges it with the first method the repository allows, for `flow.sh merge`
 - [flow.ts](../../scripts/flow.ts): the command line of `flow.sh`, its subcommands, their arguments and the help text. The agent table of the levels, which holds the agents and the seats of each level, lives in `pure/agent-table.ts`, which `settings.ts` reads through `pure/settings-show.ts`
-- [flow-run.ts](../../scripts/flow-run.ts): the run's work directory and `run.json`, for `flow.sh begin`, `status`, `design-session`, `record` and `impossible`, and the files of a finished merge set aside for `worktree.sh sync`
+- [flow-run.ts](../../scripts/flow-run.ts): the run's work directory and `run.json`, for `flow.sh begin`, `status`, `design-session` and `record`, and the files of a finished merge set aside for `worktree.sh sync`
 - [flow-prompts.ts](../../scripts/flow-prompts.ts): the prompt of each sub-agent call, for `flow.sh prompt` and `seats`
 - [flow-review.ts](../../scripts/flow-review.ts): the review rounds and the checks on the files a session writes, for `flow.sh find`, `mentions`, `lint`, `verify` and `round`
 - [flow-finish.ts](../../scripts/flow-finish.ts): the record of the run's pull request, the decision issues and the merge, for `flow.sh pull-request`, `decisions` and `merge`

@@ -19,7 +19,7 @@ export type IgnoreResult =
 const notIgnoredIn = (where: string, path: string): boolean =>
   run(["git", "-C", where, "check-ignore", "-q", path]).code !== 0;
 
-export const excludePaths = (main: string, paths: readonly string[]): readonly string[] => {
+const excludePaths = (main: string, paths: readonly string[]): readonly string[] => {
   const exclude = git(main, [
     "rev-parse",
     "--path-format=absolute",

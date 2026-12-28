@@ -1,5 +1,4 @@
 import type { RunResult } from "./command.ts";
-import { IMPOSSIBLE_REASONS } from "./pure/impossible.ts";
 import { statusLine, type Output } from "./status.ts";
 import { called, settled, start } from "./command-line.ts";
 import {
@@ -20,7 +19,7 @@ import { LEVELS, SEATS, SOURCES } from "./pure/agent-table.ts";
 import { CALLED_KINDS, promptCall } from "./pure/prompt-kinds.ts";
 import { isScope } from "./pure/review-file.ts";
 import { beginFields, DELIVERIES, designSessionOf, ENTRIES, RUN_MODES } from "./pure/run-record.ts";
-import { normPath, begin, status, designSession, record, impossible } from "./flow-run.ts";
+import { normPath, begin, status, designSession, record } from "./flow-run.ts";
 import { prompt, seatPrompts } from "./flow-prompts.ts";
 import { find, mentions, lint, verify, round } from "./flow-review.ts";
 import { decisions, mergeRun, pullRequest } from "./flow-finish.ts";
@@ -304,31 +303,6 @@ stop  no-run, not-the-pr (the head is not the branch of <WT> or the base is not 
       flags: { "--wait": optional(seconds), "--ceiling": optional(seconds) },
       run: (given) =>
         statusLine(mergeRun(given.wt, given.pr, given["--wait"] ?? 300, given["--ceiling"])),
-    }),
-    impossible: command({
-      about: `Under the clone lock, add /IMPOSSIBLE.md to the clone's info/exclude, then append the run's entry to
-IMPOSSIBLE.md in the main worktree, or replace the entry whose Report: names the same work directory.
---check defaults to the findings review/ leaves open, and --missing vague, check or model stands for its
-sentence. The heading of the entry names #<issue> and the first # heading of design.md, or #<issue> alone before
-there is a design. Model: is the design runner and the models the run's level gives the implementation session
-and the review seats. A run from a pull request exits 1.
-ok    {"status":"ok","path","action","entry"}; action is appended or updated; entry has "date","request",
-      "level","source","runner","model","reason","check","missing","report"
-stop  unknown, no-run`,
-      takes: { wt: required(worktree) },
-      flags: {
-        "--reason": required(oneOf(IMPOSSIBLE_REASONS)),
-        "--check": optional(text("text")),
-        "--missing": optional(text("text")),
-      },
-      run: ({ wt, ...given }) =>
-        statusLine(
-          impossible(wt, {
-            reason: given["--reason"],
-            check: given["--check"],
-            missing: given["--missing"],
-          }),
-        ),
     }),
   },
   tail: `Files. A section with nothing in it reads None. alone. Lines inside a code fence are no heading and no entry.

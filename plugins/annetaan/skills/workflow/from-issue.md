@@ -67,7 +67,7 @@ By what either command prints:
   they stop, removing them from its Assignees lets a new run take it. `self` true means the user is assigned too, from
   two runs started at once, and a human decides who stays. Then take **Ending with nothing changed** as for any stop.
 - any other `stop`, such as `closed`, or exit 1: quote the message and take **Ending with nothing changed** in
-  `worktree.md`. No run began, so nothing goes to `IMPOSSIBLE.md`.
+  `worktree.md`.
 
 A run leaves the issue's label and assignee whatever its end, also after **Ending with nothing changed** in
 `worktree.md`. When a drive's run stops or cuts its issue, or the user closes its tab, the drive takes `driving` and the
@@ -121,12 +121,12 @@ Once those files are there, and the report is not a feasibility of "no" or
 
 Add `--driven` when `mode` of `flow.sh status <WT>` is `driven`.
 
-- **`ok`**: the issue is closed. Take **Ending with nothing changed** in `worktree.md`, with no **Recording a stop**, and
-  say why nothing was left, with the issue URL.
+- **`ok`**: the issue is closed. Take **Ending with nothing changed** in `worktree.md`, which posts no
+  reason here, and say why nothing was left, with the issue URL.
 - **A `closed` stop after a context summary**, on an issue that carries the `**[workflow]** Nothing left` comment: the
   command had run already. Take `ok`.
-- **Any other `stop` or a non-zero exit**: quote it, take **Recording a stop** with `design-failed` and the message as
-  `--check`, then **Report to the user**. `<WT>` stays, with the evidence in it.
+- **Any other `stop` or a non-zero exit**: quote it, take **Saying why the run stopped** with the message,
+  then **Report to the user**. `<WT>` stays, with the evidence in it.
 
 ### Design review
 
@@ -254,62 +254,26 @@ by the repository's merge-resolver or under review, before anything is pushed.
 - **`stop`** with `fetch-failed`, `dirty` or `unfinished`: quote `message` and go to **Report to the user**. The
   run's commits are on the branch, and nothing was pushed.
 
-## Recording a stop
+## Saying why the run stopped
 
-**A run that `flow.sh begin` began and that ends with no pull request leaves one entry in `<MAIN>/IMPOSSIBLE.md`**, so
-that `/annetaan:settings` can offer it again once the level, the runner or the models change. Take this step before
-**Ending with nothing changed** in `worktree.md` or **Report to the user**, while `<WORKDIR>/run.json` is still there.
-A stop before `flow.sh begin` printed `ok` records nothing: no run exists yet. A run that cut its issue, or closed it
-because nothing was left, records nothing either: neither is a stop.
+**An express run that ends with no pull request posts why on the issue**, once `flow.sh begin` printed `ok`. A run that
+cut its issue, or closed it because nothing was left, did not stop and posts nothing. Take this step before **Ending
+with nothing changed** in `worktree.md` or **Report to the user**, while `<WT>` is still there.
 
-1. **Ask what was missing**, unless the user already said it in this conversation. An express run never asks it, and
-   passes no `--missing`. Ask as **A question to the user** in
-   `SKILL.md` says. One `AskUserQuestion`:
+Write why it stopped to `<WORKDIR>/stopped.md`: the open findings at the round cap in scope `merge`, and the message or
+the reason at hand at every other stop. Write it in the repository's language, with no local path and no name of a
+non-public repository. Then post it:
 
-   ```
-   AskUserQuestion: The run stopped without a pull request. What was missing?
-     - The goal was vague
-     - A check was missing
-     - The model could not do it
-     - Skip
-   ```
+```bash
+<plugin>/scripts/issue.sh stopped <issue> <WORKDIR>/stopped.md
+```
 
-   The answers give `--missing vague`, `--missing check` and `--missing model`. `Skip` gives no `--missing`. An answer
-   under Other goes as `--missing "<the answer>"`, and what the user already said goes the same way.
-2. **Record it**, with the reason of the stop, and `--check` in the repository's language, because an express run
-   posts it on the issue:
-
-   ```bash
-   <plugin>/scripts/flow.sh impossible <WT> --reason <reason> [--check "<what stopped it>"] [--missing <answer>]
-   ```
-
-   | The stop | `<reason>` | `--check` |
-   | --- | --- | --- |
-   | a feasibility of "no" or "conditional" the user does not pursue, an open question whose answer ends the flow, an exit 1 of `flow.sh prompt <WT> design`, a `stop` of `flow.sh design-session` or `issue.sh nothing-left`, a change to the design itself (**When the plan breaks** in `loop.md`) the user does not go on with | `design-failed` | the feasibility's condition, the answer, the message, or what broke the design |
-   | the cut ended `halfway` (**How it ends** in `cut.md`) | `cut-failed` | the `message` of `issue.sh cut` |
-   | a design session or a design reviewer on `agy` that failed or changed the tree (**Design** and **Design review** above, **Sending to the design session** in `SKILL.md`) | `agy-failed` | the reason or the paths it quoted |
-   | the round cap, or no seat reporting again, and the user does not go on | `round-cap` | left out: the open findings of `review/` stand in |
-   | the user saying stop | `user-stop` | left out |
-   | **Bringing the base in** stopped (`stopped` from the merge task, or a `stop` of `worktree.sh sync`) | `merge-failed` | the message |
-   | a failed step of the finish before any pull request exists (`flow.sh record`, the push, `gh pr create`) | `finish-failed` | the error |
-
-3. `ok`: print `IMPOSSIBLE.md <action>: <path>` once and keep it for the report. `action` is `updated` when this run
-   stopped before and its entry is replaced. A `stop` or a non-zero exit is quoted, and the ending goes on: the record
-   never holds it back.
-4. **In an express run, post it** before the run ends. Write `reason` and `check` of the `entry` step 2 printed to
-   `<WORKDIR>/stopped.md`, reworded where `check` holds a local path or the name of a non-public repository:
-
-   ```bash
-   <plugin>/scripts/issue.sh stopped <issue> <WORKDIR>/stopped.md
-   ```
-
-`<MAIN>/IMPOSSIBLE.md` sits at the root of your clone, beside `work-reports/`, and `flow.sh impossible` adds
-`/IMPOSSIBLE.md` to the clone's `.git/info/exclude`, so it is never committed and no cleanup removes it.
+Quote a non-zero exit, and go on with the ending.
 
 ## Report to the user
 
-**First leave the worktree**: `ExitWorktree(action: "keep")`, or `cd <MAIN>` where that tool is not available. A run
-that stopped with no pull request takes **Recording a stop** before it leaves.
+**First leave the worktree**: `ExitWorktree(action: "keep")`, or `cd <MAIN>` where that tool is not available. An
+express run that stopped with no pull request takes **Saying why the run stopped** before it leaves.
 
 Every run from an issue that got past the start message ends here, finished or stopped (round cap, user stop, a failed finish), and so does one whose cut (`cut.md`) or whose `Nothing left:` failed, which has no commit and no design to name. Close with: `START`, the commits stacked on it, the design summary, and what the review changed. Then:
 
@@ -327,6 +291,4 @@ Every run from an issue that got past the start message ends here, finished or s
 - the review files, under `<WORKDIR>/review/`
 - the screenshot paths, when the change shows on screen
 - **the cleanup**: once the pull request is merged or closed, `/annetaan:cleanup <PR number>` moves the work report into `<MAIN>/work-reports/`, removes `<WT>` and the branch, fast-forwards the local `<base>` after a merge, and deletes the old reports in `<MAIN>/work-reports/`. A run that stopped with no pull request is cleaned up with `/annetaan:cleanup` and no number
-- for a stopped run, what is still uncommitted in `<WT>`, and the `IMPOSSIBLE.md` line of **Recording a stop**: the
-  path of `<MAIN>/IMPOSSIBLE.md`, that the entry was appended or updated, and that `/annetaan:settings` can list it
-  when it researches the level
+- for a stopped run, why it stopped, and what is still uncommitted in `<WT>`

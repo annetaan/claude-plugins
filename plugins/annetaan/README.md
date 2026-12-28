@@ -180,10 +180,7 @@ assigned to you too. In a run that a [drive](../drive-issues/README.md#drive) st
 `driving` before, and the run changes neither. Given a `planned` issue, the run takes it the same way,
 and carries it in one run, one commit per task.
 
-A run that stops with no pull request leaves one entry in `IMPOSSIBLE.md` at the root of your clone, kept out of git
-through `/IMPOSSIBLE.md` in `.git/info/exclude`: what it tried, why it stopped, what was missing, and the models it ran
-on ([What it leaves behind](skills/workflow/README.md#what-it-leaves-behind)). When `/annetaan:settings` researches the level, it
-lists the entries that ran on other models than the choice gives.
+A run that stops with no pull request says why in its final report, and an express run also posts it on the issue.
 
 A run whose session ended goes on in a new one: ask to resume the workflow run, and it reads where the run stands
 from its worktree, asks once whether to go on as planned or change the plan, and picks it up there.
@@ -286,8 +283,7 @@ date, which of those pull requests were reverted or fixed on the same lines with
 design session, how the design of each run from an issue answered its design review and which rejected findings a fix pull
 request proved right within 14 days, and an evaluator reads the code for how tidy the design is and how hard the problems are. Each
 number comes with a note when ten or fewer runs stand behind it, since ten runs is not enough to compare two designs. It shows the proposal with its
-reasons and asks which level to use, with the other questions when it has not asked them yet. It also
-lists the runs in your clone's `IMPOSSIBLE.md` that stopped on other models than the choice gives, so you can pick some to run again.
+reasons and asks which level to use, with the other questions when it has not asked them yet.
 
 It works in a
 [worktree of its own](skills/workflow/README.md#the-worktree-and-cleaning-up), writes `.claude/annetaan-settings.md`,
@@ -571,8 +567,7 @@ review-by: 2027-02-21
 Each workflow run ends its pull request body with a `Level:` line: the level it ran at, its source, the runner of its
 design session, and how many review rounds and findings it had, after one `Phase:` line per phase with its start and end.
 When `/annetaan:settings` researches the level, it proposes one from those lines and the code.
-It also reads which of those pull requests were reverted or soon fixed, how their designs answered the design review, and
-the runs that stopped with no pull request.
+It also reads which of those pull requests were reverted or soon fixed, and how their designs answered the design review.
 `settings.sh history <dir> [--since <YYYY-MM-DD>]`, run from the plugin's `scripts/`, prints all of this but the
 code as one JSON object, and `settings.sh --help` gives its fields.
 Without `--since` it starts at the settings file's `evaluated` date.

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { spawnSync } from "node:child_process";
 import {
   begun,
@@ -39,6 +39,7 @@ import {
   write,
   wt,
 } from "./flow-fixtures.ts";
+import { stampOf } from "../../plugins/annetaan/scripts/pure/reports.ts";
 
 const approve = (workdir: string, scope: string): void => {
   roundFile(join(workdir, "review", `${scope}-round-1.md`), "None.", "None.", "approve");
@@ -401,6 +402,24 @@ test("a second begin in the same worktree stops with begun and writes nothing", 
   assert.equal(read(join(first, "run.json")), before);
   assert.deepEqual(readdirSync(join(wt, "work-reports")), [first.split("/").at(-1)]);
   assert.equal(flowJson("status", wt).workdir, first);
+});
+
+test("begin: a name another worktree's or the main worktree's work-reports/ holds gets the next free suffix", () => {
+  setup();
+  const level = ["--level", "standard", "--source", "file"] as const;
+  const other = join(main, ".claude/worktrees/run-two");
+  git(main, "worktree", "add", "-q", "--detach", ".claude/worktrees/run-two", "HEAD");
+  const start = captured(git(wt, "rev-parse", "--short=7", "HEAD"));
+  const now = new Date();
+  const names = [now, new Date(now.getTime() + 60_000)].map((at) => `${stampOf(at)}-${start}`);
+  for (const name of names) {
+    mkdirSync(join(main, "work-reports", name), { recursive: true });
+    mkdirSync(join(other, "work-reports", `${name}-2`), { recursive: true });
+  }
+  const workdir = begun(...FROM_ISSUE, ...level);
+  assert.ok(names.map((name) => `${name}-3`).includes(basename(workdir)), workdir);
+  const otherWorkdir = flowJson("begin", other, ...FROM_ISSUE, ...level).workdir;
+  assert.notEqual(basename(otherWorkdir), basename(workdir));
 });
 
 test("status reads the worktree's one run.json past directories with no run.json, and exits 1 on two", () => {

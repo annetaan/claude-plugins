@@ -1,10 +1,6 @@
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-import { worktreeList } from "./clone.ts";
 import { run } from "./command.ts";
 import { fetchBranch } from "./fetch.ts";
 import { LEVELS, type Level } from "./pure/agent-table.ts";
-import { currentSignatures, IMPOSSIBLE_FILE, parseImpossibleFile } from "./pure/impossible.ts";
 import { squeeze } from "./pure/text.ts";
 import { start } from "./command-line.ts";
 import { command, matching, oneOf, optional, required, text, type Form } from "./pure/arguments.ts";
@@ -177,17 +173,11 @@ const history = (dir: string, sinceArg: string | null): string => {
       return body === null ? [] : [[issue, body] as const];
     }),
   );
-  const path = join(worktreeList(where)[0]?.path ?? where, IMPOSSIBLE_FILE);
   return statusLine({
     status: "ok",
     since,
     prs: prs.length,
     ...historyGroups(prs, signals, designComments),
-    impossible: {
-      path,
-      entries: existsSync(path) ? parseImpossibleFile(readFileSync(path, "utf8")) : [],
-      signatures: currentSignatures(),
-    },
   });
 };
 
@@ -211,7 +201,7 @@ not set, such as merge-resolver, verbatim and in file order, [] when there is no
       about: `What the pull requests merged after <YYYY-MM-DD>, or after the settings file's evaluated date without --since,
 say of their runs, in the Level: and Phase: lines of their bodies.
 {"status":"ok","since","prs","runs":[...],"groups":[...],"designRunners":[...],"reverts":{...},"phases":[...],
-"unread":[...],"impossible":{...}}
+"unread":[...]}
 since       the date it starts after, null when there is none
 prs         how many pull requests it read, with or without a Level: line
 runs        one per pull request with a Level: line, oldest merge first:
@@ -241,12 +231,6 @@ phases      one per phase (design, implement, review, merge, finish) that a pull
 unread      pr and line of each Level: line that no level reads; it counts as no run
 sampleNote  a sentence when ten or fewer runs, or pull requests in reverts, stand behind the numbers beside it,
             null above ten
-impossible  the runs that stopped with no pull request. path: IMPOSSIBLE.md in the main worktree, which git
-            ignores. entries: one per run, [] when the file is missing: date, request, level, source, runner (of
-            its design session), model (the models it ran on), reason, check, missing, report.
-            signatures.<level>.<runner>: the model a run would carry now at that level, with workflow-design on
-            that runner, agy or claude. An entry whose model differs from it ran on other models than the pair
-            gives, and may go through now
 Stops: {"status":"stop","reason","message"} with reason gh, when a gh call fails or prints no JSON.`,
       takes: { dir: required(text("dir")) },
       flags: {

@@ -520,6 +520,20 @@ test("history: runs and groups split by level and source, standard before high, 
   assert.deepEqual(d.phases, []);
 });
 
+test("history: the JSON holds the pull requests and their figures alone", () => {
+  assert.deepEqual(Object.keys(listHistory({ json: prs })), [
+    "status",
+    "since",
+    "prs",
+    "runs",
+    "groups",
+    "designRunners",
+    "reverts",
+    "phases",
+    "unread",
+  ]);
+});
+
 test("history: a numeric Level: line is in unread and in no run", () => {
   assert.deepEqual(listHistory({ json: prs }).unread, [
     {

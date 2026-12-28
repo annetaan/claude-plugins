@@ -45,7 +45,7 @@ design session, the implementation session and the review seats.
 <plugin>/scripts/settings.sh show <WT> [<level>]
 ```
 
-- **The opt-in**, with `mode=express` in the args, for both entries that begin a run: after **The start check** and before **The worktree** in `worktree.md`, run it once with `<MAIN>` in place of `<WT>`. On a non-zero exit, quote the message and stop. When `express` of its JSON is `false`, say `express mode is off in this repository: it needs express: true and decisions: issue or pr; /annetaan:settings sets both` and stop. Nothing was made yet, so nothing is removed and nothing goes to `IMPOSSIBLE.md`.
+- **The opt-in**, with `mode=express` in the args, for both entries that begin a run: after **The start check** and before **The worktree** in `worktree.md`, run it once with `<MAIN>` in place of `<WT>`. On a non-zero exit, quote the message and stop. When `express` of its JSON is `false`, say `express mode is off in this repository: it needs express: true and decisions: issue or pr; /annetaan:settings sets both` and stop. Nothing was made yet, so nothing is removed.
 - **From an issue and From a pull request** run it right after entering `<WT>` (**The worktree** step 4 in
   `worktree.md`). `<level>` comes from `level=<level>` in the args, and is left out when the args carry none. The token sets
   the level of this run only, and it is not part of the request.
@@ -77,8 +77,8 @@ ended.** `level=<level>` in the args, `standard` or `high`, sets the repository'
 
 | `mode` | When | Asks the user | Settles alone |
 | --- | --- | --- | --- |
-| `ask` | the repository's settings say `decisions: ask` | every open question, forks in technology, infrastructure, database and delivery among them; each such decision review finds; the base, `unlisted` files, the round cap and what was missing after a stop, as `normal` | what no person would notice |
-| `normal` | none of the other three | every open question; the base when `CLAUDE.md` asks for it; `unlisted` files; the round cap; what was missing after a stop | the decisions, delivered as `decisions` says |
+| `ask` | the repository's settings say `decisions: ask` | every open question, forks in technology, infrastructure, database and delivery among them; each such decision review finds; the base, `unlisted` files and the round cap, as `normal` | what no person would notice |
+| `normal` | none of the other three | every open question; the base when `CLAUDE.md` asks for it; `unlisted` files; the round cap | the decisions, delivered as `decisions` says |
 | `express` | `mode=express` in the args | only what cannot be taken back, and a design that does not hold | the recommended answer of every other question, the base, `unlisted` files, the round cap (a draft pull request) |
 | `driven` | `mode=express`, and `issue.sh take --express` printed `driven` true | as `express` | as `express`, and it may cut its issue |
 
@@ -215,8 +215,8 @@ Every turn after the first reaches the design session this one way, in every ent
   `design-reply-` number under `<WORKDIR>/prompts/`, starting at 1, and send it through `resume` as
   `<plugin>/scripts/agy-agent.sh --help` says, with `--cwd <WT>`. A failed turn or a changed tree stops: a run
   from an issue before **The branch** in `from-issue.md` takes **Ending with nothing changed** in `worktree.md`, and after it
-  stops the loop and goes to **Report to the user** in `from-issue.md`, both recording the stop first with the reason
-  `agy-failed` (**Recording a stop** in `from-issue.md`).
+  stops the loop and goes to **Report to the user** in `from-issue.md`, both after **Saying why the run
+  stopped** in `from-issue.md`.
 
 ## Begin
 
@@ -261,7 +261,7 @@ files of `<WORKDIR>`, each with one writer.
 | `<WORKDIR>/restarts.md` | the main session | when the implementation session's context runs out and a new one takes over |
 | `<WORKDIR>/merge.md` | the main session | when **The merge task** starts |
 | `<WORKDIR>/merges/<n>/` | `worktree.sh sync` | before it starts another merge: `<WORKDIR>/merge.md`, `review/merge-*` and `drafts/merge-*` of the merge before it, moved there |
-| `<WORKDIR>/stopped.md` | the main session | an express run: whole, in **A question to the user** and in **Recording a stop** in `from-issue.md` |
+| `<WORKDIR>/stopped.md` | the main session | an express run: whole, in **A question to the user** and in **Saying why the run stopped** in `from-issue.md` |
 | `<WORKDIR>/not-approved.md` | the main session | an express run: **The round cap** in `from-issue.md` |
 
 **A prompt names a file and never carries its content**, with `<WORKDIR>` written out as an absolute path. A file that

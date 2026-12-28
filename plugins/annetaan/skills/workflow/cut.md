@@ -83,9 +83,9 @@ One call files all of them. Never file one with `issue.sh planned`, which blocks
 
 ## How it ends
 
-- **`cut`**: the planned issues are filed, and the run did what it was for. Take **Ending with nothing changed** in `worktree.md`, with no **Recording a stop**. Say which planned issues were filed, and that `#<n>` stays open and starts again once they are merged.
+- **`cut`**: the planned issues are filed, and the run did what it was for. Take **Ending with nothing changed** in `worktree.md`, which posts no reason here. Say which planned issues were filed, and that `#<n>` stays open and starts again once they are merged.
 - **`whole`**: nothing was filed, and the run builds the issue whole. When `git status --porcelain` in `<WT>` differs from the output kept before the planner started, put the paths it names back first, because the run commits that tree. Then send the design session `The issue is not cut: design it whole` through **Sending to the design session** in `SKILL.md`, and go on at "When the design comes back" of **Design** in `from-issue.md`.
-- **`halfway`**: `issue.sh cut` failed after its first write to `#<n>`. Take **Recording a stop** in `from-issue.md` with `cut-failed` and the `message` as `--check`, then **Report to the user** there. Remove nothing.
+- **`halfway`**: `issue.sh cut` failed after its first write to `#<n>`. Take **Saying why the run stopped** in `from-issue.md` with the `message`, then **Report to the user** there. Remove nothing.
 
 ## Whether it was cut
 
