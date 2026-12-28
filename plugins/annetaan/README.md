@@ -415,6 +415,16 @@ a picture explanation on open issues labelled `decision`, so you can tell on you
 comment starts with `Safe to close` or `Please look` and the reason in one sentence, with the picture below it. It never
 closes an issue.
 
+`Please look` means that at least one of these holds, and the reason says which:
+
+- It is hard to change later, or it hurts someone if it stays.
+- The option was chosen mainly to save effort, while a rejected option is easier to maintain.
+- The reason takes a present limit, or a difference between environments, as fixed when it could be changed.
+- It contradicts a requirement or a design document of the repository.
+
+`Safe to close` means that none of them holds. Either one is a model's judgement, and no promise that the decision is
+right.
+
 The picture is written for somebody who did not follow the change. It shows what to know first, the architecture
 with the part in question marked, where the decision sits in development, the use cases it touches, the decision itself,
 the options compared, and what happens if it stays or is overturned. A drawing leads every part but the decision, and

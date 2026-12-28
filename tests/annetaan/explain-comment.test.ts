@@ -20,6 +20,7 @@ import {
 } from "../../plugins/annetaan/skills/explain-decision/scripts/pure/explanation.ts";
 import {
   EXPLANATION_VERSION,
+  VERDICT_RULES,
   promptFor,
   shorteningPromptFor,
 } from "../../plugins/annetaan/skills/explain-decision/scripts/pure/instructions.ts";
@@ -183,7 +184,7 @@ test("the leftovers are the user's other explanations beside their own last curr
   assert.deepEqual(ids({ kind: "issue", number: 3 }), []);
 });
 
-const PINNED = { version: 3, fingerprint: "dc4c7a53cc1457cb" };
+const PINNED = { version: 4, fingerprint: "346b03d2cd959ce1" };
 
 test("the version of the explanations goes with the instructions they are written from", () => {
   const instructions = [
@@ -363,10 +364,7 @@ test("the prompt names each way of writing that breaks the picture as one not to
     "an animation",
     "a transition",
   ];
-  const rules = prompt.slice(
-    prompt.indexOf("Use none of them:"),
-    prompt.indexOf("Then answer with verdict"),
-  );
+  const rules = prompt.slice(prompt.indexOf("Use none of them:"), prompt.indexOf(VERDICT_RULES));
   for (const way of ways) {
     assert.ok(rules.includes(way), way);
   }
@@ -390,6 +388,30 @@ test("the shortening prompt says how much to cut and what to keep, and holds the
     assert.ok(own.includes(said), said);
   }
   const rules = first.slice(first.indexOf("Build the drawings so that"));
-  assert.match(rules, /Use none of them:\n- [\s\S]*\nThen answer with verdict and line\./u);
+  assert.match(rules, /Use none of them:\n- [\s\S]*\nAnswer with verdict and line\./u);
   assert.ok(shortening.endsWith(`\n\n${rules}`));
+});
+
+test("both prompts judge whether the decision is likely wrong by the same four questions", () => {
+  for (const prompt of [
+    promptFor({ pullRequest: true, sourceIssues: [5] }),
+    promptFor({ pullRequest: false, sourceIssues: [] }),
+    shorteningPromptFor(9120),
+  ]) {
+    assert.ok(prompt.includes(`\n\n${VERDICT_RULES}\n\n`));
+  }
+  for (const said of [
+    "Judge whether the decision is likely wrong, not only what a mistake would cost.",
+    "\n1. Is it hard to change later, or does the material say it hurts someone if it stays?\n",
+    "\n2. Was the option chosen mainly to save effort in that change, ",
+    "while a rejected option is easier to maintain?\n",
+    "\n3. Does the reason take a present limit, or a difference between environments, as fixed when it could be changed?\n",
+    "\n4. Does it contradict a requirement or a design document of the repository?\n",
+    'verdict is "look" when the answer to any of them is yes, and "close" when all four are no.',
+    "A small saving that costs nothing later is no reason to look.",
+    'A "look" on most decisions helps nobody.',
+    'For "look" it says which of the four it was, in plain words',
+  ]) {
+    assert.ok(VERDICT_RULES.includes(said), said);
+  }
 });
