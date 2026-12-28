@@ -23,7 +23,7 @@ import { beginFields, DELIVERIES, designSessionOf, ENTRIES, RUN_MODES } from "./
 import { normPath, begin, status, designSession, record, impossible } from "./flow-run.ts";
 import { prompt, seatPrompts } from "./flow-prompts.ts";
 import { find, mentions, lint, verify, round } from "./flow-review.ts";
-import { decisions, mergeRun } from "./flow-finish.ts";
+import { decisions, mergeRun, pullRequest } from "./flow-finish.ts";
 
 const absolute = (shown: string): Kind<string> =>
   matching(shown, (path) => (path.startsWith("/") ? normPath(path) : null), "an absolute path");
@@ -75,7 +75,8 @@ run from an issue opens design) to run.json. issue takes --issue, --mode ask, no
 express or driven, and --decisions in every mode but ask; pr takes --pr, --head and --mode normal or express.
 mode is who the run asks; driven is an express run whose issue.sh take printed driven true.
 The entry's fields are "entry","base","level","source" and then
-issue: "issue","mode","decisions" (null in mode ask),"designSession" (null until flow.sh design-session)
+issue: "issue","mode","decisions" (null in mode ask),"designSession" (null until flow.sh design-session),
+       "pullRequest" (null until flow.sh pull-request)
 pr:    "pr","head","mode"
 ok    {"status":"ok","start","workdir",<the entry's fields>,"phases"}
 stop  unknown, not-ignored (work-reports/ is not ignored), begun (the worktree already holds a run)`,
@@ -99,12 +100,14 @@ stop  unknown, not-ignored (work-reports/ is not ignored), begun (the worktree a
       start; dirty is true when git status shows a change, merging when MERGE_HEAD exists; tasks is the names of
       the ### <k>. headings under ## Tasks in plan.md, null when plan.md is missing or does not lint; next is the
       step to run, one of design, design-file, plan-file, design-review, open-questions, detail, bring-base-in,
-      merge-task, implement, seats, verify, respond, round-cap, commit, push, decisions and done, never decisions
-      when decisions is null; a task is done once its scope is approved and committed, counted as the smaller of
+      merge-task, implement, seats, verify, respond, round-cap, commit, push, pull-request, decisions and done,
+      never decisions when decisions is null; pull-request until flow.sh pull-request recorded it, decisions until
+      decisions.json is complete; a task is done once its scope is approved and committed, counted as the smaller of
       the approved task scopes and the commits since the start; the steps of a task run in task-<k> for the first
       task not done, detail first when k is 2 or more and detail/task-<k>.md is missing; once not-approved.md
       exists the first task not done goes to commit while the tree is dirty, and then to the finish steps, and no
       later task runs; files.notApproved is its path or null, files.plan the path of plan.md or null,
+      files.decisions the path of decisions.md or null,
       files.details the paths of detail/task-<k>.md in order; scope is task-<k> or merge while the run is in one,
       and then also "round" (the next round),"cap","verdict" (the last one),"open":[{"id","stood","reply"}],
       "seatFiles" (the seats whose file of the next round exists) and "evidence" (whether the evidence file the
@@ -241,16 +244,27 @@ stop  no-run`,
       flags: {},
       run: (given) => statusLine(prompt(given.wt, settled(promptCall(given.kind, given.scope)))),
     }),
+    "pull-request": command({
+      about: `Look up the run's pull request on GitHub, from the branch of <WT> into the run's base, and record its number as
+pullRequest in run.json. It is the open one, else one whose head is HEAD, merged or closed, never one from a
+fork. A second call gives the same. A run from a pull request exits 1.
+ok    {"status":"ok","number","url"}
+stop  no-run, no-pull-request (none, or <WT> is on no branch), gh; none writes run.json`,
+      takes: { wt: required(worktree) },
+      flags: {},
+      run: ({ wt }) => statusLine(pullRequest(wt)),
+    }),
     decisions: command({
       about: `File one issue labelled decision per entry of decisions.md, each pointing at pull request #<pr>, write each
-to decisions.json, and skip the entries decisions.json lists. None. files nothing. Every ok writes
-decisions.json, [] when nothing was filed. Then put the section
-## Decision issues, one line - #<number> <title> per issue of decisions.json, into the body of #<pr> right
+to decisions.json, {"complete","filed":[...]}, and skip the entries its filed lists. None. files nothing. Every
+ok leaves complete true. A run sets a complete of an earlier one to false before anything else, so a stop never
+leaves it true, and a second run delivers the rest. Then put the section
+## Decision issues, one line - #<number> <title> per issue of filed, into the body of #<pr> right
 after its Closes #<issue> line, or in place of the section it already holds. A run begun
 with --decisions pr files no issue and creates no label: it puts the section ## Run decisions, one
 ### <title> per entry with its seven parts as #### headings folded in <details>, into the body of #<pr> the
 same way, in place of the section up to the next # or ## heading or Phase: or Level: line, then writes
-decisions.json as []. None. calls no gh. A run in mode ask or from a pull request exits 1 before any gh call.
+decisions.json with filed []. None. calls no gh. A run in mode ask or from a pull request exits 1 before any gh call.
 It draws each figure into figures/<name>.png with Google Chrome or Chromium, or the program ANNETAAN_CHROME names,
 stops drawing after 180 seconds, and attaches the pictures with gh --attach. A figure that could not be drawn or
 uploaded stops nothing: the body gets the line > **Figure missing:** <alt text> in its place, with a second quoted

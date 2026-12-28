@@ -20,7 +20,14 @@ import { Failure, stop, type StatusObject } from "./status.ts";
 import { requireLiveWorktree } from "./seats.ts";
 import { stampedIn } from "./work-reports.ts";
 import { parseRecordLine, recordLine } from "./pure/agent-table.ts";
-import { DECISIONS_RECORD, byModelAnswers, decisionEntries } from "./pure/decisions-file.ts";
+import {
+  DECISIONS,
+  DECISIONS_RECORD,
+  byModelAnswers,
+  decisionEntries,
+  decisionsRecordOf,
+  type DecisionsRecord,
+} from "./pure/decisions-file.ts";
 import { FIGURES } from "./pure/figures.ts";
 import {
   isoSeconds,
@@ -187,7 +194,7 @@ export const runFiles = (workdir: string): RunFiles => {
     notApproved: present("not-approved.md"),
     designReview: present("design-review.md"),
     log: present("log.md"),
-    decisionsRecord: present(DECISIONS_RECORD),
+    decisions: present(DECISIONS),
   };
 };
 
@@ -214,6 +221,18 @@ export const workdirReview = (workdir: string): ReviewDir =>
     ...mdFiles(join(workdir, "drafts"), "drafts"),
   ]);
 
+export const keptDecisions = (workdir: string): DecisionsRecord | null => {
+  const path = join(workdir, DECISIONS_RECORD);
+  if (!isFile(path)) {
+    return null;
+  }
+  const kept = decisionsRecordOf(readFileSync(path, "utf8"));
+  if (kept === null) {
+    throw new Failure(`${path} holds no ${DECISIONS_RECORD} of this plugin version`);
+  }
+  return kept;
+};
+
 export const status = (wt: string): StatusObject => {
   const { workdir, record } = currentRun(wt);
   const review = workdirReview(workdir);
@@ -221,7 +240,18 @@ export const status = (wt: string): StatusObject => {
   const files = runFiles(workdir);
   const tasks = files.plan === null ? null : planTasks(readFileSync(files.plan, "utf8"));
   const pushed = pushedTo(wt, branch ?? (record.entry === "pr" ? record.head : null));
-  const step = nextStep(record, { branch, progress, dirty, merging, pushed, tasks, files, review });
+  const delivered = keptDecisions(workdir)?.complete === true;
+  const step = nextStep(record, {
+    branch,
+    progress,
+    dirty,
+    merging,
+    pushed,
+    delivered,
+    tasks,
+    files,
+    review,
+  });
   return {
     status: "ok",
     ...statusFields(record, { workdir, branch, progress, dirty, merging, tasks, step, files }),

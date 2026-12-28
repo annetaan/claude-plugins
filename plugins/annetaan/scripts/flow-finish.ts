@@ -1,6 +1,6 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { run } from "./command.ts";
+import { git, run } from "./command.ts";
 import { isFile } from "./fs.ts";
 import { ensureLabel } from "./labels.ts";
 import { stop, type StatusObject } from "./status.ts";
@@ -15,19 +15,68 @@ import {
   withDecisionSection,
   withRunDecisions,
   type DecisionEntry,
+  type DecisionsRecord,
   type FiledIssue,
 } from "./pure/decisions-file.ts";
 import { missingIn, showsTheSame, withinLimit, type Figure } from "./pure/figures.ts";
 import { drawFigures, publish } from "./decision-figures.ts";
 import { mergeAfterChecks, readMerge } from "./pr-merge.ts";
 import { field } from "./pure/json.ts";
-import { currentRun, requireIssueRun, requireDelivery, gitFacts, decisionsIn } from "./flow-run.ts";
+import { runPull, type ListedPull } from "./pure/run-record.ts";
+import {
+  currentRun,
+  requireIssueRun,
+  requireDelivery,
+  gitFacts,
+  decisionsIn,
+  keptDecisions,
+} from "./flow-run.ts";
+
+export const pullRequest = (wt: string): StatusObject => {
+  const { workdir, record: begunRecord } = currentRun(wt);
+  const runRecord = requireIssueRun(begunRecord, "pull-request");
+  const { branch } = gitFacts(wt, runRecord.start);
+  if (branch === null) {
+    return stop("no-pull-request", `${wt} is on no branch`);
+  }
+  const { base } = runRecord;
+  const fields = "number,url,state,headRefOid,isCrossRepository";
+  const listed = run(
+    ["gh", "pr", "list", "--head", branch, "--base", base, "--state", "all", "--json", fields],
+    { cwd: wt },
+  );
+  if (listed.code !== 0) {
+    return stop(
+      "gh",
+      `cannot list the pull requests of ${branch} into ${base}: ${listed.stderr.trim()}`,
+    );
+  }
+  const found = runPull(
+    JSON.parse(listed.stdout) as readonly ListedPull[],
+    git(wt, ["rev-parse", "HEAD"]).trim(),
+  );
+  if (found === null) {
+    return stop("no-pull-request", `no pull request of this run goes from ${branch} into ${base}`);
+  }
+  const { number, url } = found;
+  writeFileSync(
+    join(workdir, "run.json"),
+    `${JSON.stringify({ ...runRecord, pullRequest: number })}\n`,
+  );
+  return { status: "ok", number, url };
+};
 
 export const decisions = (wt: string, pr: number): StatusObject => {
   const { workdir, record } = currentRun(wt);
   const delivery = requireDelivery(record);
   const path = join(workdir, DECISIONS);
-  const kept = join(workdir, DECISIONS_RECORD);
+  const keep = (kept: DecisionsRecord): void => {
+    writeFileSync(join(workdir, DECISIONS_RECORD), `${JSON.stringify(kept)}\n`);
+  };
+  const earlier = keptDecisions(workdir);
+  if (earlier !== null) {
+    keep({ ...earlier, complete: false });
+  }
   if (!isFile(path)) {
     stop("no-decisions", `no ${DECISIONS} in ${workdir}`);
   }
@@ -56,7 +105,7 @@ export const decisions = (wt: string, pr: number): StatusObject => {
             failed: (what, stderr) =>
               stop("gh", `cannot ${what} pull request #${pr}: ${stderr.trim()}`),
           });
-    writeFileSync(kept, "[]\n");
+    keep({ complete: true, filed: [] });
     return {
       status: "ok",
       filed: [],
@@ -67,9 +116,7 @@ export const decisions = (wt: string, pr: number): StatusObject => {
       body: state,
     };
   }
-  let filed: readonly FiledIssue[] = isFile(kept)
-    ? (JSON.parse(readFileSync(kept, "utf8")) as readonly FiledIssue[])
-    : [];
+  let filed: readonly FiledIssue[] = earlier?.filed ?? [];
   const done = new Set(filed.map((issue) => issue.title));
   const todo = entries.filter((one) => !done.has(one.title));
   if (todo.length > 0) {
@@ -98,30 +145,26 @@ export const decisions = (wt: string, pr: number): StatusObject => {
       ...filed,
       filedIssue(one, published.stdout, missingIn(published.figures, published.body)),
     ];
-    writeFileSync(kept, `${JSON.stringify(filed)}\n`);
+    keep({ complete: false, filed });
   }
-  writeFileSync(kept, `${JSON.stringify(filed)}\n`);
-  return {
-    status: "ok",
-    filed,
-    reported: [],
-    body:
-      filed.length === 0
-        ? "none"
-        : rewriteBody({
-            wt,
-            workdir,
-            pr,
-            figures: [],
-            rewrite: (text) => withDecisionSection(text, filed),
-            failed: (what, stderr) =>
-              stop(
-                "gh",
-                `cannot ${what} pull request #${pr}: ${stderr.trim()}; filed: ${filedNames(filed)}`,
-                { filed },
-              ),
-          }).state,
-  };
+  const { state } =
+    filed.length === 0
+      ? NOT_WRITTEN
+      : rewriteBody({
+          wt,
+          workdir,
+          pr,
+          figures: [],
+          rewrite: (text) => withDecisionSection(text, filed),
+          failed: (what, stderr) =>
+            stop(
+              "gh",
+              `cannot ${what} pull request #${pr}: ${stderr.trim()}; filed: ${filedNames(filed)}`,
+              { filed },
+            ),
+        });
+  keep({ complete: true, filed });
+  return { status: "ok", filed, reported: [], body: state };
 };
 
 type Rewritten = {

@@ -204,6 +204,7 @@ export const RECORD_KEYS = {
     "mode",
     "decisions",
     "designSession",
+    "pullRequest",
     "phases",
   ],
   pr: ["start", "entry", "base", "level", "source", "pr", "head", "mode", "phases"],

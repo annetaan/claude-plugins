@@ -140,9 +140,10 @@ final message say so.
 
 **A run outlives its session.** When Claude Code closes, or you come back in a new session, ask to resume the
 workflow run ("resume the workflow run", "ワークフローを再開して"). The run's worktree holds where it stands:
-`flow.sh status` reads the design, the commits since the start, the review files, the work report, the push and
-the working tree, and names the exact step that comes next, such as the design review, the seats of a review round,
-the commit, the push or the decisions. The run shows you that in one message and asks once whether to go on as
+`flow.sh status` reads the design, the commits since the start, the review files, the work report, the push,
+the recorded pull request, whether every decision is delivered, and the working tree, and names the exact step that
+comes next, such as the design review, the seats of a review round, the commit, the push, the pull request or the
+decisions. The run shows you that in one message and asks once whether to go on as
 designed or change the design first. A change goes to the design session, resumed on `agy` or started fresh, which
 rewrites the design. Then every session starts fresh and picks the run up at that step, uncommitted changes and
 review rounds included. A context summary in the middle of a run comes back the same way.
@@ -333,7 +334,8 @@ work-reports/2026-09-19-1346-a1b2c3d/
                  the pull request and its head. The mode is ask, normal, express or driven on a run from an
                  issue, and normal or express on one from a pull request. A run from an issue also holds
                  designSession, the design session's runner and on agy its conversation, null until
-                 flow.sh design-session writes it. Every run holds phases, when each phase of the run
+                 flow.sh design-session writes it, and pullRequest, the number of the pull request it opened,
+                 null until flow.sh pull-request writes it. Every run holds phases, when each phase of the run
                  started and ended, written by flow.sh begin, design-session, prompt, seats, round and record
   design.md      the design, written by the design session of a run from an issue;
                  issue.sh design posts it on the run's issue, and refuses a design with no `## Files` line, a
@@ -358,8 +360,10 @@ work-reports/2026-09-19-1346-a1b2c3d/
   decisions.md   the design decisions seat a judged at the finish, or `None.`
   figures/       the figures of those decisions: <name>.html, written by seat a, and <name>.png, drawn from it by
                  flow.sh decisions
-  decisions.json the decision issues flow.sh decisions filed, each with the figures it is missing, so that a second run
-                 files none twice, [] once a decisions: pr run put ## Run decisions into the pull request body
+  decisions.json filed, the decision issues flow.sh decisions filed, each with the figures it is missing, so that a
+                 second run files none twice, and complete, true once every decision is delivered: each one filed and
+                 listed in the pull request body, or with decisions: pr written there under ## Run decisions, with
+                 filed empty
   review/        one file per review round, the reply to each, and the evidence files
     task-1-evidence.md          the evidence of task 1, and `task-<k>-` for each task of the plan
     task-1-round-1-a.md         what seat a proved in round 1 of task 1, and `-b` for seat b at `high`
@@ -479,13 +483,13 @@ Workflow runs these from the plugin's `scripts/`:
 - [proposals.ts](../../scripts/proposals.ts): commits one file on a `<prefix>/<stamp>` branch in a `propose-*` worktree, pushes it and opens the pull request, for `proposal.sh open` of `settings` and `include.sh share`
 - [settings.sh](../../scripts/settings.sh): reads the repository's settings from origin's default branch and prints them with the line a skill prints, the model and effort the level gives the design session, the design reviewer, the implementation session, the review seats and the planner of plan-issues, each with the model and effort to fall back to when that agent cannot start, and the runner, `agy` or `claude`, of each agent that can run on `agy`
 - [settings.ts](../../scripts/settings.ts): the code `settings.sh` runs
-- [flow.sh](../../scripts/flow.sh): makes the run's work directory and reads it back, with the state of the working tree and the next step of the run, reports a scope's round, cap, open findings and the seat and evidence files of its next round, runs a review seat's probe in a git worktree beside the run's, at a snapshot of the working tree, runs every probe of a round again and writes the draft of the round, writes the round file from the draft and the main session's judgement, or its own for a round with nothing to judge, lints a review file, writes `changes.diff`, the pull request head, the `Phase:` lines and the `Level:` line into `log.md`, records when each phase of the run starts and ends, writes the prompt of each sub-agent call, records the design session's runner, draws the figures of `decisions.md`, files its decision issues and lists them in the pull request body, or writes them into the body under `## Run decisions`, records a run that stopped with no pull request in `IMPOSSIBLE.md`, and merges an express run's pull request once its checks pass, for `ex-workflow`
+- [flow.sh](../../scripts/flow.sh): makes the run's work directory and reads it back, with the state of the working tree and the next step of the run, reports a scope's round, cap, open findings and the seat and evidence files of its next round, runs a review seat's probe in a git worktree beside the run's, at a snapshot of the working tree, runs every probe of a round again and writes the draft of the round, writes the round file from the draft and the main session's judgement, or its own for a round with nothing to judge, lints a review file, writes `changes.diff`, the pull request head, the `Phase:` lines and the `Level:` line into `log.md`, records when each phase of the run starts and ends, writes the prompt of each sub-agent call, records the design session's runner, looks up the run's pull request and records its number, draws the figures of `decisions.md`, files its decision issues and lists them in the pull request body, or writes them into the body under `## Run decisions`, records a run that stopped with no pull request in `IMPOSSIBLE.md`, and merges an express run's pull request once its checks pass, for `ex-workflow`
 - [pr-merge.ts](../../scripts/pr-merge.ts): waits for the checks on a pull request and merges it with the first method the repository allows, for `flow.sh merge`
 - [flow.ts](../../scripts/flow.ts): the command line of `flow.sh`, its subcommands, their arguments and the help text. The agent table of the levels, which holds the agents and the seats of each level, lives in `pure/agent-table.ts`, which `settings.ts` reads through `pure/settings-show.ts`
 - [flow-run.ts](../../scripts/flow-run.ts): the run's work directory and `run.json`, for `flow.sh begin`, `status`, `design-session`, `record` and `impossible`
 - [flow-prompts.ts](../../scripts/flow-prompts.ts): the prompt of each sub-agent call, for `flow.sh prompt` and `seats`
 - [flow-review.ts](../../scripts/flow-review.ts): the review rounds and the checks on the files a session writes, for `flow.sh find`, `mentions`, `lint`, `verify` and `round`
-- [flow-finish.ts](../../scripts/flow-finish.ts): the decision issues and the merge of the pull request, for `flow.sh decisions` and `merge`
+- [flow-finish.ts](../../scripts/flow-finish.ts): the record of the run's pull request, the decision issues and the merge, for `flow.sh pull-request`, `decisions` and `merge`
 - [decision-figures.ts](../../scripts/decision-figures.ts): draws the figures of the decisions and publishes a decision with them, or without those that cannot be made, for `flow-finish.ts`, and draws one figure for the `add-image` of `explain-decision`
 - [browser.ts](../../scripts/browser.ts): finds Google Chrome or Chromium and turns a page into a picture, for this skill and `explain-decision`
 - [temporary.ts](../../scripts/temporary.ts): a temporary directory that is removed after its use, for the same two

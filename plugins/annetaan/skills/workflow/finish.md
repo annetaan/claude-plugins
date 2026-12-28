@@ -66,11 +66,21 @@ gh pr create --base <base> --title "..." --body-file log.md --assignee @me \
 - **Give every portrait shot, taller than it is wide, a width of 300px**, because at full width a phone screen fills the page. After the upload, since gh replaces no `src` of an `<img>`, write the body that `gh pr view <number> --json body --jq .body` prints to `<WORKDIR>/body.md`, with each portrait `![<alt>](<uploaded URL>)` turned into `<img width="300" alt="<alt>" src="<uploaded URL>">` and nothing else changed, and run `gh pr edit <number> --body-file <WORKDIR>/body.md`.
 - A screenshot still missing from the body after `gh pr edit <number> --attach` goes into the final message, with its path and the pull request URL.
 
-When the push fails, quote the error and go to the entry's ending, as the entry's file says. The branch and its commits stay in `<WT>`. When `gh pr create` exits non-zero, run `gh pr view <branch> --json url` first. If a pull request exists (a failed upload still creates one), carry on with its URL and the reattach step above. If none exists, quote the error and go to the entry's ending, as for a failed push. Otherwise go to **The decisions** with the pull request, then carry its URL into the entry's ending.
+When the push fails, quote the error and go to the entry's ending, as the entry's file says. The branch and its commits stay in `<WT>`.
+
+After `gh pr create`, whatever its exit code, because a failed upload still creates the pull request, look it up and record it:
+
+```bash
+<plugin>/scripts/flow.sh pull-request <WT>
+```
+
+- **`ok`**: `number` is `<m>`. When `gh pr create` exited non-zero, take the reattach step above. Then go to **The decisions**, and carry `url` into the entry's ending.
+- **`no-pull-request`**: quote `message` and the error of `gh pr create`, and go to the entry's ending, as for a failed push.
+- **`gh`**: run it once more. On a second `gh`, when `gh pr create` exited 0, quote `message` and carry on as on `ok` with the URL it printed, whose last part is `<m>`. When it exited non-zero, end as on `no-pull-request`.
 
 ## The decisions
 
-It runs when `decisions` of `flow.sh status <WT>` is not null. In mode `ask` it is null, because the user approved or rejected the decisions during review: `flow.sh prompt <WT> decisions` and `flow.sh decisions` exit 1, and the entry's ending follows the pull request. It runs once the pull request exists, with `<m>` as its number, the number at the end of its URL. Seat a reads the whole change and names the design decisions in technology, infrastructure, database or delivery that the run made on its own, leaving out one that applies once and has no lasting effect, and each open question it answered, and `flow.sh decisions` files each one as an issue labelled `decision`, or under `pr` writes each one in full into the pull request body under `## Run decisions` and files no issue. **Nothing here holds the pull request back or counts as a failed step of the finish.** A non-zero exit of `flow.sh decisions` is quoted for the entry's ending like a stop, and does not stop the run, because the pull request already exists.
+It runs when `decisions` of `flow.sh status <WT>` is not null. In mode `ask` it is null, because the user approved or rejected the decisions during review: `flow.sh prompt <WT> decisions` and `flow.sh decisions` exit 1, and the entry's ending follows the pull request. It runs once the pull request exists, with `<m>` as its number. Seat a reads the whole change and names the design decisions in technology, infrastructure, database or delivery that the run made on its own, leaving out one that applies once and has no lasting effect, and each open question it answered, and `flow.sh decisions` files each one as an issue labelled `decision`, or under `pr` writes each one in full into the pull request body under `## Run decisions` and files no issue. **Nothing here holds the pull request back or counts as a failed step of the finish.** A non-zero exit of `flow.sh decisions` is quoted for the entry's ending like a stop, and does not stop the run, because the pull request already exists.
 
 Seat a of the review is still alive, at every level, and this is its last turn.
 
@@ -88,5 +98,5 @@ Seat a of the review is still alive, at every level, and this is its last turn.
    ```
 
    - **`ok`**: keep `filed` under `issue`, or `reported`, the entries the body now carries, under `pr`, for the entry's ending. Each holds `missing`, the figures its text stands without, each with its `figure` and `why`. **A missing figure is no failed step**: the decision is filed, and nothing is run again for it. An empty `filed` or `reported` means the run made no decision to report.
-   - **`malformed`**: `SendMessage` the seat one line that forwards `message` and names `<WORKDIR>/decisions.md`, and run step 2 once more when it reports.
+   - **`malformed`**: `SendMessage` the seat one line that forwards `message` and names `<WORKDIR>/decisions.md`, and run step 2 once more when it reports. With no seat a left, take step 1 again instead, then step 2: nothing is filed yet, because the lint runs before any `gh` call.
    - **`malformed` a second time, `no-decisions`, `gh` or `no-run`**: keep `message` for the entry's ending, and go on.
