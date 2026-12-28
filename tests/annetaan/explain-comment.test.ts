@@ -41,21 +41,22 @@ const issue = (number: number, ...comments: readonly string[]): DecisionIssue =>
 
 const by = { plugin: "0.175.0", explanation: 1 };
 
-test("the first line says what the verdict means, after the marker", () => {
-  const close = commentOf(7, { verdict: "close", line: "Easy to undo." }, by);
-  assert.equal(close.split("\n")[0], "**[explain-decision]** Safe to close: Easy to undo.");
-  const look = commentOf(7, { verdict: "look", line: "It deletes data." }, by);
-  assert.equal(look.split("\n")[0], "**[explain-decision]** Please look: It deletes data.");
-  assert.ok(look.startsWith(EXPLANATION));
-});
+const answer = {
+  choice: "It keeps the old file, because it is easy to undo.",
+  alternative: "Deleting it would leave less to read.",
+};
 
-test("a comment ends with the version of the plugin and of the explanation, which is read back", () => {
-  const answer = { verdict: "close", line: "Easy to undo." } as const;
+test("a comment is the marker, the choice, the alternative, the picture and the version, and no other word", () => {
   const text = commentOf(7, answer, by);
   assert.equal(
     text,
-    "**[explain-decision]** Safe to close: Easy to undo.\n\n![Picture explanation of issue 7](./explanation.png)\n\nannetaan 0.175.0 / explain-decision 1\n",
+    "**[explain-decision]** It keeps the old file, because it is easy to undo.\n\nDeleting it would leave less to read.\n\n![Picture explanation of issue 7](./explanation.png)\n\nannetaan 0.175.0 / explain-decision 1\n",
   );
+  assert.ok(text.startsWith(EXPLANATION));
+});
+
+test("the version of the explanation is read back from the last line of its comment", () => {
+  const text = commentOf(7, answer, by);
   assert.equal(writtenVersionOf(text), 1);
   assert.equal(writtenVersionOf(text.replaceAll("\n", "\r\n")), 1);
   const local = commentOf(7, answer, { plugin: "0.175.0 (working tree)", explanation: 12 });
@@ -63,29 +64,38 @@ test("a comment ends with the version of the plugin and of the explanation, whic
   assert.equal(writtenVersionOf(local), 12);
 });
 
-test("a version in the reason of a comment is not the version of the explanation", () => {
-  const line = "annetaan 0.175.0 / explain-decision 9";
-  const text = commentOf(7, { verdict: "close", line }, by);
-  assert.equal(writtenVersionOf(text), 1);
-  assert.equal(writtenVersionOf(text.slice(0, text.lastIndexOf("\nannetaan"))), null);
-  assert.equal(writtenVersionOf(`${EXPLANATION} Safe to close: ${line}`), null);
+test("a version in either sentence of a comment is not the version of the explanation", () => {
+  const named = "annetaan 0.175.0 / explain-decision 9";
+  for (const sentences of [
+    { ...answer, choice: named },
+    { ...answer, alternative: named },
+  ]) {
+    const text = commentOf(7, sentences, by);
+    assert.ok(text.includes(named));
+    assert.equal(writtenVersionOf(text), 1);
+    assert.equal(writtenVersionOf(text.slice(0, text.lastIndexOf("\nannetaan"))), null);
+  }
 });
 
-test("an @ in the line notifies nobody", () => {
-  const text = commentOf(7, { verdict: "look", line: "Ask @octocat and @o/team." }, by);
+test("an @ in either sentence notifies nobody", () => {
+  const text = commentOf(
+    7,
+    { choice: "Ask @octocat and @o/team.", alternative: "Ask @hubot and @o/all." },
+    by,
+  );
   assert.ok(text.includes("@\u200boctocat and @\u200bo/team"));
+  assert.ok(text.includes("@\u200bhubot and @\u200bo/all"));
   assert.doesNotMatch(text, /@\w/u);
 });
 
-test("answerOf puts the line of the structured output on one line", () => {
-  assert.deepEqual(answerOf({ verdict: "close", line: " a\n\n# b " }), {
-    verdict: "close",
-    line: "a # b",
+test("answerOf puts each sentence of the structured output on one line", () => {
+  assert.deepEqual(answerOf({ choice: " a\n\n# b ", alternative: "c\r\n d\n" }), {
+    choice: "a # b",
+    alternative: "c d",
   });
 });
 
 test("structuredOf takes the structured output, and is null without one", () => {
-  const answer = { verdict: "close", line: "a" };
   assert.deepEqual(structuredOf(JSON.stringify({ structured_output: answer })), answer);
   assert.equal(structuredOf(JSON.stringify({ is_error: true })), null);
   assert.equal(structuredOf("no JSON"), null);
@@ -100,8 +110,8 @@ test("refusalOf takes what claude said instead of an answer", () => {
 const PRESENT = 2;
 const image = "![x](https://github.com/user-attachments/assets/1)";
 const explanation = (version: number | null): string =>
-  `${EXPLANATION} Safe to close: a\n\n${image}${version === null ? "" : `\n\nannetaan 0.175.0 / explain-decision ${version}`}`;
-const unposted = `${EXPLANATION} Safe to close: a\n\n![x](./explanation.png)\n\nannetaan 0.175.0 / explain-decision 2`;
+  `${EXPLANATION} a\n\nb\n\n${image}${version === null ? "" : `\n\nannetaan 0.175.0 / explain-decision ${version}`}`;
+const unposted = `${EXPLANATION} a\n\nb\n\n![x](./explanation.png)\n\nannetaan 0.175.0 / explain-decision 2`;
 const open = [
   issue(9),
   issue(8, explanation(2)),
@@ -183,7 +193,7 @@ test("the leftovers are the user's other explanations beside their own last curr
   assert.deepEqual(ids({ kind: "issue", number: 3 }), []);
 });
 
-const PINNED = { version: 3, fingerprint: "dc4c7a53cc1457cb" };
+const PINNED = { version: 4, fingerprint: "7803e42602707859" };
 
 test("the version of the explanations goes with the instructions they are written from", () => {
   const instructions = [
@@ -289,6 +299,49 @@ test("part 1 gives the background, and part 5 the behaviour before and after and
   }
 });
 
+test("the prompt has the strongest alternative found before the page is written, and part 6 name it", () => {
+  const prompt = promptFor({ pullRequest: true, sourceIssues: [5] });
+  const search = prompt.slice(
+    prompt.indexOf("\nThen, still before you write, find the strongest alternative."),
+    prompt.indexOf("\nWrite the page to "),
+  );
+  for (const said of [
+    "Work out from the material and the code what you would choose yourself if nothing had been decided yet.",
+    "Do not grade the reasons the decision gives for itself.",
+    "A rule or a document that the pull request of this decision wrote is no support for the decision",
+    "also when the decision does not list it",
+    "there is none: do not make one up",
+    "write nowhere what you would choose",
+  ]) {
+    assert.ok(search.includes(said), said);
+  }
+  const sixth = partLines()[5] ?? "";
+  for (const said of [
+    "The strongest alternative is one of them and is named as such",
+    "when the decision does not list it, the page says so",
+    "When there is no serious alternative, the page says that instead.",
+  ]) {
+    assert.ok(sixth.includes(said), said);
+  }
+});
+
+test("both prompts ask for the choice and the alternative, and forbid a judgement of the decision", () => {
+  for (const prompt of [
+    promptFor({ pullRequest: true, sourceIssues: [5] }),
+    shorteningPromptFor(9120),
+  ]) {
+    const asked = prompt.slice(prompt.indexOf("\nThen answer with choice and alternative, "));
+    for (const said of [
+      "choice says what was chosen and the main reason for it.",
+      "alternative names the strongest alternative, the same one as part 6 of the page",
+      "When part 6 says that there is no serious alternative, alternative says so too.",
+      "Neither these sentences nor the page say whether the decision is right, safe or better left as it is",
+    ]) {
+      assert.ok(asked.includes(said), said);
+    }
+  }
+});
+
 test("the prompt names exactly the files that exist, and says which material there is none of", () => {
   const DECISION = "material/decision-issue.md";
   const PULL = "material/pull-request.md";
@@ -365,7 +418,7 @@ test("the prompt names each way of writing that breaks the picture as one not to
   ];
   const rules = prompt.slice(
     prompt.indexOf("Use none of them:"),
-    prompt.indexOf("Then answer with verdict"),
+    prompt.indexOf("Then answer with choice and alternative"),
   );
   for (const way of ways) {
     assert.ok(rules.includes(way), way);
@@ -382,7 +435,7 @@ test("the shortening prompt says how much to cut and what to keep, and holds the
     "holds 8000 at most",
     "more than the 1120 pixels",
     "Keep it in the language it is written in",
-    "Keep all seven parts, in their order, each with its heading and its drawings",
+    "Keep all seven parts, in their order, each with its heading and its drawings, and in part 6 the strongest alternative, or that there is none.",
     "16px or more",
     "nothing is clipped",
     "under material/ and repository/",
@@ -390,6 +443,6 @@ test("the shortening prompt says how much to cut and what to keep, and holds the
     assert.ok(own.includes(said), said);
   }
   const rules = first.slice(first.indexOf("Build the drawings so that"));
-  assert.match(rules, /Use none of them:\n- [\s\S]*\nThen answer with verdict and line\./u);
+  assert.match(rules, /Use none of them:\n- [\s\S]*\nThen answer with choice and alternative, /u);
   assert.ok(shortening.endsWith(`\n\n${rules}`));
 });
