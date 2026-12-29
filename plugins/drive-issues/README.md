@@ -1,8 +1,8 @@
 # drive-issues
 
-Keeps runs going on a repository's open issues, from Annetaan Inc., packaged as one plugin. A drive orders the open
-issues, starts the skill you registered on each issue that nothing blocks, and hands a run that stopped back to you on
-its issue. The skill that carries an issue is yours to choose:
+Keeps runs going on a repository's open issues, from Annetaan Inc., packaged as one plugin. A drive takes the issues you
+marked with [the label `auto`](#the-label-auto), orders them, starts the skill you registered on each one that nothing
+blocks, and hands a run that stopped back to you on its issue. It starts no other issue. The skill that carries an issue is yours to choose:
 [What a skill must do for the drive to run it](#what-a-skill-must-do-for-the-drive-to-run-it) says what it takes. When
 you use the annetaan plugin, read [Using it with annetaan](#using-it-with-annetaan) too.
 
@@ -17,8 +17,9 @@ Install it once. To keep up, run `claude plugin marketplace update annetaan` and
 
 ## What it needs
 
-The plugin needs `git`, `gh` logged in with access to edit the repository's issues and labels, the `claude` command on
-your `PATH`, and Bun or Node.js 24 or later. Without either runtime, a script stops with
+The plugin needs `git`, `gh` logged in with an account that has write access to the repository, the `claude` command on
+your `PATH`, and Bun or Node.js 24 or later. [drive](#drive) and [deps](#deps) ask GitHub which authors have write
+access before they start or judge anything, and only an account that has it itself gets an answer. Without either runtime, a script stops with
 `drive-issues: needs Bun, or Node.js 24 or later`.
 
 [drive](#drive) also needs Herdr.app, with its command `herdr-app` and herdr-core's `hc` on `PATH`. [deps](#deps) runs
@@ -39,7 +40,10 @@ when nothing can start. Run it from a Claude Code session inside a Herdr.app spa
 Claude app does not list it. It prints its reports in its tab, in English. From a phone, the `drive-dashboard` issue on
 GitHub shows what goes on.
 
-When an issue changed since deps last judged it, or carries no label of the [skills](#the-settings-file) when there are
+The drive starts only the issues a person marked with [the label `auto`](#the-label-auto), and the planned parts of such
+an issue. What this section says of an issue it can start is said of those.
+
+When such an issue changed since deps last judged it, or carries no label of the [skills](#the-settings-file) when there are
 two or more, the drive starts `/drive-issues:deps` in a tab, so that the blocked-by relationships and the records are
 current, and picks nothing until that run of deps has ended. When deps fails to judge an issue, the drive first starts
 what else is ready, then tries deps once more. After 2 failed tries on one text it leaves that issue to you and goes on
@@ -54,7 +58,7 @@ closed, labelled `ask` or `doing`, or assigned to anybody but you and a silent m
 writes nothing on it and starts nothing there. An issue you took by hand meanwhile carries `doing`, and the drive leaves
 it to you as it is. When your account was taken off the issue meanwhile, the drive writes nothing more on it. Then it
 starts up to `runs` runs at once, two by default, each in a tab of its own with Remote Control named `<space>: #<n>`:
-the skill of the issue, called with the issue, also for one labelled `planned`. It picks only issues that no open issue
+the skill of the issue, called with the issue, also for one labelled `planned`. It picks only marked issues that no open issue
 blocks, and leaves alone an issue labelled `doing`. Work already begun goes first: its own runs to take up again, then a
 silent machine's issues, then the rest. Within each of these the issue that the most open issues wait for, directly or
 through others, goes first. Equal ones go by the fewest others that can start now and are likely to conflict with them,
@@ -89,7 +93,7 @@ the records are predictions, a run can change more than its design named, and tw
 Each run starts with your own settings and permissions.
 
 An issue that no drive runs can keep others from starting that way, such as one labelled `doing`, one you assigned by
-hand, or one labelled `ask` that also carries `doing`, or `driving` and an assignee. While the drive has room for a run,
+hand, with `auto` or without, or one labelled `ask` that also carries `doing`, or `driving` and an assignee. While the drive has room for a run,
 it names each such issue in its report, also while other runs go on: its labels, who is assigned, how many issues it
 holds back and which, and what you can do about it or whom it waits on. It says so once, and again when that changes.
 
@@ -99,7 +103,7 @@ waits for, a run of this drive or of another member's. While deps runs, no run s
 that the drive waits for it. It says each once too, and again when the issues or the runs change.
 
 A run the drive started may find that its issue holds parts that can run in parallel. It may then cut the issue into
-issues labelled `planned`, without asking you: starting the drive is your consent. The issue stays open and blocked by
+issues labelled `planned`, without asking you: `auto` on the issue is your consent for its parts too. The issue stays open and blocked by
 those issues, which are its sub-issues. The drive starts them like any other issue, and once all are merged it starts
 the first one again: that run builds what is left, or closes the issue when nothing is. An issue is cut once.
 
@@ -118,7 +122,8 @@ and closes the tab, leaving draft pull requests and branches as they are. Answer
 it back to the drives. You can also resume the run in its session or a new one. It then merges nothing by itself,
 because its drive no longer holds the issue: the pull request stays open, and you merge it. When nothing can start, the
 drive prints a digest: the pull requests merged in the last 24 hours and what waits on you, then goes on ticking. It
-says that nothing waits on you only when no issue holds back others that way either.
+says that nothing waits on you only when no issue holds back others that way either, and none lacks `auto` or is kept
+out for its author.
 
 To end the drive, run `/drive-issues:drive stop` in any Claude Code session of the clone. From then on it starts neither a
 run nor deps. It sees its runs through, closing, handing back and cleaning up as always, and ends by itself once none
@@ -146,7 +151,8 @@ A drive from a working tree never moves: close it and start it from an installed
 version.
 
 The drive keeps one open issue labelled `drive-dashboard`, which shows how many issues are ready and not started, what
-is in progress, under `Waiting to start` which issues wait only for a run, or that deps runs, both only while some drive
+is in progress, under `Waiting to start` how many open issues carry no `auto` and which marked ones no drive starts for
+their author, which issues wait only for a run, or that deps runs, both only while some drive
 has room, and which ready issues need a skill that a running drive lacks, which issues that no drive runs hold back
 others by a likely conflict, the one that holds back the most first and also while no drive has room, what waits on you,
 the pull requests merged in the last 24 hours, and under `Drives` the plugin version of each member's drive: `unknown`
@@ -163,14 +169,14 @@ lowest number stays and the drive closes the others.
 Closing a run's tab by hand gives its issue back: the drive takes your account and `driving` off it, and when you took
 the issue by hand meanwhile, it only closes the tab. When GitHub does not take that edit, the drive tries it again at
 its next tick. Closing the drive's tab ends its runs too, at once: to let them finish, stop the drive instead. A drive
-started again takes over the open issues assigned to your account and labelled `driving`, and leaves work you started by
-hand alone.
+started again takes over the open issues assigned to your account and labelled `driving` that are still marked, and
+leaves work you started by hand alone.
 
 You can take an issue a drive runs: label it `doing` and assign yourself. `doing` outranks `driving`. The drive that
 runs it closes its tab at its next tick, within about 2 minutes, and leaves the issue to you, assigned to you and
 labelled `doing`, and every tick takes `driving` off an issue that carries `doing`. The run's worktree, branch and pull
 request stay, for you to use or to remove. When the run was about to merge, it reads the issue first and merges nothing
-once the issue is yours. No drive starts such an issue. To give it back, take your account and `doing` off it.
+once the issue is yours. No drive starts such an issue. To give it back, take your account and `doing` off it, and leave `auto` on.
 
 While a run goes on, the drive keeps its issue's labels right: it puts `driving` back when it is missing, and takes off
 an `ask` that another machine's drive added in a return that came too late. An `ask` you add stays.
@@ -202,8 +208,8 @@ that program or close the tab first.
 One drive runs per clone. Run the skill again to see it, or with `runs=<n>` to change how many runs go at once and
 `keep=<n>` to change how much of the 7-day window it keeps for you.
 
-What it needs: Herdr.app with `herdr-app` and `hc`, gh logged in with a GitHub account that can assign issues, edit
-labels and comment, and the machine awake and online while it runs.
+What it needs: Herdr.app with `herdr-app` and `hc`, gh logged in with a GitHub account that has write access to the
+repository, and the machine awake and online while it runs.
 
 ```
 /drive-issues:drive runs=3 keep=20
@@ -222,10 +228,37 @@ A drive that runs already keeps its number until you give it `runs=<n>`: a chang
 value that is not a whole number from 1, or the line given twice, stops the skill before it opens a drive, also with
 `runs=<n>`, and stops nothing else.
 
+#### The label auto
+
+`auto` on an open issue is a person's consent that a drive may start it. A drive starts an issue, and [deps](#deps)
+judges it, only when both of these hold, and no setting turns either off:
+
+- **The issue is marked.** It carries `auto`, in any letter case. An issue labelled `planned` whose parent in the same
+  repository carries `auto` counts as marked too, so the parts a run cuts its issue into need no `auto` of their own.
+  Any other sub-issue needs its own.
+- **Its author has write access to the repository**, as write, maintain or admin. The author is the account that filed
+  the issue, not the one that added `auto`. A bot, an app and an account that is gone count as having none. To have the
+  issue of somebody else done, read it and file an issue of your own.
+
+A drive creates the label when the repository lacks it, and no drive and no run of deps ever puts it on an issue. Until
+you mark the first issue, a drive starts nothing. Its report and the `drive-dashboard` issue tell how many open issues
+carry no `auto`, and name each marked one that its author keeps out.
+
+Taking `auto` off ends no run: one that goes on the issue goes on to its merge. Take the issue by hand with `doing`, or
+close the run's tab, to end it. Afterwards no drive starts the issue, not even one that was started again or takes over
+from a silent machine, until you put `auto` back.
+
+**Never set `auto` in an issue template.** Every issue filed from that template would then carry it with nobody having
+read the issue.
+
+The two conditions cover who filed the issue and who marked it, not its comments. A run also reads the comments on its
+issue, whoever wrote them, so read them before you add `auto`.
+
 ### deps
 
-`/drive-issues:deps` ([details](skills/deps/SKILL.md)) keeps the blocked-by relationships between your open issues
-true to what each one needs merged first, and records the files each one changes. One command does it all. It starts a
+`/drive-issues:deps` ([details](skills/deps/SKILL.md)) keeps the blocked-by relationships between the open issues
+you marked with [`auto`](#the-label-auto) true to what each one needs merged first, and records the files each one
+changes. One command does it all. It starts a
 judge, a Claude session of its own on opus, that reads each issue whose text changed since its last judgement, and the
 code at origin's default branch. The command checks the answer, such as that each section the judge names is in the
 file, and sends what is wrong back once. It records what the judge found in one
@@ -260,13 +293,16 @@ run that finds the lock held stops, naming who holds it and when it lapses, and 
 when it ends; the lock of a run whose machine stopped lapses 10 minutes after its last refresh. The judge gets 8
 minutes: one that takes longer counts as failed, and the issues it was asked about stay unjudged.
 
-It judges every open issue except those labelled `decision` or `ask` and the dashboards (its own `deps-dashboard`, and
-the `drive-dashboard` and the `queue-dashboard` of [drive](#drive)). An issue labelled `planned` is judged as any
-other. To hold an issue back, block it by an issue labelled `ask`, which the skill creates when the repository lacks it,
+It judges the open issues a drive may start, those that [`auto` and their author](#the-label-auto) let in, except the
+ones labelled `decision` or `ask` and the dashboards (its own `deps-dashboard`, and the `drive-dashboard` and the
+`queue-dashboard` of [drive](#drive)). It gives any other issue no record, no label and no new edge. An edge it drew
+stays while one of the two issues is left out only for its missing `auto` or its author, also when the other one is
+judged again. So an issue goes on waiting for one it needs. To hold an issue back, block it by an issue labelled `ask`, which the skill creates when the repository lacks it,
 and close that issue once you have answered it. It removes only the edges it drew itself, and keeps off an edge you
-removed until the title or body of either issue changes, also when it judges one of them again only for its label.
+removed. Such an edge can come back once either issue is judged for a changed title or body. It stays off when that issue
+is judged only for its label, or when the other one is left out only for its missing `auto` or its author.
 
-To leave issues out by label, set `exclude-labels` with [settings](#settings), a line in the front matter of the
+To leave issues out by label although they carry `auto`, set `exclude-labels` with [settings](#settings), a line in the front matter of the
 [settings file](#the-settings-file). It is read from the default branch only, and a value
 that is not a list of label names stops the run before anything is written:
 
@@ -283,7 +319,7 @@ checked as `exclude-labels` is:
 settled-files: [package-lock.json, packages/*/version.json]
 ```
 
-What it needs: gh logged in, with access to edit the repository's issues and labels, and the `claude` command on your
+What it needs: gh logged in with an account that has write access to the repository, and the `claude` command on your
 `PATH`.
 
 ```
@@ -345,15 +381,15 @@ skills:
 An issue that carries the label gets the `skill`, `<plugin>:<skill>` of a plugin or the `<skill>` of the repository or of
 the user. `for` says in one line which issues the skill is for, and exactly one entry has `default: true`. A label has
 1 to 50 characters, with no comma and no double quote, stands once in any letter case, and is neither in `exclude-labels`
-nor one that drive-issues or a skill it runs uses: `doing`, `driving`, `ask`, `decision`, `planned`, `deps-dashboard`,
-`drive-dashboard` and `queue-dashboard`.
+nor one that drive-issues or a skill it runs uses: `auto`, `doing`, `driving`, `ask`, `decision`, `planned`,
+`deps-dashboard`, `drive-dashboard` and `queue-dashboard`.
 
 The other three keys may be left out:
 
 | Key | What it sets | Without it |
 | --- | --- | --- |
 | `runs` | how many runs a new drive starts at once, a whole number from 1 ([drive](#drive)) | 2 |
-| `exclude-labels` | the labels of issues to leave out ([deps](#deps)) | none |
+| `exclude-labels` | the labels of issues to leave out although they carry `auto`, which it cannot name itself ([deps](#deps)) | none |
 | `settled-files` | the files whose conflicts the repository settles without a person, so that they count as no conflict between two issues ([deps](#deps)) | none |
 
 A key of any other name is left alone.
@@ -382,6 +418,8 @@ meet on GitHub alone:
   drive's: the drive ends it, and this read asks nothing of it.
 - **A pull request may come into conflict at any time before its merge.** The run settles the conflict or stops. How it
   settles one, and how often it tries, is the skill's own. After a conflict it reads the issue again before it merges.
+- **`auto` is a person's consent.** The drive starts only the issues [it lets in](#the-label-auto). A run never adds
+  `auto`, neither to its issue nor to one it files. The parts it cuts its issue into need none.
 - **`doing` means a person took the issue.** The drive never starts such an issue, and ends its own run on one.
 - **`ask` means the issue waits for a person.** The drive never starts an issue that carries it.
 - **`decision` marks an issue that only records a choice for a person to look at.** A run may file such issues. The drive
@@ -467,6 +505,7 @@ The labels:
 | --- | --- |
 | `driving` | A drive of the drive-issues plugin runs this issue. It adds and removes this label. |
 | `ask` | A decision only you can make. The issues it blocks wait until you close it. |
+| `auto` | A drive of the drive-issues plugin may start this issue. Only a person adds this label. |
 | `drive-dashboard` | The issue that shows what the drives do and what waits on you ([drive](#drive)). |
 | `queue-dashboard` | The issue that lists what is ready and not started ([drive](#drive)). |
 | `deps-dashboard` | The issue that shows what the last run of deps found, and holds its lock ([deps](#deps)). |
@@ -517,7 +556,8 @@ slot until it can.
 
 Who holds an issue shows on the issue itself: its assignee and `driving`. A machine whose comment has not changed for 15
 minutes is silent, and another drive takes over the issues assigned to its account and labelled `driving`, whatever the
-comment shows, but never an issue labelled `doing`, which a member took up by hand. It announces each takeover first, as
+comment shows, but never an issue labelled `doing`, which a member took up by hand, nor one that
+[`auto`](#the-label-auto) no longer lets in. It announces each takeover first, as
 `Taking over: #<n> from <login>` in its own comment, and drops it, writing nothing on the issue, when the silent machine
 came back or began to give the issue back meanwhile, or the issue was closed, labelled `ask`, assigned to another login
 or taken by hand by a person. When the silent machine comes back, it closes the tabs of the issues it no longer holds or

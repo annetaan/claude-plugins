@@ -49,6 +49,7 @@ const recordOf = (spec: Spec): DepsRecord => ({
 const issue = (number: number, spec: Spec = {}): GraphIssue => ({
   number,
   inSet: spec.inSet ?? !(spec.hold ?? false),
+  orderable: !(spec.hold ?? false),
   hold: spec.hold ?? false,
   record: spec.record === false || spec.hold === true ? null : recordOf(spec),
   designed: spec.designed ?? null,
@@ -208,17 +209,21 @@ test("an edge deps set that is gone from GitHub is kept off until either issue i
       [1, recordOf({ needs: [2], keptOff: [2] })],
       [2, recordOf({})],
     ]);
-    const merged = mergeJudgement(records, {
-      issues: [
-        {
-          number: judged,
-          fingerprint,
-          files: [],
-          needs: judged === 1 ? [{ number: 2, why: "still" }] : [],
-          neededBy: judged === 2 ? [{ number: 1, why: "still" }] : [],
-        },
-      ],
-    });
+    const merged = mergeJudgement(
+      records,
+      {
+        issues: [
+          {
+            number: judged,
+            fingerprint,
+            files: [],
+            needs: judged === 1 ? [{ number: 2, why: "still" }] : [],
+            neededBy: judged === 2 ? [{ number: 1, why: "still" }] : [],
+          },
+        ],
+      },
+      new Set(),
+    );
     const plan = ok(
       derive(
         [1, 2].map((n) => ({ ...issue(n), record: merged.get(n) ?? null })),
@@ -263,6 +268,21 @@ test("an edge deps set to an issue that now carries an excluded label is removed
   );
 });
 
+test("an edge deps drew stays, still owned, while one of its issues is unmarked", () => {
+  const needing = { needs: [2], owned: [2] };
+  for (const issues of [
+    [issue(1, needing), issue(2, { inSet: false })],
+    [issue(1, { ...needing, inSet: false }), issue(2)],
+  ]) {
+    const plan = ok(derive(issues, [edge(1, 2)]));
+    assert.deepEqual([plan.added, plan.removed], [[], []]);
+    assert.deepEqual(plan.records.find(({ number }) => number === 1)?.owned, [2]);
+  }
+  const held = ok(derive([issue(1, needing), issue(2, { hold: true })], [edge(1, 2)]));
+  assert.deepEqual(held.removed, [{ blocked: 1, by: 2, why: "out of the set" }]);
+  assert.deepEqual(held.records.find(({ number }) => number === 1)?.owned, []);
+});
+
 test("a judgement replaces the needs of every pair with the judged issue on one side, and keeps the others", () => {
   const needs = (...numbers: readonly number[]): readonly Need[] =>
     numbers.map((number) => ({ number, why: `needs #${number}` }));
@@ -272,21 +292,52 @@ test("a judgement replaces the needs of every pair with the judged issue on one 
     [3, { ...recordOf({}), needs: needs(4) }],
     [4, recordOf({})],
   ]);
-  const merged = mergeJudgement(records, {
-    issues: [
-      {
-        number: 3,
-        fingerprint: "e".repeat(64),
-        files: wide("x.ts"),
-        needs: [],
-        neededBy: [{ number: 4, why: "4 uses 3" }],
-      },
-    ],
-  });
+  const merged = mergeJudgement(
+    records,
+    {
+      issues: [
+        {
+          number: 3,
+          fingerprint: "e".repeat(64),
+          files: wide("x.ts"),
+          needs: [],
+          neededBy: [{ number: 4, why: "4 uses 3" }],
+        },
+      ],
+    },
+    new Set(),
+  );
   const numbers = (n: number) => merged.get(n)?.needs.map((need) => need.number);
   assert.deepEqual([numbers(1), numbers(2), numbers(3), numbers(4)], [[2], [], [], [3]]);
   assert.deepEqual(merged.get(3)?.files, wide("x.ts"));
   assert.equal(merged.get(3)?.fingerprint, "e".repeat(64));
+});
+
+test("a judgement keeps the needs and the kept-off edges of a pair whose other issue the judge did not see", () => {
+  const need = (number: number): Need => ({ number, why: `needs #${number}` });
+  const merge = (judged: number, unseen: readonly number[]) => {
+    const merged = mergeJudgement(
+      new Map([
+        [1, { ...recordOf({ keptOff: [3] }), needs: [need(2), need(3)] }],
+        [2, recordOf({})],
+        [3, recordOf({})],
+      ]),
+      {
+        issues: [
+          { number: judged, fingerprint: "e".repeat(64), files: [], needs: [], neededBy: [] },
+        ],
+      },
+      new Set(unseen),
+    );
+    const first = merged.get(1);
+    return [first?.needs.map(({ number }) => number), first?.keptOff];
+  };
+  assert.deepEqual(merge(1, [2, 3]), [[2, 3], [3]]);
+  assert.deepEqual(merge(1, [2]), [[2], []]);
+  assert.deepEqual(merge(1, []), [[], []]);
+  assert.deepEqual(merge(2, [1]), [[2, 3], [3]]);
+  assert.deepEqual(merge(3, [1]), [[2, 3], [3]]);
+  assert.deepEqual(merge(3, []), [[2], []]);
 });
 
 test("reachOf counts each number once, through others and in a cycle, and never the start", () => {

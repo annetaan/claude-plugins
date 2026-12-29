@@ -69,7 +69,7 @@ Write the planner's bodies to `<WORKDIR>/cut/PI<j>.md` and the plan to `<WORKDIR
 { "parts": [{ "id": "PI1", "title": "<title>", "body": "<WORKDIR>/cut/PI1.md", "waitsOn": [] }] }
 ```
 
-One call files all of them. Never file one with `issue.sh planned`, which blocks nothing and lets a drive start it at once.
+One call files all of them. Never file one with `issue.sh planned`, which makes it no part of `#<n>`: it blocks nothing, and no drive starts it, because it does not take over the label `auto` of `#<n>`.
 
 ```bash
 <plugin>/scripts/issue.sh cut <n> --plan <WORKDIR>/cut/cut.json

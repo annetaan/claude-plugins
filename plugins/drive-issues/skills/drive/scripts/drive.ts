@@ -27,12 +27,10 @@ import { LABELS } from "../../../scripts/pure/labels.ts";
 import {
   DEPS_DASHBOARD_LABEL,
   DRIVE_DASHBOARD_LABEL,
+  MARK_LABEL,
   QUEUE_DASHBOARD_LABEL,
-  originDefault,
-  readGithub,
-  repo,
-  type Issue,
-} from "../../../scripts/open-issues.ts";
+} from "../../../scripts/pure/issue-set.ts";
+import { originDefault, readGithub, repo, type Issue } from "../../../scripts/open-issues.ts";
 import { installedSkills } from "../../../scripts/installed-skills.ts";
 import { settingsAt } from "../../../scripts/drive-settings.ts";
 import {
@@ -194,6 +192,7 @@ import {
 import { askOfLostReturn, type LabelEvent } from "./pure/label-repair.ts";
 import { letGoOf, letGoStep } from "./pure/let-go.ts";
 import { loopStep } from "./pure/loop.ts";
+import { markWaitsOf } from "./pure/marks.ts";
 import { renderAmbiguousComment, resolveSkill } from "./pure/skills.ts";
 import { takenFrom } from "./pure/standing.ts";
 import { addLetGo, cleanLetGo, dropLetGo, readLetGo } from "./let-go.ts";
@@ -782,6 +781,7 @@ const DRIVE_DASHBOARD: DashboardSpec = {
     holding: [],
     waits: [],
     merged: [],
+    marks: { unmarked: 0, keptOut: [] },
     queue: null,
     machines: [],
   }),
@@ -1315,11 +1315,11 @@ const spacesAround = (
 };
 
 const askEnsurer = (exists: boolean): (() => void) => {
-  let askExists = exists;
+  let there = exists;
   return () => {
-    if (!askExists) {
+    if (!there) {
       labelEnsured("ask", ...LABELS.ask);
-      askExists = true;
+      there = true;
     }
   };
 };
@@ -1374,7 +1374,10 @@ const readTick = (self: string, { main, memory }: Drive): Found => {
   const contested = contestedIssuesOf(heartbeats, login);
   const queueDashboard = keptDashboard(full, QUEUE_DASHBOARD);
   const entries = queueOf(commentsOf(full, queueDashboard.number));
-  const { issues, askExists } = readGithub(full, excludeLabels);
+  const { issues, labelsThere } = readGithub(full, excludeLabels);
+  if (!labelsThere.auto) {
+    labelEnsured(MARK_LABEL, ...LABELS.auto);
+  }
   const terminals = childrenOf(main, self);
   const ends = readEnds(full, login, issuesToRead(issues, terminals, letGoes, contested, login));
   const depsBody = depsDashboardBody(issues);
@@ -1426,7 +1429,7 @@ const readTick = (self: string, { main, memory }: Drive): Found => {
     dashboard,
     queue: { dashboard: queueDashboard, entries },
     move: { labelled, installed, moves, due, stepFor },
-    askEnsured: askEnsurer(askExists),
+    askEnsured: askEnsurer(labelsThere.ask),
   };
 };
 
@@ -1897,6 +1900,7 @@ const dashboardBodyOf = (
       holdingOf(state, survey, sharedCandidatesOf(state, survey), runElsewhere),
       holdWaits(state.issues),
       merged.map((pr) => ({ number: pr.number, title: pr.title, url: pr.url })),
+      markWaitsOf(issues),
       { count: queued, number: queue.dashboard.number },
       machines,
     ),
@@ -1953,6 +1957,7 @@ const publishTick = (
         ? holdingOf(state, survey, startableIssuesOf(state, survey), runElsewhere)
         : [],
     missingSkills: stop === null ? survey.missingSkills : [],
+    marks: stop === null ? markWaitsOf(found.issues) : null,
     dashboard: { number: dashboard.number, url: dashboard.url },
     ...endingOf({
       runs,

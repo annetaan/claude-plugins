@@ -356,6 +356,8 @@ const setup = (more: {
   readonly changesAfter?: Readonly<Record<string, ChangeAfter>>;
   readonly relabels?: readonly Relabel[];
   readonly pageSize?: number;
+  readonly autoLabel?: boolean;
+  readonly permissions?: Readonly<Record<string, string>>;
 }): void => {
   const tabs = more.tabs ?? { main: ["t0"], "drive-issues": ["t1"] };
   saveFake({
@@ -400,6 +402,8 @@ const setup = (more: {
     hcText: more.hcText ?? null,
     rmFailsOnce: more.rmFailsOnce ?? false,
     pageSize: more.pageSize ?? 50,
+    autoLabel: more.autoLabel ?? true,
+    permissions: more.permissions ?? {},
     lsErrors: more.lsErrors ?? null,
     relabels: more.relabels ?? [],
     plugin: more.plugin ?? null,
@@ -5996,7 +6000,10 @@ test("a tick with a run going and a free slot tells what holds back others once,
   assert.equal(first.out["status"], "going");
   const told = "7 1: https://github.com/o/r/issues/8";
   assert.deepEqual(holdingTold(first.out), [told]);
-  assert.match(reportOf(first.out), /^ {2}Labels: "ask", "doing"\. Assigned to: nobody\.$/mu);
+  assert.match(
+    reportOf(first.out),
+    /^ {2}Labels: "ask", "doing", "auto"\. Assigned to: nobody\.$/mu,
+  );
   waitingWith(["timeout", "news"]);
   assert.deepEqual(serveAnswered().out, { status: "going", report: "" });
   issueChanged(7, (found) => ({ ...found, assignees: ["rival"] }));
@@ -6019,7 +6026,7 @@ test("a tick with no free slot tells no holding and shows it on the dashboard", 
   assert.deepEqual(holdingTold(got.out), []);
   assert.equal(
     heldBackIn(50),
-    "- #7 Issue 7 (labels: `ask`, `doing`; assigned to: nobody) holds back 1: #8",
+    "- #7 Issue 7 (labels: `ask`, `doing`, `auto`; assigned to: nobody) holds back 1: #8",
   );
 });
 
@@ -6669,4 +6676,103 @@ test("a run an older version opened goes on under a new map and closes as the ru
       /^- The run on https:\/\/github\.com\/o\/r\/issues\/5 finished, and its tab is closed\.$/mu,
     );
   });
+});
+
+test("a tick starts only issues with auto from an author with write access, and the planned parts of such an issue", () => {
+  setup({
+    terminals: [drive({ "drive-issues.runs": "9" }), child("t2", "deps", null, true, "done")],
+    issues: judged([
+      plain(5, { unmarked: true }),
+      plain(6, { author: "mallory" }),
+      plain(7, { byBot: true }),
+      plain(8, { author: "ann" }),
+      plain(9, { labels: ["planned"], unmarked: true, parent: 20 }),
+      plain(10, { labels: ["planned"], unmarked: true, parent: 21 }),
+      plain(11, { labels: ["planned"], unmarked: true, parent: 5 }),
+      plain(12, { author: "reader" }),
+      plain(20, { blockedBy: [9] }),
+      plain(21, { state: "CLOSED" }),
+      dashboardIssue(50),
+    ]),
+    permissions: { ann: "WRITE", reader: "READ" },
+  });
+  const got = serveAsked();
+  assert.deepEqual(startedIssues(got.out), [9, 8, 10]);
+  for (const n of [5, 6, 7, 11, 12, 20]) {
+    assert.deepEqual(writesTo(got.calls, n), [], `#${n}`);
+  }
+  const keptOutLine = (n: number, author: string): string =>
+    `- #${n} carries \`auto\`, but its author \`${author}\` has no write access, so no drive starts it. A member who wants it done files an issue of their own.`;
+  assert.equal(
+    waitingToStartIn(50),
+    [
+      "- 2 open issues carry no `auto`, so no drive starts them.",
+      keptOutLine(6, "mallory"),
+      keptOutLine(7, ME),
+      keptOutLine(12, "reader"),
+    ].join("\n"),
+  );
+  assert.match(reportOf(got.out), /^2 open issues carry no auto, so no drive starts them\. /mu);
+  assert.match(reportOf(got.out), /issues\/6 carries auto, but its author "mallory" has no write/u);
+  const permissions = ghLines(got.calls).filter((line) => line.includes("collaborators("));
+  assert.equal(permissions.length, 1);
+});
+
+test("a run goes on after auto left its issue, which starts again neither from its closed tab nor as an orphan, but once auto is back", () => {
+  setup({
+    terminals: [drive(), child("t3", "run", 5, true, "working")],
+    tabs: { "drive-issues": ["t1"], "#5": ["t3"] },
+    issues: judged([
+      plain(5, { unmarked: true, labels: ["driving"], assignees: [ME] }),
+      dashboardIssue(50),
+    ]),
+  });
+  const going = serveAsked();
+  assert.match(reportOf(going.out), /^1 of 2 runs are going\.$/mu);
+  assert.deepEqual([hcCalls(going.calls, "rm"), writesTo(going.calls, 5)], [[], []]);
+  changed("t3", (t) => ({ ...t, agent: null, state: "finished", status: null }));
+  saveFake({
+    ...fakeState(),
+    spaces: [{ ...SPACE, tabs: [{ id: "tb0", name: "drive", terminals: [{ terminal: "t1" }] }] }],
+  });
+  const closed = serveAsked();
+  assert.deepEqual(startedIssues(closed.out), []);
+  assert.deepEqual([issueNow(5)?.assignees, issueNow(5)?.labels], [[], []]);
+  assert.deepEqual(startedIssues(serveAsked().out), []);
+  issueChanged(5, (found) => ({ ...found, assignees: [ME], labels: ["driving"] }));
+  const orphan = serveAsked();
+  assert.deepEqual(startedIssues(orphan.out), []);
+  assert.deepEqual(writesTo(orphan.calls, 5), []);
+  issueChanged(5, (found) => ({ ...found, unmarked: false }));
+  assert.deepEqual(startedIssues(serveAsked().out), [5]);
+});
+
+test("a tick creates the label auto when the repository lacks it and starts nothing, and not again, and no call puts it on an issue", () => {
+  const unmarked = { unmarked: true };
+  afterDeps({ issues: judged([plain(5, unmarked), plain(6, unmarked)]), autoLabel: false });
+  const first = serveAsked();
+  issueChanged(5, (found) => ({ ...found, unmarked: false }));
+  const second = serveAsked();
+  const creating = (calls: readonly (readonly string[])[]): readonly string[] =>
+    ghLines(calls).filter((line) => line.startsWith("label create auto "));
+  assert.deepEqual(creating(first.calls), [
+    "label create auto --color 0E8A16 --description A drive of the drive-issues plugin may start this issue. Only a person adds this label.",
+  ]);
+  assert.deepEqual(creating(second.calls), []);
+  assert.deepEqual([startedIssues(first.out), startedIssues(second.out)], [[], [5]]);
+  for (const call of [...first.calls, ...second.calls]) {
+    const added = call.filter((_, i) => call[i - 1]?.endsWith("label") === true);
+    assert.ok(!added.includes("auto"), call.join(" "));
+  }
+});
+
+test("a tick whose read of who has write access fails is failing and starts nothing", () => {
+  afterDeps({ issues: judged([plain(5)]), failsAlways: "api graphql*: collaborators(" });
+  const got = serveAsked();
+  assert.equal(got.out["status"], "failing");
+  assert.match(
+    reportOf(got.out),
+    /cannot read who has write access to o\/r, which needs write access to it: HTTP 502/u,
+  );
+  assert.deepEqual([hcCalls(got.calls, "run"), writesTo(got.calls, 5)], [[], []]);
 });

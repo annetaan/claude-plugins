@@ -628,6 +628,60 @@ test("the set leaves out decision, ask and every dashboard issue, and keeps a pl
   assert.deepEqual(partOf(report, "Waiting on you"), [`- ${url(6)} waits on ${url(3)}`]);
 });
 
+test("an edge deps drew stays while its need is unmarked, and with nothing marked no judge starts", () => {
+  setSetting(null);
+  setup([plain(1), plain(2), plain(3), dashboardIssue(50)]);
+  run({ 1: { needs: [2] } });
+  assert.deepEqual(blockedBy(1), [2]);
+  edit(2, { unmarked: true });
+  edit(3, { body: "Another text." });
+  run();
+  assert.deepEqual(judgedIn(calls()[0]), [3]);
+  assert.deepEqual(blockedBy(1), [2]);
+  edit(2, { unmarked: false });
+  assert.equal(run(), `Nothing changed.\n\nDashboard: ${url(50)}`);
+  assert.deepEqual(blockedBy(1), [2]);
+  setup([plain(1, { unmarked: true }), dashboardIssue(50)]);
+  assert.equal(run(), `Nothing changed.\n\nDashboard: ${url(50)}`);
+  assert.deepEqual(calls(), []);
+});
+
+test("an edge deps drew stays when either of its issues is judged again while the other one is unmarked, and once it is marked again", () => {
+  setSetting(null);
+  for (const [unmarked, judged] of [
+    [1, 2],
+    [2, 1],
+  ] as const) {
+    setup([plain(1), plain(2), dashboardIssue(50)]);
+    run({ 1: { needs: [2] } });
+    edit(unmarked, { unmarked: true });
+    edit(judged, { body: "Another text." });
+    run();
+    assert.deepEqual(judgedIn(calls()[0]), [judged]);
+    assert.deepEqual(blockedBy(1), [2], `#${unmarked} unmarked`);
+    edit(unmarked, { unmarked: false });
+    run();
+    assert.deepEqual(calls(), []);
+    assert.deepEqual(blockedBy(1), [2], `#${unmarked} marked again`);
+  }
+});
+
+test("an edge a person removed stays off when one issue is judged for another text while the other one is unmarked", () => {
+  setSetting(null);
+  setup([plain(1), plain(2), dashboardIssue(50)]);
+  run({ 1: { needs: [2] } });
+  edit(1, { blockedBy: [] });
+  run();
+  edit(2, { unmarked: true });
+  edit(1, { body: "Another text." });
+  run();
+  assert.deepEqual(judgedIn(calls()[0]), [1]);
+  assert.deepEqual(blockedBy(1), []);
+  edit(2, { unmarked: false });
+  run();
+  assert.deepEqual(blockedBy(1), []);
+});
+
 test("a run creates the ask label when it is missing, and not again", () => {
   setSetting(null);
   setup([judgedIssue(1, [], [])], { ask: false });
@@ -877,7 +931,7 @@ test("flow 3: an edited issue is judged alone, and only its pairs change", () =>
   assert.deepEqual([blockedBy(2), blockedBy(3)], [[], [1]]);
 });
 
-test("flow 4: an edge a person removed stays off until the text of either issue changes", () => {
+test("flow 4: an edge a person removed stays off until either marked issue is judged for another text", () => {
   setSetting(null);
   setup([plain(1), plain(2)]);
   run({ 2: { needs: [1] } });
@@ -1155,6 +1209,29 @@ const TWO_SKILLS = `skills:\n${FEATURE}${DOCS}`;
 const labelsOf = (n: number): readonly string[] =>
   fakeState().issues.find((i) => i.number === n)?.labels ?? [];
 
+test("the judge sees no unmarked issue and none of an author without write access, neither is written, and a person's edge to one stays", () => {
+  setSetting(settingsWith(TWO_SKILLS));
+  setup([
+    plain(1, { blockedBy: [2, 3] }),
+    plain(2, { unmarked: true }),
+    plain(3, { author: "mallory" }),
+    plain(4, { labels: ["planned"], unmarked: true, parent: 5 }),
+    plain(5, { labels: ["feature"], blockedBy: [4] }),
+    dashboardIssue(50),
+  ]);
+  run({ 1: { label: "feature" }, 4: { label: "feature" } });
+  assert.deepEqual(
+    calls().map(({ issues }) => issues.map(({ number }) => number)),
+    [[1, 4, 5]],
+  );
+  assert.deepEqual(blockedBy(1), [2, 3]);
+  for (const n of [2, 3]) {
+    const found = fakeState().issues.find((i) => i.number === n);
+    assert.deepEqual([found?.comments, found?.labels], [[], []], `#${n}`);
+  }
+  setSetting(null);
+});
+
 test("with two skills an issue without a registered label is judged and labelled", () => {
   setSetting(settingsWith(TWO_SKILLS));
   setup([
@@ -1260,6 +1337,23 @@ test("an issue edited during the run gets no label", () => {
   });
   assert.deepEqual([1, 2, 3].map(labelsOf), [[], ["ask"], ["feature"]]);
   assert.deepEqual(triesOn(50), [[1, 0]]);
+  setSetting(null);
+});
+
+test("an issue unmarked during the run gets no record, no label and no new edge", () => {
+  setSetting(settingsWith(TWO_SKILLS));
+  setup([plain(1), plain(2), dashboardIssue(50)]);
+  const feature = { label: "feature" };
+  reported({
+    verdicts: { 1: { ...feature, needs: [2] }, 2: feature },
+    edits: { 1: { unmarked: true } },
+  });
+  assert.deepEqual([1, 2].map(labelsOf), [[], ["feature"]]);
+  assert.deepEqual(blockedBy(1), []);
+  assert.deepEqual(
+    written().filter((write) => write.startsWith("comment ")),
+    ["comment 2"],
+  );
   setSetting(null);
 });
 

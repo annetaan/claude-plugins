@@ -1,11 +1,11 @@
 ---
 name: deps
-description: Keeps the native blocked-by relationships between the repository's open issues true to what each issue needs merged first, and records which files each one changes, so that drive can keep apart the issues whose changes are likely to conflict (both change the same section of a file, or one changes it widely). One script has a judge, a Claude session of its own, read each issue whose text changed and the code at origin's default branch, records what it found in one marked comment per issue, derives the edges, writes the difference, and reports what it added and removed, which issues it could not judge and why, and which wait on you. When skills in .claude/drive-issues-settings.md names two or more skills, it also gives each issue without a label of theirs the one that fits. Shows the current needs, likely conflicts and unjudged issues on a deps-dashboard issue of its own, whose lock comment lets one run work at a time. Leaves out issues labelled decision or ask, the dashboard issues (deps-dashboard, drive-dashboard and queue-dashboard) and the labels exclude-labels in .claude/drive-issues-settings.md excludes, and asks nothing. Use it only when the user names this skill or invokes /drive-issues:deps, because it writes relationships, labels, comments and its dashboard issue on GitHub.
+description: Keeps the native blocked-by relationships between the open issues a person marked with the label auto true to what each issue needs merged first, and records which files each one changes, so that drive can keep apart the issues whose changes are likely to conflict (both change the same section of a file, or one changes it widely). One script has a judge, a Claude session of its own, read each issue whose text changed and the code at origin's default branch, records what it found in one marked comment per issue, derives the edges, writes the difference, and reports what it added and removed, which issues it could not judge and why, and which wait on you. When skills in .claude/drive-issues-settings.md names two or more skills, it also gives each issue without a label of theirs the one that fits. Shows the current needs, likely conflicts and unjudged issues on a deps-dashboard issue of its own, whose lock comment lets one run work at a time. Leaves out issues that carry no auto, unless they are planned parts of an issue that does, issues whose author has no write access to the repository, issues labelled decision or ask, the dashboard issues (deps-dashboard, drive-dashboard and queue-dashboard) and the labels exclude-labels in .claude/drive-issues-settings.md excludes, and asks nothing. Use it only when the user names this skill or invokes /drive-issues:deps, because it writes relationships, labels, comments and its dashboard issue on GitHub.
 ---
 
 # deps
 
-Orders the open issues of the repository with GitHub's own blocked-by relationships. **An issue waits on another only
+Orders the open issues that `drive` may start with GitHub's own blocked-by relationships. **An issue waits on another only
 when it needs that one merged first.** Two issues whose changes to a file are likely to conflict, because both change
 the same section or one changes the file widely, get no relationship: the skill records the files each issue changes,
 and `drive` compares them and does not run the two at once. Files posted in a comment on the issue, such as one a
@@ -27,12 +27,13 @@ interpreter in front. `deps.sh --help` gives the details.
 
 ## What is ordered
 
-- **The set** is the open issues, except an issue labelled `decision`, an issue labelled `ask`, an issue labelled
+- **The set** is the open issues that are marked and whose author has write access to the repository, except an issue labelled `decision`, an issue labelled `ask`, an issue labelled
   `deps-dashboard` (this skill's dashboard), `drive-dashboard` or `queue-dashboard` (the issues `drive` keeps), and an
-  issue carrying a label that `exclude-labels` names in `.claude/drive-issues-settings.md`. An issue labelled `planned` is
-  in the set as any other.
+  issue carrying a label that `exclude-labels` names in `.claude/drive-issues-settings.md`.
+  An issue is marked when it carries `auto`, in any letter case, or is labelled `planned` and its parent in the same
+  repository carries `auto`. Only a person adds `auto`, and this skill never does. A bot has no write access here.
 - **The settings** are three keys in the front matter of `.claude/drive-issues-settings.md`, read from origin's default
-  branch only. `exclude-labels: [wontfix, idea]` leaves issues out by label.
+  branch only. `exclude-labels: [wontfix, idea]` leaves issues out by label, and cannot name `auto`.
   `settled-files: [package-lock.json, packages/*/version.json]` names the files whose conflicts the
   repository settles without a person, so that they count as no conflict between two issues: each item matches a whole
   path, and `*` any run of characters except `/`. `skills` maps labels to the skills `drive` runs.
@@ -51,8 +52,9 @@ interpreter in front. `deps.sh --help` gives the details.
   answered.
 - **The record**: one comment per judged issue that starts with `**[deps]** Dependencies`. It says what the
   judgement was made from, the files the issue changes and how much of each, the issues it needs first and why, the
-  edges this skill drew, and the edges a person removed, which stay off until the title or body of either issue
-  changes. A run that judges an issue only for its label keeps them off. A file with nothing after its path changes in a
+  edges this skill drew, and the edges a person removed, which stay off until either issue is
+  judged for a changed title or body while the other one is not out of the set only for its mark or its author. A run
+  that judges an issue only for its label keeps them off. A file with nothing after its path changes in a
   part the issue's text does not say, and is likely to conflict only with a wide change. Only `deps.sh` writes it.
 - **A posted file list** is a comment, by any skill, in the shape the plugin README gives, such as one a run of `drive` posts. The latest one that is well formed and posted for the issue's present
   text counts. This skill reads it and never writes one.
@@ -77,7 +79,9 @@ interpreter in front. `deps.sh --help` gives the details.
   in all, less than that. One run holds the lock at a time, whether a person started it or `drive` did, also among
   the runs of one login, and a drive starts nothing while the lock is live. A drive of an older plugin version reads
   the newer one from the lock and from the `Last run:` line of the dashboard, and moves to it by itself.
-- **An edge a person or another skill drew is never removed.**
+- **An edge a person or another skill drew is never removed.** One this skill drew stays while either issue is out of the
+  set only for its mark or its author. The judge does not see that issue, so what the record says of the pair, a need or
+  an edge a person removed, stands also when the other issue is judged again.
 
 ## Before you start
 

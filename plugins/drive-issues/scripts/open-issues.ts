@@ -8,27 +8,16 @@ import {
   parseRecord,
 } from "./pure/deps-record.ts";
 import { fingerprintOf } from "./pure/file-list.ts";
+import { canWrite, isMarked, MARK_LABEL, placeOf } from "./pure/issue-set.ts";
 import { Failure } from "./status.ts";
 
-export const HOLD_LABELS: readonly string[] = ["ask", "decision"];
-
-export const DRIVE_DASHBOARD_LABEL = "drive-dashboard";
-
-export const DEPS_DASHBOARD_LABEL = "deps-dashboard";
-
-export const QUEUE_DASHBOARD_LABEL = "queue-dashboard";
-
-export const DASHBOARD_LABELS: readonly string[] = [
-  DRIVE_DASHBOARD_LABEL,
-  DEPS_DASHBOARD_LABEL,
-  QUEUE_DASHBOARD_LABEL,
-];
-
 const ISSUES_QUERY = `query($owner:String!,$name:String!,$after:String){repository(owner:$owner,name:$name){
-  label(name:"ask"){name}
+  ask: label(name:"ask"){name}
+  auto: label(name:"${MARK_LABEL}"){name}
   issues(states:OPEN,first:50,after:$after,orderBy:{field:CREATED_AT,direction:ASC}){
     pageInfo{hasNextPage endCursor}
-    nodes{number title url body parent{url}
+    nodes{number title url body author{__typename login}
+      parent{url repository{nameWithOwner} labels(first:50){nodes{name}}}
       labels(first:50){nodes{name}}
       assignees(first:20){nodes{login}}
       blockedBy(first:50){nodes{number state}}
@@ -36,12 +25,19 @@ const ISSUES_QUERY = `query($owner:String!,$name:String!,$after:String){reposito
 
 type Names = { readonly nodes: readonly { readonly name: string }[] };
 
+type Author = { readonly __typename: string; readonly login: string };
+
 type IssueNode = {
   readonly number: number;
   readonly title: string;
   readonly url: string;
   readonly body: string | null;
-  readonly parent: { readonly url: string } | null;
+  readonly author: Author | null;
+  readonly parent: {
+    readonly url: string;
+    readonly repository: { readonly nameWithOwner: string };
+    readonly labels: Names;
+  } | null;
   readonly labels: Names;
   readonly assignees: { readonly nodes: readonly { readonly login: string }[] };
   readonly blockedBy: {
@@ -53,12 +49,15 @@ type IssueNode = {
 };
 
 type Page = {
-  readonly label: { readonly name: string } | null;
+  readonly ask: { readonly name: string } | null;
+  readonly auto: { readonly name: string } | null;
   readonly issues: {
     readonly pageInfo: { readonly hasNextPage: boolean; readonly endCursor: string | null };
     readonly nodes: readonly IssueNode[];
   };
 };
+
+const namesOf = ({ nodes }: Names): readonly string[] => nodes.map(({ name }) => name);
 
 export type Issue = {
   readonly number: number;
@@ -67,6 +66,8 @@ export type Issue = {
   readonly body: string;
   readonly labels: readonly string[];
   readonly assignees: readonly string[];
+  readonly author: string | null;
+  readonly marked: boolean;
   readonly dashboard: boolean;
   readonly inSet: boolean;
   readonly hold: boolean;
@@ -79,7 +80,7 @@ export type Issue = {
 };
 
 export type GithubState = {
-  readonly askExists: boolean;
+  readonly labelsThere: { readonly ask: boolean; readonly auto: boolean };
   readonly issues: readonly Issue[];
 };
 
@@ -90,20 +91,23 @@ export const repo = (): string =>
     }
   ).nameWithOwner;
 
-const page = (full: string, after: string | null): Page => {
+const graphql = (
+  full: string,
+  query: string,
+  variables: readonly (readonly [string, string])[],
+): readonly string[] => {
   const slash = full.indexOf("/");
-  const argv = [
-    "gh",
-    "api",
-    "graphql",
-    "-f",
-    `query=${ISSUES_QUERY}`,
-    "-f",
-    `owner=${full.slice(0, slash)}`,
-    "-f",
-    `name=${full.slice(slash + 1)}`,
-    ...(after === null ? [] : ["-f", `after=${after}`]),
+  const fields = [
+    ["query", query],
+    ["owner", full.slice(0, slash)],
+    ["name", full.slice(slash + 1)],
+    ...variables,
   ];
+  return ["gh", "api", "graphql", ...fields.flatMap(([key, value]) => ["-f", `${key}=${value}`])];
+};
+
+const page = (full: string, after: string | null): Page => {
+  const argv = graphql(full, ISSUES_QUERY, after === null ? [] : [["after", after]]);
   const parsed = JSON.parse(runOk(argv)) as {
     readonly data?: { readonly repository?: Page | null } | null;
   };
@@ -112,6 +116,52 @@ const page = (full: string, after: string | null): Page => {
     throw new Failure(`cannot read the issues of ${full}`);
   }
   return found;
+};
+
+type Collaborators = {
+  readonly edges: readonly {
+    readonly permission: string;
+    readonly node: { readonly login: string };
+  }[];
+};
+
+const writersAmong = (full: string, logins: readonly string[]): ReadonlySet<string> => {
+  if (logins.length === 0) {
+    return new Set();
+  }
+  const query = `query($owner:String!,$name:String!${logins.map((_, i) => `,$l${i}:String!`).join("")}){repository(owner:$owner,name:$name){
+  ${logins.map((_, i) => `a${i}: collaborators(login:$l${i}, first:1){edges{permission node{login}}}`).join("\n  ")}}}`;
+  const unread = (detail: string): Failure =>
+    new Failure(
+      `cannot read who has write access to ${full}, which needs write access to it: ${detail}`,
+    );
+  const said = run(
+    graphql(
+      full,
+      query,
+      logins.map((login, i) => [`l${i}`, login] as const),
+    ),
+  );
+  if (said.code !== 0) {
+    throw unread(said.stderr.trim());
+  }
+  const { data } = JSON.parse(said.stdout) as {
+    readonly data?: {
+      readonly repository?: Readonly<Record<string, Collaborators | null>> | null;
+    } | null;
+  };
+  return new Set(
+    logins.filter((login, i) => {
+      const found = data?.repository?.[`a${i}`] ?? null;
+      if (found === null) {
+        throw unread(`GitHub gave no answer for ${login}`);
+      }
+      return found.edges.some(
+        ({ permission, node }) =>
+          node.login.toLowerCase() === login.toLowerCase() && canWrite(permission),
+      );
+    }),
+  );
 };
 
 export const readGithub = (full: string, excludeLabels: readonly string[]): GithubState => {
@@ -129,16 +179,39 @@ export const readGithub = (full: string, excludeLabels: readonly string[]): Gith
   }
   const cutUrls = new Set(
     nodes
-      .filter((node) => node.labels.nodes.some((label) => label.name === "planned"))
+      .filter((node) => namesOf(node.labels).includes("planned"))
       .map((node) => node.parent?.url),
   );
+  const marks = new Map(
+    nodes.map((node) => [
+      node.number,
+      isMarked(
+        {
+          labels: namesOf(node.labels),
+          parent:
+            node.parent === null
+              ? null
+              : {
+                  repository: node.parent.repository.nameWithOwner,
+                  labels: namesOf(node.parent.labels),
+                },
+        },
+        full,
+      ),
+    ]),
+  );
+  const writers = writersAmong(full, [
+    ...new Set(
+      nodes.flatMap(({ number, author }) =>
+        marks.get(number) === true && author?.__typename === "User" ? [author.login] : [],
+      ),
+    ),
+  ]);
   const issues = nodes.map((node): Issue => {
-    const labels = node.labels.nodes.map((label) => label.name);
+    const labels = namesOf(node.labels);
+    const marked = marks.get(node.number) === true;
     const assignees = node.assignees.nodes.map((assignee) => assignee.login);
-    const dashboard = labels.some((label) => DASHBOARD_LABELS.includes(label));
-    const hold =
-      !dashboard &&
-      labels.some((label) => HOLD_LABELS.includes(label) || excludeLabels.includes(label));
+    const authorWrites = node.author?.__typename === "User" && writers.has(node.author.login);
     const comment =
       node.comments.nodes
         .filter((c) => (c.body ?? "").startsWith(DEPS_RECORD))
@@ -152,9 +225,9 @@ export const readGithub = (full: string, excludeLabels: readonly string[]): Gith
       body: node.body ?? "",
       labels,
       assignees,
-      dashboard,
-      inSet: !hold && !dashboard,
-      hold,
+      author: node.author?.login ?? null,
+      marked,
+      ...placeOf({ labels, marked, authorWrites }, excludeLabels),
       fingerprint,
       blockedBy: node.blockedBy.nodes.filter((b) => b.state === "OPEN").map((b) => b.number),
       comment,
@@ -166,7 +239,10 @@ export const readGithub = (full: string, excludeLabels: readonly string[]): Gith
       cut: cutUrls.has(node.url),
     };
   });
-  return { askExists: first?.label !== null && first?.label !== undefined, issues };
+  return {
+    labelsThere: { ask: (first?.ask ?? null) !== null, auto: (first?.auto ?? null) !== null },
+    issues,
+  };
 };
 
 const DEFAULT_HEAD = /^ref: refs\/heads\/(\S+)\tHEAD$/mu;

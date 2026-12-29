@@ -20,6 +20,7 @@ module coordination {
     doing: bool,
     driving: bool,
     ask: bool,
+    marked: bool,
     cut: bool,
     blocked: bool,
     touches: Set[Touch],
@@ -112,6 +113,7 @@ module coordination {
     finaled: bool,
     seen: Set[int],
     foretold: Set[int],
+    marked: Set[int],
     afterWake: bool,
   }
 
@@ -159,6 +161,7 @@ module coordination {
     startedTooOften: bool,
     startedBehind: bool,
     startedLower: bool,
+    startedUnmarked: bool,
     moveTouchedRuns: bool,
     released: int,
     lastRun: int,
@@ -178,6 +181,7 @@ module coordination {
     doing: false,
     driving: false,
     ask: false,
+    marked: true,
     cut: false,
     blocked: false,
     touches: Set(),
@@ -296,6 +300,7 @@ module coordination {
       startedTooOften: false,
       startedBehind: false,
       startedLower: false,
+      startedUnmarked: false,
       moveTouchedRuns: false,
       released: if (differ) 2 else 1,
       lastRun: 0,
@@ -314,7 +319,9 @@ module coordination {
       if (best == "" or issue.assigned.get(a) < issue.assigned.get(best)) a else best
     )
 
-  pure def inSet(issue: Issue): bool = issue.open and not(issue.ask)
+  pure def claimable(issue: Issue): bool = issue.open and not(issue.ask)
+
+  pure def inSet(issue: Issue): bool = claimable(issue) and issue.marked
 
   pure def unjudged(world: World, version: int): Set[int] =
     ISSUES.filter(i => world.stale.contains(i) or world.issues.get(i).version != version)
@@ -482,7 +489,12 @@ module coordination {
     val inOrder = List(0, 1, 2).foldl(List(), (acc, rank) => acc.concat(BY_NUMBER.select(i => rankOf(i) == rank)))
     val workedOutside = standing(Set(Out)).filter(i =>
       val issue = world.issues.get(i)
-      issue.open and (issue.doing or (issue.driving and issue.assignees != Set()))
+      issue.open and (issue.doing or (issue.assignees != Set() and (issue.driving or not(issue.ask))))
+    )
+    val leftUnmarked = standing(Set(Out)).filter(i =>
+      val issue = world.issues.get(i)
+      claimable(issue) and issue.driving and not(issue.doing) and issue.assignees != Set()
+        and issue.assignees.subseteq(survey.silent.get(i).union(Set(login)))
     )
     val taken = standing(Set(Running, Elsewhere, Person, Announced)).union(workedOutside)
     val startable = inOrder.foldl(Set(), (acc, i) =>
@@ -522,6 +534,7 @@ module coordination {
         .union(if (free > 0 and survey.deps == "pick" and survey.stale.exists(i => triesAt(world, own.version, i) >= DEPS_TRIES)) Set("depsGivenUp") else Set())
         .union(if (free > 0 and survey.deps == "pick" and survey.stale.exists(i => triesAt(world, own.version, i) < DEPS_TRIES and startsOf(own, i) >= DEPS_TRIES)) Set("mismatchGivenUp") else Set())
         .union(if (waiting != Set()) Set("cutOrphaned") else Set())
+        .union(if (leftUnmarked != Set()) Set("unmarkedLeftAlone") else Set())
         .union(if (survey.behind and (depsDue or (survey.deps == "pick" and picked.length() > 0))) Set("heldBack") else Set())
     val tick: Tick = {
       now: read.now,
@@ -530,6 +543,7 @@ module coordination {
       finaled: false,
       seen: taken.union(begun).exclude(waiting),
       foretold: ISSUES.filter(i => foretold(world.issues.get(i))),
+      marked: ISSUES.filter(i => world.issues.get(i).marked),
       afterWake: read.afterWake,
     }
     val noticed = withMachine(world, login, x => {
@@ -700,13 +714,13 @@ module coordination {
           else { world: tagged(world, "takeoverDropped"), tick: tick }
       | ClaimRead(c) =>
           val found = world.issues.get(c.issue)
-          if (c.path == "orphan" and not(inSet(found) and found.driving and not(found.doing) and found.assignees.contains(login)))
+          if (c.path == "orphan" and not(claimable(found) and found.driving and not(found.doing) and found.assignees.contains(login)))
             { world: tagged(world, "orphanGone"), tick: tick }
           else if (found.doing)
             { world: tagged(world, if (c.path == "takeover") "takeoverByHand" else "claimSkipped"), tick: tick }
           else if (found.assignees.exclude(c.gone.union(Set(login))) != Set())
             { world: tagged(world, "claimForestalled"), tick: tick }
-          else if (not(inSet(found)))
+          else if (not(claimable(found)))
             { world: tagged(world, "claimGone"), tick: tick }
           else
             val removal = if (c.gone.size() > 0) List(ClaimRemoveDead({ issue: c.issue, gone: c.gone })) else List()
@@ -725,6 +739,7 @@ module coordination {
           world: {
             ...withIssue(world, i, x => assignedTo(x, login, world.serial)),
             serial: world.serial + 1,
+            startedUnmarked: world.startedUnmarked or not(tick.marked.contains(i)),
           },
           tick: tick,
         }
@@ -1591,6 +1606,14 @@ module coordination {
     any { removesAsk(i), takesByHand(i, person), takesFromOwnDrive(i, person) }
   }
 
+  pure val UNMARK_ODDS = 30
+
+  action peopleMark = {
+    nondet i = ISSUES.oneOf()
+    nondet roll = 1.to(UNMARK_ODDS).oneOf()
+    w' = withIssue(w, i, x => { ...x, marked: not(x.marked) or roll > 1 })
+  }
+
   action peopleTakeDuringTakeover = {
     nondet i = ISSUES.oneOf()
     nondet login = MACHINES.oneOf()
@@ -1617,7 +1640,7 @@ module coordination {
     advance, advance, advance, advance, advance, advance, advance, advance,
     runsStart, runsStart, runsStart, runsStart, runsStart, runsStart,
     depsRunsAct, depsRunsAct, depsRunsAct, depsRunsAct, depsRunsAct, depsRunsAct,
-    runsDesign, runsDesign,
+    runsDesign, runsDesign, runsDesign, runsDesign,
     runsCut,
     partsEnd,
     runsEnd,
@@ -1629,8 +1652,8 @@ module coordination {
     machinesCrashBusy,
     machinesRecover,
     machinesRecoverSilent, machinesRecoverSilent, machinesRecoverSilent, machinesRecoverSilent,
-    machinesRecoverSilent, machinesRecoverSilent, machinesRecoverSilent, machinesRecoverSilent,
     peopleAct,
+    peopleMark,
     peopleTakeDuringTakeover, peopleTakeDuringTakeover,
     peopleEdit,
     peopleRunDeps,
@@ -1689,6 +1712,8 @@ module coordination {
   invariant oldStartsNothing = not(w.startedBehind)
 
   invariant neverLower = not(w.startedLower)
+
+  invariant startsOnlyMarked = not(w.startedUnmarked)
 
   invariant movesKeepRuns = not(w.moveTouchedRuns)
 
@@ -1784,6 +1809,8 @@ module coordination {
   observation released = w.happened.contains("released")
   observation cutReleased = w.happened.contains("cutReleased")
   observation cutResumed = w.happened.contains("cutResumed")
+  observation unmarkedRunGoesOn = workingRuns.exists(t => t.driven and not(w.issues.get(t.issue).marked))
+  observation unmarkedLeftAlone = w.happened.contains("unmarkedLeftAlone")
   observation cutOrphaned = w.happened.contains("cutOrphaned")
   observation takeoverFailed = w.happened.contains("takeoverFailed")
   observation returnFailed = w.happened.contains("returnFailed")

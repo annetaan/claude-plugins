@@ -10,7 +10,10 @@ import {
   usableOf,
   type DriveSettings,
 } from "../../plugins/drive-issues/scripts/pure/drive-settings.ts";
-import { DASHBOARD_LABELS, HOLD_LABELS } from "../../plugins/drive-issues/scripts/open-issues.ts";
+import {
+  DASHBOARD_LABELS,
+  HOLD_LABELS,
+} from "../../plugins/drive-issues/scripts/pure/issue-set.ts";
 import { conflictingFiles } from "../../plugins/drive-issues/scripts/pure/deps-graph.ts";
 import { LABELS as DRIVE_LABELS } from "../../plugins/drive-issues/scripts/pure/labels.ts";
 import { LABELS } from "../../plugins/annetaan/scripts/pure/github-issue.ts";
@@ -236,6 +239,8 @@ const MALFORMED: readonly (readonly [string, readonly string[]])[] = [
   [second("x".repeat(51)), [`skills entry 2 (${"x".repeat(51)}): ${NOT_A_LABEL}`]],
   [second("Bug"), ["skills entry 2 (Bug): an entry above has the same label"]],
   [second("Doing"), [`skills entry 2 (Doing): ${RESERVED}`]],
+  [second("auto"), [`skills entry 2 (auto): ${RESERVED}`]],
+  [second("Auto"), [`skills entry 2 (Auto): ${RESERVED}`]],
   [second("Idea"), ["skills entry 2 (Idea): exclude-labels names the label"]],
   ...["/acme:fix", "acme:fix now", "a:b:c", "a/b"].map(
     (skill) =>
@@ -281,6 +286,15 @@ test("a comment line inside the skills list leaves its entries as they are", () 
     }
   }
   assert.deepEqual(withBlock(SKILLS, `${SKILLS}# labels\n`), PARSED);
+});
+
+test("exclude-labels that names auto, in any letter case, is a problem of exclude-labels alone", () => {
+  for (const line of ["exclude-labels: [auto]", 'exclude-labels: [idea, "AUTO"]']) {
+    const settings = withBlock("exclude-labels: [idea]", line);
+    const problems = [at("exclude-labels names auto, the label that lets a drive start an issue")];
+    assert.deepEqual(settings, { ...PARSED, excludeLabels: { problems, lines: [line] } }, line);
+    assert.deepEqual(usableOf(settings), { problems }, line);
+  }
 });
 
 test("the reserved labels are those the skills of both plugins use", () => {
