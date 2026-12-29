@@ -211,17 +211,6 @@ Send one report to the main session. Extra questions can follow once a human has
 
 Later in the run you may hear that an acceptance criterion disagrees with its label before any code changed. Fix the criterion in the task's detail, or in `<WORKDIR>/design.md` for a criterion of the design, and report what changed. You may also hear that the plan will not survive contact with the code. Leave the committed tasks alone and **redraw only the remaining tasks**: rewrite them in `<WORKDIR>/plan.md`, lint it, rewrite `## Files` in `<WORKDIR>/design.md` when the paths or parts change, write the detail of the next one, and report the new task names. When the design itself has to change, say what first: that goes back to the user.
 
-### Answering a design review
-
-In a run from an issue the main session may send you `<WORKDIR>/design-review.md`, one review of your design. Read it.
-For each finding `DR<k>`, decide `taken` or `rejected`, with a concrete reason. Redraw `<WORKDIR>/design.md`, and `<WORKDIR>/plan.md` and `<WORKDIR>/detail/task-1.md` where a finding bears on them, for every
-`taken` finding, then end the file with a `## Design review` section holding one line per finding,
-`- DR<k> taken (<path>, <path>): <title> — <reason>` or `- DR<k> rejected (<path>): <title> — <reason>`. The paths, at
-least one, repository-relative and bare, are the files or directories the finding bears on; a directory means every
-file under it. Report the summary again when it changed, the open questions and model
-decisions that are new or changed, and one `Rejected: DR<k> <title> — <reason>` line per rejected finding, and the task names again when
-the redraw changed the plan.
-
 ## Output language
 
 Write in the language the repository uses. Where the repository gives nothing to go on, write in the language the user is using.

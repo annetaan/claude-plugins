@@ -54,9 +54,8 @@ design session, the implementation session and the review seats.
 
 Read the settings and print the level as `<plugin>/shared/settings.md` says.
 
-`workflow-design` and `workflow-design-reviewer` can run on `agy`, as step 7 of `<plugin>/shared/settings.md` says, with
-`<dir>` `<WT>`. In a run from an issue, `runners.workflow-design` and `runners.workflow-design-reviewer` of the kept
-`settings.sh show` JSON decide it (**Design** and **Design review** in `from-issue.md`).
+`workflow-design` can run on `agy`, as step 7 of `<plugin>/shared/settings.md` says, with `<dir>` `<WT>`. In a run from
+an issue, `runners.workflow-design` of the kept `settings.sh show` JSON decides it (**Design** in `from-issue.md`).
 
 The finish's `flow.sh record` writes the `level` and `source` that `begin` stored into `log.md` (`finish.md`,
 **The work report**), and `/annetaan:settings` reads them back from the merged pull requests.
@@ -134,8 +133,7 @@ implementation session whose predecessor ran out of context is noted in `<WORKDI
 review panel, each `Agent` call's `description` naming its seat. `flow.sh seats` writes their prompts (**Review** in
 `loop.md`), in every entry. Seat a runs once more at the finish, to judge the decisions
 (`finish.md`, **The decisions**).
-They ship with this plugin, as do `annetaan:workflow-design` for the design session and
-`annetaan:workflow-design-reviewer` for the design review of a run from an issue, each of the two on `agy` by its runner
+They ship with this plugin, as does `annetaan:workflow-design` for the design session, which runs on `agy` by its runner
 (**The settings**).
 **Every `Agent` call is the line printed for it**, as **The prompts** says. Two prompts are written by hand, a fresh
 design session's (**Sending to the design session**) and the planner's (**The planner** in `cut.md`), and each of those
@@ -146,7 +144,7 @@ of the round file says so. When no seat reported, step 1 of **Review** in `loop.
 
 ## The prompts
 
-**You write no prompt of the loop, the finish, the merge task, the design, its design review or the detail of a task.** One command writes
+**You write no prompt of the loop, the finish, the merge task, the design or the detail of a task.** One command writes
 each one, and the call that sends it is one line naming that file.
 
 ```bash
@@ -172,7 +170,6 @@ as the same object with its `kind`.
 | `commit` | any | `workflow-worker` | `SendMessage`, or `Agent` when no session is left |
 | `report` | none | `workflow-worker` | `SendMessage`, or `Agent` when no session is left |
 | `design` | none | `workflow-design` | `Agent`, or `agy-agent.sh start` on `agy` |
-| `design-review` | none, in a run from an issue only | `workflow-design-reviewer` | `Agent`, or `agy-agent.sh start` on `agy` |
 | `decisions` | none | `workflow-reviewer` | `SendMessage` to seat a, or `Agent` when no seat a is left |
 | `detail` | `task-<k>`, `k` of 2 or more | `workflow-design` | **Sending to the design session**, beside the `commit` of the task before (**Commit** in `loop.md`) |
 
@@ -256,7 +253,6 @@ files of `<WORKDIR>`, each with one writer.
 | `<WORKDIR>/nothing-left.md` | the design session | in place of the design, when nothing is left of an issue that was cut (**Nothing left** in `from-issue.md`) |
 | `<WORKDIR>/plan.md` | the design session | with the design, and again when **When the plan breaks** in `loop.md` redraws the remaining tasks |
 | `<WORKDIR>/detail/task-<k>.md` | the design session | task 1 with the design, each later task during the commit of the task before (**Commit** in `loop.md`) |
-| `<WORKDIR>/design-review.md` | the main session, from the design reviewer's answer | in a run from an issue: once, in **Design review** in `from-issue.md` |
 | `<WORKDIR>/checks.md` | the main session | on each `check wanted:` line of a commit report |
 | `<WORKDIR>/restarts.md` | the main session | when the implementation session's context runs out and a new one takes over |
 | `<WORKDIR>/merge.md` | the main session | when **The merge task** starts |

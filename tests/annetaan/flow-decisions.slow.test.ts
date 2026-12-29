@@ -665,7 +665,6 @@ const pushedRun = (decisions: "issue" | "pr"): string => {
   withOrigin();
   write(join(W, "design.md"), "# Design\n");
   planned(W, "Fix the cache");
-  write(join(W, "design-review.md"), "# Design review\n");
   assert.equal(flowJson("design-session", wt, "claude").status, "ok");
   git(wt, "switch", "-q", "-c", "feat");
   write(join(wt, "a"), "the change\n");

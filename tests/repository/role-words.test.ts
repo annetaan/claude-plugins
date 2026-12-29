@@ -456,7 +456,7 @@ test("--json prints every role with its always and may reads", () => {
 test("--check passes on the repository", () => {
   const result = run("--check");
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(result.stdout, "ok: 10 roles checked\n");
+  assert.equal(result.stdout, "ok: 9 roles checked\n");
   assert.equal(result.stderr, "");
 });
 

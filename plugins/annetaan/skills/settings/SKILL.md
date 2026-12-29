@@ -116,7 +116,6 @@ AskUserQuestion:
      - high
   2. Which agents should run on agy? Now on agy: <the roles on agy, or none>. Every agent left out runs on Claude. (multiSelect)
      - workflow-design - the design session of workflow
-     - workflow-design-reviewer - the design review of a workflow run from an issue
      - issue-planner - the planner of plan-issues
   3. Run express mode in this repository?
      - On
@@ -213,10 +212,7 @@ Show:
 - one line for `reverts`: the pull requests, `reverted` with `revertRate`, `fixWithin14d` with `fixRate`, and its
   `sampleNote` when it is not null
 - one line per entry of `designRunners`: the runner, the runs, `reverted` with `revertRate`, `fixWithin14d` with
-  `fixRate`, `reviewed`, `taken`, `rejected` and `missed`, and its `sampleNote` when it is not null. Nothing when the
-  list is empty
-- one line per run whose `designReview` is not null: `#<pr>`, its `taken` and `rejected`, and each `missed` entry as
-  `DR<finding> fixed by #<fixedBy>`
+  `fixRate`, and its `sampleNote` when it is not null. Nothing when the list is empty
 - one line per entry of `phases`: the phase, the runs, the median and the mean in minutes, and its `sampleNote` when it
   is not null. Nothing when the list is empty
 - the proposal and its three reasons
@@ -248,7 +244,6 @@ take its new `Body:`.
 level: <level>
 runners:
   workflow-design: <agy or claude>
-  workflow-design-reviewer: <agy or claude>
   issue-planner: <agy or claude>
 express: <true or false>
 decisions: <issue, pr or ask>
@@ -264,7 +259,7 @@ They are the keys this skill does not set, such as `merge-resolver`, and the fil
 
 **With the level kept**, edit the file in place. Change only what makes `runners`, `express` and `decisions` hold the
 answers, and add a line that is missing only where its default is not the answer. The defaults are `claude` for
-`workflow-design`, `agy` for the other two roles, `express: false` and `decisions: issue`. Every other front matter line
+`workflow-design`, `agy` for `issue-planner`, `express: false` and `decisions: issue`. Every other front matter line
 stays as it is and where it is, `level`, `evaluated` and `review-by` among them. Hold the answers against the lines of
 the file, not against the `show` JSON: a file with `express: true` and `decisions: ask` shows `express` `false`, so
 moving `decisions` to `issue` with express `Off` also has to write `express: false`.
@@ -286,7 +281,7 @@ Run `mktemp -d` once. Its directory is `$TMP`. Write the body to `$TMP/pr.md`, i
 
 - **After research**: the chosen level and the proposed one, the chosen runners and the current ones when they differ,
   the chosen `express` and `decisions` and the current ones when they differ, the three reasons,
-  the groups of `history` as a table with the columns **The proposal** shows, its lines for `reverts`, `designRunners`, the runs' design reviews and `phases`, each `sampleNote` that is not null, and `since`.
+  the groups of `history` as a table with the columns **The proposal** shows, its lines for `reverts`, `designRunners` and `phases`, each `sampleNote` that is not null, and `since`.
 - **With the level kept**: one line per changed setting, one per role for the runners, with its old and its
   new value, and a line saying that the level was not evaluated and stays at `<level>`, with `evaluated` and
   `review-by` unchanged.

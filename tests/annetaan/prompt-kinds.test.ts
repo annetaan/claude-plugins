@@ -13,7 +13,7 @@ import {
 
 const TEMPLATES = join(import.meta.dirname, "../../plugins/annetaan/skills/workflow/prompts");
 
-const PLAIN = ["design", "design-review", "report", "decisions"] as const;
+const PLAIN = ["design", "report", "decisions"] as const;
 const SCOPED = ["work", "again", "respond", "commit"] as const;
 
 test("the kinds are the prompt templates", () => {
@@ -59,10 +59,6 @@ test("promptCall refuses a scope a kind does not take, a missing one, and a deta
 
 test("each kind closes and opens the phases of its row", () => {
   assert.deepEqual(PROMPT_KINDS.design.phase, { close: null, open: "design" });
-  assert.deepEqual(PROMPT_KINDS["design-review"].phase, {
-    close: "others",
-    open: "design-review",
-  });
   assert.deepEqual(PROMPT_KINDS.report.phase, { close: "all", open: "finish" });
   assert.deepEqual(PROMPT_KINDS.decisions.phase, { close: null, open: null });
   assert.deepEqual(PROMPT_KINDS.detail.phase("task-2", 1), { close: null, open: null });

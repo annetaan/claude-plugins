@@ -98,8 +98,8 @@ stop  unknown, not-ignored (work-reports/ is not ignored), begun (the worktree a
       "agents","seats","progress","dirty","merging","tasks","next","files","scope"}; progress is the commits since the
       start; dirty is true when git status shows a change, merging when MERGE_HEAD exists; tasks is the names of
       the ### <k>. headings under ## Tasks in plan.md, null when plan.md is missing or does not lint; next is the
-      step to run, one of design, design-file, plan-file, design-review, open-questions, detail, bring-base-in,
-      merge-task, implement, seats, verify, respond, round-cap, commit, push, pull-request, decisions and done,
+      step to run, one of design, design-file, plan-file, open-questions, detail, bring-base-in, merge-task,
+      implement, seats, verify, respond, round-cap, commit, push, pull-request, decisions and done,
       never decisions when decisions is null; push, and once pushed pull-request, until flow.sh pull-request
       recorded HEAD as its commit, then decisions until delivered of decisions.json is HEAD too, so a commit after
       done starts at push again, and a branch gone from origin with no later commit stays done; a task is
@@ -223,9 +223,9 @@ stop  no-run, no-log, no-review`,
     }),
     prompt: command({
       about: `Write the prompt of one sub-agent call from prompts/<kind>.md to prompts/ of the work directory, and make the
-Scratch: directory it names, scratch/design or scratch/work. report, design, design-review and decisions take
-no scope; work, again, respond, commit and detail take one. detail needs task-<k> with k of 2 or more,
-design-review a run from an issue, decisions a run begun with --decisions issue or pr.
+Scratch: directory it names, scratch/design or scratch/work. report, design and decisions take no scope;
+work, again, respond, commit and detail take one. detail needs task-<k> with k of 2 or more,
+design a run from an issue, decisions a run begun with --decisions issue or pr.
 design reads the labels and the comments of the run's issue with gh, and exits 1 with no prompt when the read
 fails; no other kind reads GitHub. Its prompt carries the line
 Cut: allowed      in a run whose mode is driven, when the issue is not labelled planned and was
@@ -233,7 +233,7 @@ Cut: allowed      in a run whose mode is driven, when the issue is not labelled 
 Cut once:         in any run, when the issue carries the comment **[plan-issues]** Cut
 It opens and closes the phases the kind starts and ends; detail opens and closes none.
 ok    {"status":"ok","path","agent","model","effort","fallback"}; agent, model, effort and fallback are
-      null for again and respond, which only a live session takes; design and design-review add "tree",
+      null for again and respond, which only a live session takes; design adds "tree",
       the lines of git status --porcelain in <WT>
 stop  no-run`,
       takes: {

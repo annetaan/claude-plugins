@@ -19,7 +19,7 @@ The main session hands you the JSON of `settings.sh show`, the `agents` and `sea
 
 ## What the levels mean
 
-The level picks how much model the design session, the design reviewer, the planner of plan-issues, the implementation session
+The level picks how much model the design session, the planner of plan-issues, the implementation session
 and the review seats get. The `agents` and `seats` of each level in your prompt say which model and
 effort each of those agents and each review seat gets. They are the only place to read them from. A level whose `seats`
 hold no `b` reviews with one seat.
@@ -43,7 +43,7 @@ hold no `b` reviews with one seat.
    Beside the review counts, weigh what happened after the merge: each group's `reverted` with `revertRate` and
    `fixWithin14d` with `fixRate`. A level whose review counts look low but whose pull requests come back reverted or
    fixed is not a candidate to go lower. `reverts` has the same rates for the repository as a whole.
-   Read `designRunners` as you read the groups, and weigh its `missed` in the runners.
+   Read `designRunners` as you read the groups.
    Read `phases` as where the time goes, not as a verdict on a level.
    Wherever you lean on a number whose `sampleNote` is not null, name that note.
    The `unread` lines count as no run at any level. Name their pull requests in the numbers reading and in the body.

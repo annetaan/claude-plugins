@@ -187,7 +187,6 @@ export const runFiles = (workdir: string): RunFiles => {
     details,
     merge: present("merge.md"),
     notApproved: present("not-approved.md"),
-    designReview: present("design-review.md"),
     log: present("log.md"),
     decisions: present(DECISIONS),
   };

@@ -220,13 +220,6 @@ export const ROLES: readonly RoleSpec[] = [
     notRead: [`${SH}/between-skills.md`],
   },
   {
-    name: "design review",
-    entry: `${WF}/roles/design-review.md`,
-    always: [{ path: `${SH}/judgement.md`, sections: ["A refused command"] }],
-    may: [],
-    notRead: [],
-  },
-  {
     name: "implementation",
     entry: `${WF}/roles/work.md`,
     always: [

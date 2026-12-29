@@ -552,7 +552,7 @@ const FILES = "## Files\n\n- `src/retry.ts`: section retryAfter\n- `src/queue.ts
 
 const writesNoRead = (): readonly string[] => writes().filter((l) => !l.startsWith("api repos/"));
 
-test("design --design posts the marker, the fingerprint of the issue's title and body, the design and an empty Design review section when it has none, then rewrites that one comment in place, and stops closed with nothing written", () => {
+test("design --design posts the marker, the fingerprint of the issue's title and body, the design and nothing after it, then rewrites that one comment in place, and stops closed with nothing written", () => {
   setup();
   const designMd = file("design.md", `# Design: retry\n\nRetry failed jobs.\n\n${FILES}`);
   const lookup =
@@ -569,51 +569,23 @@ test("design --design posts the marker, the fingerprint of the issue's title and
   assert.deepEqual(writesNoRead(), ["issue comment 9 --body-file -"]);
   assert.equal(
     read(join(fake, "posted-9")),
-    `${DESIGN_HEAD}${read(designMd)}\n## Design review\n\nNone.\n`,
+    `**[workflow]** Design\n\nIssue text: ${fingerprintOf(ISSUE_TEXT)}\n\n# Design: retry\n\nRetry failed jobs.\n\n## Files\n\n- \`src/retry.ts\`: section retryAfter\n- \`src/queue.ts\`: wide\n`,
   );
   writeFileSync(
     join(fake, "comments"),
     `${JSON.stringify({ id: 11, body: "**[deps]** Dependencies\n" })}\n${JSON.stringify({ id: 21, body: "**[workflow]** Design\n\n# Design: retry\n" })}\n`,
   );
   clearLog();
-  const reviewed = file(
-    "reviewed.md",
-    `# Design: retry\n\n${FILES}\n## Design review\n\n- DR1 taken (plugins/a.ts, tests/): t: u — r\n- DR2 rejected (b.ts): t — r (why)\n`,
-  );
-  assert.deepEqual(printed(issue("design", "9", "--design", reviewed)), {
+  const redrawn = file("redrawn.md", `# Design: retry twice\n\n${FILES}\n \n\n`);
+  assert.deepEqual(printed(issue("design", "9", "--design", redrawn)), {
     status: "ok",
     action: "updated",
   });
   assert.deepEqual(writesNoRead(), [
     "api -X PATCH repos/{owner}/{repo}/issues/comments/21 -F body=@-",
   ]);
-  assert.equal(read(join(fake, "patched")), `${DESIGN_HEAD}${read(reviewed)}`);
+  assert.equal(read(join(fake, "patched")), `${DESIGN_HEAD}# Design: retry twice\n\n${FILES}`);
   rmSync(join(fake, "comments"));
-  clearLog();
-  for (const fence of [
-    "```markdown\n## Design review\n\nNone.\n```",
-    "~~~\n## Design review\n\nNone.\n~~~",
-    "````\n```\n## Design review\n\n- not an answer\n```\n````",
-    "  ~~~~\n## Design review\n~~~\n- not an answer\n  ~~~~~",
-  ]) {
-    const fenced = file(
-      "fenced.md",
-      `# Design: retry\n\n${FILES}\n## Notes\n\nThe comment reads:\n\n${fence}\n`,
-    );
-    assert.deepEqual(
-      printed(issue("design", "9", "--design", fenced)),
-      {
-        status: "ok",
-        action: "created",
-      },
-      fence,
-    );
-    assert.equal(
-      read(join(fake, "posted-9")),
-      `${DESIGN_HEAD}${read(fenced)}\n## Design review\n\nNone.\n`,
-      fence,
-    );
-  }
   clearLog();
   assert.equal(printed(issue("design", "5", "--design", designMd))["reason"], "closed");
   assert.deepEqual(writes(), []);
@@ -626,7 +598,7 @@ test("design --design rewrites in place a design comment that holds an unescaped
   const comments = `${JSON.stringify({ id: 21, body: "**[workflow]** Design\n\nRetry\u0085failed jobs.\n" })}\n`;
   assert.ok(comments.includes("\u0085"));
   writeFileSync(join(fake, "comments"), comments);
-  const designMd = file("design.md", `# Design: retry\n\n${FILES}\n## Design review\n\nNone.\n`);
+  const designMd = file("design.md", `# Design: retry\n\n${FILES}`);
   assert.deepEqual(printed(issue("design", "9", "--design", designMd)), {
     status: "ok",
     action: "updated",
@@ -637,45 +609,17 @@ test("design --design rewrites in place a design comment that holds an unescaped
   assert.equal(read(join(fake, "patched")), `${DESIGN_HEAD}${read(designMd)}`);
 });
 
-test("design --design stops malformed with the lines of a bad Design review section, writing nothing", () => {
-  setup();
-  const pathless = "- DR2 rejected: the title — the reason";
-  const cases: readonly (readonly [string, readonly string[]])[] = [
-    [
-      `# Design: retry\n\n${FILES}\n## Design review\n\n- DR1 taken (a.ts): t — r\n${pathless}\n`,
-      [pathless],
-    ],
-    [`# Design: retry\n\n${FILES}\n## Design review\n`, ["## Design review"]],
-  ];
-  for (const [text, want] of cases) {
-    const body = file("malformed.md", text);
-    clearLog();
-    const out = printed(issue("design", "9", "--design", body));
-    assert.deepEqual([out["status"], out["reason"], out["lines"]], ["stop", "malformed", want]);
-    assert.match(
-      String(out["message"]),
-      /- DR<k> taken\|rejected \(<path>, <path>\): <title> — <reason>/u,
-    );
-    assert.deepEqual(ghLog(), []);
-  }
-});
-
 test("design --design stops malformed with the lines of a Files section that is missing, empty, fenced or names no part, writing nothing, and posts once it is written", () => {
   setup();
-  const answers = "\n## Design review\n\nNone.\n";
-  const answerless = "- DR1 taken: t — r";
+  const notes = "\n## Notes\n\nNone.\n";
   const cases: readonly (readonly [string, readonly string[]])[] = [
     ["# Design: retry\n", ["## Files"]],
-    [`# Design: retry\n${answers}`, ["## Files"]],
-    [`# Design: retry\n\n## Files\n${answers}`, ["## Files"]],
-    [`# Design: retry\n\n\`\`\`markdown\n${FILES}\`\`\`\n${answers}`, ["## Files"]],
+    [`# Design: retry\n${notes}`, ["## Files"]],
+    [`# Design: retry\n\n## Files\n${notes}`, ["## Files"]],
+    [`# Design: retry\n\n\`\`\`markdown\n${FILES}\`\`\`\n${notes}`, ["## Files"]],
     [
-      `# Design: retry\n\n${FILES}- \`src/a.ts\`\n\n2 files in all\n${answers}`,
+      `# Design: retry\n\n${FILES}- \`src/a.ts\`\n\n2 files in all\n${notes}`,
       ["- `src/a.ts`", "2 files in all"],
-    ],
-    [
-      `# Design: retry\n\n${FILES}- \`src/a.ts\`\n\n## Design review\n\n${answerless}\n`,
-      ["- `src/a.ts`", answerless],
     ],
   ];
   for (const [text, want] of cases) {
@@ -686,14 +630,9 @@ test("design --design stops malformed with the lines of a Files section that is 
       message.includes("each line under ## Files is - `<path>`: append|section <name>|wide"),
       message,
     );
-    assert.equal(
-      message.includes("each line under ## Design review is"),
-      want.includes(answerless),
-      message,
-    );
     assert.deepEqual(ghLog(), []);
   }
-  const written = file("fileless.md", `# Design: retry\n\n${FILES}${answers}`);
+  const written = file("fileless.md", `# Design: retry\n\n${FILES}${notes}`);
   assert.equal(printed(issue("design", "9", "--design", written))["action"], "created");
   assert.equal(read(join(fake, "posted-9")), `${DESIGN_HEAD}${read(written)}`);
 });

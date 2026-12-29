@@ -4,7 +4,6 @@ import type { PrSignal } from "../../plugins/annetaan/scripts/pure/reverts.ts";
 import {
   historyGroups,
   perRun,
-  runIssues,
   type MergedPr,
 } from "../../plugins/annetaan/scripts/pure/run-history.ts";
 
@@ -37,16 +36,11 @@ const merged = (number: number, mergedAt: string, body: string): MergedPr => ({
   labels: [],
 });
 
-const signal = (
-  reverted: boolean,
-  fixWithin14d: boolean,
-  laterFixes: PrSignal["laterFixes"] = [],
-): PrSignal => ({
+const signal = (reverted: boolean, fixWithin14d: boolean): PrSignal => ({
   reverted,
   revertedBy: reverted ? 99 : null,
   fixWithin14d,
   fixedBy: fixWithin14d ? 98 : null,
-  laterFixes,
 });
 
 test("historyGroups keeps the last Level: line of each pull request and groups by level and source", () => {
@@ -237,92 +231,20 @@ test("historyGroups reads Phase: lines into runs and phases, a pull request with
   assert.deepEqual(history.unread, []);
 });
 
-const DESIGN = "**[workflow]** Design";
-
-const designComment = (...answers: readonly string[]): string =>
-  [DESIGN, "", "# Design", "", "body", "", "## Design review", "", ...answers, ""].join("\n");
-
-test("historyGroups gives each run its design runner, its issue and its design review", () => {
-  const prs = [
-    merged(
-      1,
-      "2026-01-01T00:00:00Z",
-      `Closes #11\n\nbody\n${record("standard", "file", 1, 0, "agy")}`,
-    ),
-    merged(2, "2026-01-02T00:00:00Z", `Closes #12\n\n${record("standard", "file", 1, 0)}`),
-    merged(
-      3,
-      "2026-01-03T00:00:00Z",
-      `Implements #13\n\n${record("standard", "file", 1, 0, "none")}`,
-    ),
-    merged(4, "2026-01-04T00:00:00Z", `Closes #14\n\n${record("standard", "file", 1, 0)}`),
-  ];
-  const comments = new Map([
-    [
-      11,
-      designComment(
-        "- DR1 taken (plugins/a.ts): t — r",
-        "- DR2 rejected (plugins/b.ts): t — r",
-        "- DR3 rejected (plugins/c/): t — r",
-        "- DR4 rejected (plugins/d.ts): t — r",
-        "a stray line",
-      ),
-    ],
-    [12, `${DESIGN}\n\nno review section\n`],
-  ]);
-  const signals = new Map([
-    [
-      1,
-      signal(false, false, [
-        { pr: 20, files: ["plugins/c/deep/e.ts"] },
-        { pr: 21, files: ["plugins/b.ts", "plugins/c/f.ts"] },
-        { pr: 22, files: ["plugins/d.tsx", "plugins/dd.ts"] },
-      ]),
-    ],
-  ]);
-  const history = historyGroups(prs, signals, comments);
-  assert.deepEqual(
-    history.runs.map((r) => [r.pr, r.designRunner, r.issue, r.designReview]),
-    [
-      [
-        1,
-        "agy",
-        11,
-        {
-          taken: 1,
-          rejected: 3,
-          missed: [
-            { finding: 2, fixedBy: 21 },
-            { finding: 3, fixedBy: 20 },
-          ],
-          unread: ["a stray line"],
-        },
-      ],
-      [2, "claude", 12, null],
-      [3, "none", null, null],
-      [4, "claude", 14, null],
-    ],
-  );
-});
-
 test("historyGroups lists designRunners in the order agy, claude, none with rates and a note", () => {
   const prs = [
     merged(1, "2026-01-01T00:00:00Z", record("standard", "file", 1, 0, "none")),
-    merged(2, "2026-01-02T00:00:00Z", `Closes #12\n${record("standard", "file", 1, 0, "claude")}`),
+    merged(2, "2026-01-02T00:00:00Z", record("standard", "file", 1, 0, "claude")),
     merged(3, "2026-01-03T00:00:00Z", record("high", "file", 1, 0, "claude")),
     merged(4, "2026-01-04T00:00:00Z", record("standard", "default", 1, 0, "claude")),
-    merged(5, "2026-01-05T00:00:00Z", `Closes #15\n${record("standard", "file", 1, 0, "agy")}`),
+    merged(5, "2026-01-05T00:00:00Z", record("standard", "file", 1, 0, "agy")),
   ];
   const signals = new Map([
-    [2, signal(true, false, [{ pr: 9, files: ["x.ts"] }])],
+    [2, signal(true, false)],
     [3, signal(false, true)],
     [5, signal(false, true)],
   ]);
-  const comments = new Map([
-    [12, designComment("- DR1 rejected (x.ts): t — r", "- DR2 taken (y.ts): t — r")],
-    [15, designComment("None.")],
-  ]);
-  const history = historyGroups(prs, signals, comments);
+  const history = historyGroups(prs, signals);
   const note = (n: number): string =>
     `only ${n} run${n === 1 ? "" : "s"}; ten runs is not enough to compare two designs`;
   assert.deepEqual(history.designRunners, [
@@ -333,10 +255,6 @@ test("historyGroups lists designRunners in the order agy, claude, none with rate
       revertRate: 0,
       fixWithin14d: 1,
       fixRate: 1,
-      reviewed: 1,
-      taken: 0,
-      rejected: 0,
-      missed: 0,
       sampleNote: note(1),
     },
     {
@@ -346,10 +264,6 @@ test("historyGroups lists designRunners in the order agy, claude, none with rate
       revertRate: 0.33,
       fixWithin14d: 1,
       fixRate: 0.33,
-      reviewed: 1,
-      taken: 1,
-      rejected: 1,
-      missed: 1,
       sampleNote: note(3),
     },
     {
@@ -359,24 +273,8 @@ test("historyGroups lists designRunners in the order agy, claude, none with rate
       revertRate: 0,
       fixWithin14d: 0,
       fixRate: 0,
-      reviewed: 0,
-      taken: 0,
-      rejected: 0,
-      missed: 0,
       sampleNote: note(1),
     },
   ]);
   assert.deepEqual(historyGroups([]).designRunners, []);
-});
-
-test("runIssues lists the Closes issue of each run once", () => {
-  assert.deepEqual(
-    runIssues([
-      merged(1, "2026-01-01T00:00:00Z", `Closes #7\n${record("standard", "file", 1, 0)}`),
-      merged(2, "2026-01-02T00:00:00Z", "Closes #8\nno record"),
-      merged(3, "2026-01-03T00:00:00Z", `Closes #7\n${record("standard", "file", 1, 0)}`),
-      merged(4, "2026-01-04T00:00:00Z", `Implements #9\n${record("standard", "file", 1, 0)}`),
-    ]),
-    [7],
-  );
 });

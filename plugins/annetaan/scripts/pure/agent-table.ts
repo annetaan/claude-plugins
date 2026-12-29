@@ -20,11 +20,7 @@ export type Seat = (typeof SEATS)[number];
 
 export const isSeat = (word: string): word is Seat => (SEATS as readonly string[]).includes(word);
 
-export type AgentName =
-  | "workflow-design"
-  | "workflow-design-reviewer"
-  | "issue-planner"
-  | "workflow-worker";
+export type AgentName = "workflow-design" | "issue-planner" | "workflow-worker";
 
 export type ModelEffort = readonly [string, string];
 
@@ -42,7 +38,6 @@ type LevelPairs = Readonly<Record<Level, ModelEffort>>;
 
 export const AGENTS: Readonly<Record<AgentName, LevelPairs>> = {
   "workflow-design": { standard: ["opus", "medium"], high: ["fable", "medium"] },
-  "workflow-design-reviewer": { standard: ["opus", "medium"], high: ["fable", "medium"] },
   "issue-planner": { standard: ["opus", "medium"], high: ["fable", "medium"] },
   "workflow-worker": { standard: ["opus", "medium"], high: ["opus", "high"] },
 };

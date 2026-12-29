@@ -13,12 +13,11 @@ whether `<level>` comes from the args.
    as an issue labelled `decision`, `decisions: pr` writes each one into the pull request body under
    `## Run decisions` and files no issue, `ask` asks the user instead. `express` says whether express mode may run: it
    is `true` only when the file says `express: true` and `decisions: issue` or `decisions: pr`.
-   `runners.<role>` is `agy` or `claude` for each of
-   `workflow-design`, `workflow-design-reviewer` and `issue-planner`: what the file's `runners:` block
-   says for the role, and otherwise its default, `claude` for `workflow-design` and `agy` for the other two. A
+   `runners.<role>` is `agy` or `claude` for each of `workflow-design` and `issue-planner`: what the file's `runners:`
+   block says for the role, and otherwise its default, `claude` for `workflow-design` and `agy` for `issue-planner`. A
    missing or ignored file gives every role its default. `<level>` overrides the level only, and nothing overrides
    the runners for one run. `agents.<name>` is `{model, effort, fallback}` for each of `workflow-design`,
-   `workflow-design-reviewer`, `workflow-worker` and `issue-planner` the level runs.
+   `workflow-worker` and `issue-planner` the level runs.
    `seats.<seat>` is `{model, effort, fallback}` for each review seat the level runs. `fallback` is `{model, effort}`
    or null. Keep the JSON.
 3. Print `line` once, and `warning` on a line of its own when it is set. A warning never stops the skill.
@@ -29,6 +28,5 @@ whether `<level>` comes from the args.
 6. When such an agent cannot start (a weekly limit, a rate limit, the model is unavailable) and the `fallback` of the
    entry it was spawned from is not null, spawn it again with the same prompt and `fallback`'s `model` and `effort`.
    With a null `fallback`, the failure is handled as the skill says for that agent.
-7. **Running an agent on agy.** `workflow-design` in `workflow`, `workflow-design-reviewer` in the design
-   review of a run from an issue, and `issue-planner` in `plan-issues` and in the cut of a `workflow` run start by their runner, `runners.<role>`, as
-   `<plugin>/scripts/agy-agent.sh --help` says, with the `<dir>` the skill names.
+7. **Running an agent on agy.** `workflow-design` in `workflow`, and `issue-planner` in `plan-issues` and in the cut of a
+   `workflow` run start by their runner, `runners.<role>`, as `<plugin>/scripts/agy-agent.sh --help` says, with the `<dir>` the skill names.

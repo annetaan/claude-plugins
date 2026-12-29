@@ -21,7 +21,6 @@ const file = (level: string, evaluated: string, reviewBy: string, runners = ""):
 
 const DEFAULTS: Runners = {
   "workflow-design": "claude",
-  "workflow-design-reviewer": "agy",
   "issue-planner": "agy",
 };
 
@@ -256,12 +255,11 @@ test("run reads the runners block and fills the roles it leaves out from the def
         "high",
         "2026-01-01",
         "2026-04-01",
-        "runners:\n  workflow-design: agy\n  workflow-design-reviewer: claude\n  issue-planner: claude\n",
+        "runners:\n  workflow-design: agy\n  issue-planner: claude\n",
       ),
     ),
     {
       "workflow-design": "agy",
-      "workflow-design-reviewer": "claude",
       "issue-planner": "claude",
     },
   );

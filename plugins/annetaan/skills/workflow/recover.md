@@ -16,9 +16,8 @@ them back from the run's files and from git, and names the one step to run next.
      `commit` it was recorded at, or null until it is recorded, in a run from an issue, and `pr` and `head` in a run from a pull request. So do `start` and `workdir`, written out in full as `<START>` and `<WORKDIR>`.
    - Each agent's model and effort come from `agents` and `seats`, the design, the plan and the details from `files`, the task names from `tasks`, and the progress from
      `progress`.
-   - In a run from an issue, `designSession` comes from it. While it is null, and whenever **Design review** in
-     `from-issue.md` starts, `runners` come from `<plugin>/scripts/settings.sh show <WT>` run again, its `level` and `source` left unused,
-     because `run.json` holds them.
+   - In a run from an issue, `designSession` comes from it. While it is null, `runners` come from
+     `<plugin>/scripts/settings.sh show <WT>` run again, its `level` and `source` left unused, because `run.json` holds them.
    - `next` is the step to run, and `scope` the scope it runs in, `task-<k>` or `merge`, null outside the loop. In a
      scope, `round`, `cap`, `verdict`, `open`, `seatFiles` and `evidence` are the scope's state.
 3. **Which sessions are alive**: after a context summary, each session whose handle the conversation still shows; on
@@ -43,7 +42,6 @@ entry that prints the code.
   `from-issue.md`. When `<WORKDIR>/prompts/design.md` holds `Cut: allowed`, **Whether it was cut** in `cut.md`.
   Otherwise ask the design session for `<WORKDIR>/design.md` through **Sending to the design session** in `SKILL.md`.
 - `plan-file`: ask the design session through **Sending to the design session** in `SKILL.md` for `<WORKDIR>/plan.md`, or for a plan that passes `flow.sh lint`, and for `<WORKDIR>/detail/task-1.md`, whichever `files` shows missing; then `flow.sh status <WT>` again.
-- `design-review`: **Design review** in `from-issue.md`.
 - `open-questions`: the open questions of `<WORKDIR>/design.md` that carry no `Answered:` line, then the rest of **The
   open questions and the start message** and **The branch** in `from-issue.md`.
 - `merge-task`: **The merge task** in `merge-task.md` from **The design**, with the values its caller gives:

@@ -5,10 +5,9 @@ import { squeeze } from "./pure/text.ts";
 import { start } from "./command-line.ts";
 import { command, matching, oneOf, optional, required, text, type Form } from "./pure/arguments.ts";
 import { Failure, statusLine, stop, type Output } from "./status.ts";
-import { historyGroups, runIssues, type MergedPr } from "./pure/run-history.ts";
+import { historyGroups, type MergedPr } from "./pure/run-history.ts";
 import { isDate, parseSettings, SETTINGS_PATH, type Settings } from "./pure/settings-file.ts";
 import { showFields, type SettingsFields, type SettingsRead } from "./pure/settings-show.ts";
-import { DESIGN_COMMENT } from "./pure/comment-markers.ts";
 import { detectPrSignals, parseUnifiedZeroDiff, type PrSignalInput } from "./pure/reverts.ts";
 
 const oneLine = (output: string, fallback: string): string => squeeze(output) || fallback;
@@ -75,42 +74,6 @@ const ghList = <T>(where: string, cmd: readonly string[], what: string): T => {
   }
 };
 
-const designComment = (where: string, issue: number): string | null => {
-  const listed = run(
-    [
-      "gh",
-      "api",
-      `repos/{owner}/{repo}/issues/${issue}/comments`,
-      "--paginate",
-      "--jq",
-      `.[] | select(.body | startswith("${DESIGN_COMMENT}")) | {body}`,
-    ],
-    { cwd: where },
-  );
-  if (listed.code !== 0) {
-    stop("gh", oneLine(listed.stderr, `gh api comments of #${issue} failed`));
-  }
-  const first = listed.stdout.split("\n").find((line) => line.trim() !== "");
-  if (first === undefined) {
-    return null;
-  }
-  let parsed: unknown = null;
-  try {
-    parsed = JSON.parse(first);
-  } catch {
-    parsed = null;
-  }
-  const body: unknown =
-    typeof parsed === "object" && parsed !== null && "body" in parsed ? parsed.body : null;
-  if (typeof body !== "string") {
-    return stop(
-      "gh",
-      `gh api comments of #${issue} printed no comment body: ${oneLine(first, "")}`,
-    );
-  }
-  return body;
-};
-
 const DIFF_MARK = "---ANNETAAN-DIFF---";
 
 const signalInput = (where: string, pr: MergedPr): PrSignalInput => {
@@ -167,17 +130,11 @@ const history = (dir: string, sinceArg: string | null): string => {
     "gh pr list",
   );
   const signals = detectPrSignals(prs.map((pr) => signalInput(where, pr)));
-  const designComments = new Map(
-    runIssues(prs).flatMap((issue) => {
-      const body = designComment(where, issue);
-      return body === null ? [] : [[issue, body] as const];
-    }),
-  );
   return statusLine({
     status: "ok",
     since,
     prs: prs.length,
-    ...historyGroups(prs, signals, designComments),
+    ...historyGroups(prs, signals),
   });
 };
 
@@ -189,9 +146,9 @@ Exit 1 means a usage error, or <dir> is not inside a git clone.`,
     show: command({
       about: `The settings of the clone at <dir>, read from .claude/annetaan-settings.md on origin's default branch, the line to
 print, and the model, effort and fallback it gives each levelled agent and each review seat, and runners, agy or
-claude per role (workflow-design, workflow-design-reviewer, issue-planner), read from the runners: block of the
+claude per role (workflow-design, issue-planner), read from the runners: block of the
 same file: a role the block leaves out, or every role when the file is missing or ignored, gets its default, claude
-for workflow-design and agy for the others, and kept, the front matter lines of the keys /annetaan:settings does
+for workflow-design and agy for issue-planner, and kept, the front matter lines of the keys /annetaan:settings does
 not set, such as merge-resolver, verbatim and in file order, [] when there is no file or no front matter. A level given here overrides the level only.`,
       takes: { dir: required(text("dir")), level: optional(oneOf(LEVELS)) },
       flags: {},
@@ -211,18 +168,11 @@ runs        one per pull request with a Level: line, oldest merge first:
             fixWithin14d: a later fix pull request, by its label, branch or title, changed the same lines within
             14 days of its merge
             phases: phase, start and end of each Phase: line
-            issue: the number its Closes #<n> line names, or null
-            designReview: how the design answered its review, from the ## Design review section of the design
-            comment on that issue, null without one: taken and rejected, the number of findings answered so;
-            missed, the rejected ones a fix pull request later proved right, by changing a path the finding names
-            within 14 days of the merge, each as finding (the <k> of its DR<k>) and fixedBy (that pull request);
-            unread, the lines of the section that are no answer
 groups      one per level and source: runs, and the sums tasks, rounds and findings; sendBacks, rounds less tasks;
             sendBacksPerRun, findingsPerRun; reverted and fixWithin14d, how many of its runs are so, with
             revertRate and fixRate, each per run; sampleNote
 designRunners
-            one per designRunner that has runs: runs, reverted, revertRate, fixWithin14d, fixRate; reviewed, its
-            runs with a designReview; taken, rejected and missed, the sums over those; sampleNote
+            one per designRunner that has runs: runs, reverted, revertRate, fixWithin14d, fixRate; sampleNote
 reverts     prs, reverted, revertRate, fixWithin14d, fixRate, over every pull request read, with or without a
             Level: line, the rates per pull request; sampleNote
 phases      one per phase (design, implement, review, merge, finish) that a pull request has a Phase: line of: runs,

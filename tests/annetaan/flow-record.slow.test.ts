@@ -372,10 +372,7 @@ test("record: settings.sh history reads the Level: line and the Phase: lines bac
     d.runs.map((r: { pr: number; level: string; rounds: number }) => [r.pr, r.level, r.rounds]),
     [[9, "high", 1]],
   );
-  assert.deepEqual(
-    [d.runs[0].designRunner, d.runs[0].issue, d.runs[0].designReview],
-    ["claude", 5, null],
-  );
+  assert.equal(d.runs[0].designRunner, "claude");
   assert.deepEqual(
     d.designRunners.map((g: { designRunner: string; runs: number }) => [g.designRunner, g.runs]),
     [["claude", 1]],

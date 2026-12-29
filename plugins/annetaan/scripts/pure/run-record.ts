@@ -77,7 +77,6 @@ export type RunFiles = {
   readonly details: readonly string[];
   readonly merge: string | null;
   readonly notApproved: string | null;
-  readonly designReview: string | null;
   readonly log: string | null;
   readonly decisions: string | null;
 };
@@ -85,7 +84,6 @@ export type RunFiles = {
 export type NextStep =
   | "design"
   | "design-file"
-  | "design-review"
   | "open-questions"
   | "plan-file"
   | "detail"
@@ -371,10 +369,7 @@ const designStep = (record: IssueRun, state: Readonly<RunState>): NextStep | nul
   if (tasks === null || !hasDetail(files, 1)) {
     return "plan-file";
   }
-  if (branch === null) {
-    return files.designReview === null ? "design-review" : "open-questions";
-  }
-  return null;
+  return branch === null ? "open-questions" : null;
 };
 
 const finishStep = (record: IssueRun, state: Readonly<RunState>): NextStep => {

@@ -102,13 +102,13 @@ A non-zero exit or a `stop` of `flow.sh design-session` is quoted and takes **En
 
 When the design comes back:
 
-- **A report that starts with `Cut:`** goes to `cut.md`: read it now. One that starts with `Nothing left:` goes to **Nothing left** below. The rest of this list, **Design review** and `issue.sh design` do not run for either.
+- **A report that starts with `Cut:`** goes to `cut.md`: read it now. One that starts with `Nothing left:` goes to **Nothing left** below. The rest of this list, the open questions and `issue.sh design` do not run for either.
 - **If feasibility is "no" or "conditional"**, hand that to the user, as **A question to the user** in `SKILL.md` says, and wait. Do not walk past it.
 - **An open question with no `Only you know:` line goes back.** Ask the design session through **Sending to the design session** in `SKILL.md` to decide it and record it under Model decisions. It rewrites `<WORKDIR>/design.md`.
 - **The design is `<WORKDIR>/design.md`, the plan `<WORKDIR>/plan.md` and the first task's detail `<WORKDIR>/detail/task-1.md`.** When `next` of `<plugin>/scripts/flow.sh status <WT>` is `design-file` or `plan-file`, one of them is missing or the plan does not pass `flow.sh lint`: make the design session write it through **Sending to the design session** in `SKILL.md`.
 
 Once those files are there, and the report is not a feasibility of "no" or
-"conditional", run **Design review** below before the open questions.
+"conditional", go on to **The open questions and the start message** below.
 
 ### Nothing left
 
@@ -127,29 +127,6 @@ Add `--driven` when `mode` of `flow.sh status <WT>` is `driven`.
   command had run already. Take `ok`.
 - **Any other `stop` or a non-zero exit**: quote it, take **Saying why the run stopped** with the message,
   then **Report to the user**. `<WT>` stays, with the evidence in it.
-
-### Design review
-
-One reviewer reads the issue, then the design, and the design session answers it once. No second round runs: a
-finding the design session rejects stays a disagreement, which the start message and the issue show the user.
-
-1. Write the prompt, and keep its `tree`:
-
-   ```bash
-   <plugin>/scripts/flow.sh prompt <WT> design-review
-   ```
-
-2. `runners.workflow-design-reviewer` of the kept `settings.sh show` JSON picks how the reviewer starts:
-   - **`claude`**: the `Agent` call is the line of `flow.sh prompt`, for `annetaan:workflow-design-reviewer`
-     (**The prompts** in `SKILL.md`).
-   - **`agy`**: start it as `<plugin>/scripts/agy-agent.sh --help` says, with `--cwd <WT>` and the prompt file.
-     A changed tree or a non-zero exit takes **Ending with nothing changed** in `worktree.md`.
-3. Write the review the reviewer returned, as it is, to `<WORKDIR>/design-review.md`.
-4. When its `## Findings` is not `None.`, send the design session one line naming `<WORKDIR>/design-review.md`
-   through **Sending to the design session** in `SKILL.md`. It answers each finding in `<WORKDIR>/design.md` and
-   reports one `Rejected:` line per finding it rejects; keep those lines for the start message. Its report is read as
-   the first one is, under **When the design comes back** above: a feasibility of "no" or
-   "conditional", and an open question with no `Only you know:` line are handled the same way.
 
 ### The open questions and the start message
 
@@ -174,20 +151,20 @@ With no open question, ask nothing.
 
 It posts the issue's one design comment, `**[workflow]** Design` and the design, or rewrites it in place. On a
 `malformed` stop, send its `message` and `lines` to the design session through **Sending to the design session** in
-`SKILL.md` to rewrite that section of `<WORKDIR>/design.md`, `## Files` or `## Design review`, then run `issue.sh design` once more. Any other `stop`, a second `malformed` or exit 1 is quoted, and the run goes on.
+`SKILL.md` to rewrite `## Files` of `<WORKDIR>/design.md`, then run `issue.sh design` once more. Any other `stop`, a second `malformed` or exit 1 is quoted, and the run goes on.
 
 Then present the design summary, the three lines of it in the design session's report, in one **start message**, and
 go on to **The branch** in the same turn, without waiting for an answer. The start message states:
 
 - the Model decisions, one line each
-- each design review finding the design session rejected, as `DR<k> <title>: <reason>`, when it rejected any, and that the design and how it answered the review are posted on the issue
+- that the design is posted on the issue
 - in an express run, each answer the run took, as `<question>: <option> (by model)`, and that each one becomes a `decision` issue linked from the pull request, or with `decisions` `pr` an entry of the pull request body's `## Run decisions`
 - in mode `ask`, that each decision in technology, infrastructure, database or delivery that the design does not settle comes to the user during review, to approve or reject, except one that applies once and has no lasting effect, and that no `decision` issue is filed
 - the tasks of `<WORKDIR>/plan.md`, one line each with its `Reason:` line, and that each task becomes one commit on the branch, reviewed on its own
 - the name of the new branch, and `base: <base>`
 - the worktree `<WT>`, and that `<MAIN>` is not touched
 - that `<WT>` holds the ignored files `.worktreeinclude` names, which `worktree.sh create` copied, and that the implementation session prepares the rest the tests need, such as dependencies, and records the steps in its evidence file
-- `level <level> (<source>)`, the model and effort it gives the design session, the implementation session and the review seats, how many seats the level runs, and that `level=<level>` on a new run changes it. When `designSession.runner` is `agy`, also that the design session runs on the Antigravity CLI, and when the design reviewer ran on `agy`, that it did, and that the level's model and effort do not apply to either on `agy`
+- `level <level> (<source>)`, the model and effort it gives the design session, the implementation session and the review seats, how many seats the level runs, and that `level=<level>` on a new run changes it. When `designSession.runner` is `agy`, also that the design session runs on the Antigravity CLI, and that the level's model and effort do not apply to it there
 - the issue's URL, that it carries `doing` (`driving` under a drive) and is assigned to you, and that `Closes #<n>`
   heads the pull request body, which closes it when the pull request merges into the default branch
 - the round cap: five rounds per task, fixed, and that a cap ends the run at that task

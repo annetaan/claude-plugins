@@ -44,12 +44,8 @@ issue is yours, and labels it `doing`. The run's pull request is assigned to you
 The design is drawn as if the request had always been required and moves existing code, contracts included, where
 that gives the better shape, and what moves is in the start message the run shows you.
 
-Once the design is written, a design reviewer reads the issue first, then the design and the code, and reports where
-the design misreads the issue or rests on a premise about the code that a command shows false. The design session
-answers each finding once, taking it into the design or rejecting it with a reason; no second review round runs. The
-settled design, ending with how it answered the review, is posted on the issue as one `**[workflow]** Design` comment,
-rewritten in place whenever the design changes later in the run, and the start message lists each finding it
-rejected.
+The settled design is posted on the issue as one `**[workflow]** Design` comment, rewritten in place whenever the design
+changes later in the run.
 
 **It asks for no approval.** It asks you only what it cannot go on without: the design's open questions, each
 saying what only you know, a design that says the request cannot be done as asked, and a change that does not settle
@@ -142,7 +138,7 @@ final message say so.
 workflow run ("resume the workflow run", "ワークフローを再開して"). The run's worktree holds where it stands:
 `flow.sh status` reads the design, the commits since the start, the review files, the work report, the push,
 the pull request and the commit it was recorded at, the commit every decision was delivered at, and the working tree, and names the exact step that
-comes next, such as the design review, the seats of a review round, the commit, the push, the pull request or the
+comes next, such as the open questions, the seats of a review round, the commit, the push, the pull request or the
 decisions. The run shows you that in one message and asks once whether to go on as
 designed or change the design first. A change goes to the design session, resumed on `agy` or started fresh, which
 rewrites the design. Then every session starts fresh and picks the run up at that step, uncommitted changes and
@@ -158,8 +154,7 @@ the work report names the first. A decision that was filed already is not filed 
 ```mermaid
 flowchart TD
     req(["your request"]) --> wt["worktree on the tip of the base<br/>work-reports/ and .claude/worktrees/ added to .git/info/exclude<br/>ignored files .worktreeinclude names copied"] --> issue["the issue you named taken, or your request filed as one<br/>labelled doing, or driving when a drive started the run,<br/>assigned to you"] --> begin["flow.sh begin: the work directory and run.json<br/>START, the start commit, and every value an entry hands on:<br/>the entry, the base, the head, the level and its source,<br/>the issue, the pull request, the mode and the decisions"] --> design["design session<br/>boundaries, acceptance criteria and files in design.md,<br/>the tasks in plan.md, task 1's detail"]
-    design --> dreview["design review<br/>the issue read first, then the design and the code<br/>the design session takes or rejects each finding once"]
-    dreview --> ask["open questions, only when there are any<br/>the design posted on the issue<br/>start message, no approval<br/>branch and base named, tasks named, rejected findings named"]
+    design --> ask["open questions, only when there are any<br/>the design posted on the issue<br/>start message, no approval<br/>branch and base named, tasks named"]
     ask --> setup["branch in the worktree"]
     setup --> impl
 
@@ -339,10 +334,9 @@ work-reports/2026-09-19-1346-a1b2c3d/
                  phases, when each phase of the run started and ended, written by flow.sh begin, design-session,
                  prompt, seats, round and record
   design.md      the design, written by the design session of a run from an issue;
-                 issue.sh design posts it on the run's issue, and refuses a design with no `## Files` line, a
-                 `## Files` line that names no part, and a `## Design review` line other than
-                 `- DR<k> taken|rejected (<path>, ...): <title> — <reason>` or `None.`; the drive-issues plugin compares
-                 the posted `## Files` with the other issues' files
+                 issue.sh design posts it on the run's issue, and refuses a design with no `## Files` line or with
+                 one that names no part; the drive-issues plugin compares the posted `## Files` with the other
+                 issues' files
   plan.md        the ordered tasks of the run, each with its Reason: line, written by the design session and linted
                  by flow.sh lint
   detail/        task-<k>.md, what has to hold for task k against the code the earlier tasks left, written by the
@@ -350,7 +344,6 @@ work-reports/2026-09-19-1346-a1b2c3d/
   cut/           in a run that cuts its issue: PI<j>.md, the body of each planned issue, and cut.json, the plan
                  issue.sh cut reads, and on agy prompt.md and reply-<i>.md, the turns to the planner, written by the
                  main session
-  design-review.md the design reviewer's review of the design, written by the main session
   checks.md      the check wanted: lines of the commit reports, written by the main session
   restarts.md    one line each time the implementation session's context ran out, written by the main session
   merge.md       the design of a merge task, written by the main session
@@ -449,7 +442,6 @@ In the pull request the before and after sit side by side, and a portrait shot i
 | `finish.md` | the work report, the pull request and the decision issues or the body's `## Run decisions` |
 | `prompts/` | the templates `flow.sh prompt` fills into the prompt of each sub-agent call, one per kind, and `worktree-line.md`, the line every prompt ends with |
 | `roles/design.md` | the role for the design session, which writes the design into the work directory |
-| `roles/design-review.md` | the role for the design reviewer of a run from an issue, which returns its review and writes no file |
 | `roles/work.md` | the role for the implementation session |
 | `roles/review.md` | the role for a review seat |
 | `review-files.md` | the names of the review files and the evidence files and the rules that take judgement, each section read by the role that writes or judges that file; `flow.sh --help` gives their shape |
@@ -462,7 +454,7 @@ Workflow runs these from the plugin's `scripts/`:
 - [worktree.ts](../../scripts/worktree.ts): the code `worktree.sh` runs. Every fetch from origin goes through `fetch.ts`, under a lock in the clone's common git directory that every worktree shares
 - [worktrees.ts](../../scripts/worktrees.ts): the one module that makes a worktree, merges a ref into it and removes it, for `worktree.ts`, `cleanup.ts` and `proposal.sh remove` of `settings`. Only the clean-up of a drive after a lost run removes one without it
 - [include-copy.ts](../../scripts/include-copy.ts): the one place that copies the ignored files `.worktreeinclude` names into a new worktree. `worktree.ts` and `seats.ts` import it
-- [settings.sh](../../scripts/settings.sh): reads the repository's settings from origin's default branch and prints them with the line a skill prints, the model and effort the level gives the design session, the design reviewer, the implementation session, the review seats and the planner of plan-issues, each with the model and effort to fall back to when that agent cannot start, and the runner, `agy` or `claude`, of each agent that can run on `agy`
+- [settings.sh](../../scripts/settings.sh): reads the repository's settings from origin's default branch and prints them with the line a skill prints, the model and effort the level gives the design session, the implementation session, the review seats and the planner of plan-issues, each with the model and effort to fall back to when that agent cannot start, and the runner, `agy` or `claude`, of each agent that can run on `agy`
 - [settings.ts](../../scripts/settings.ts): the code `settings.sh` runs
 - [flow.sh](../../scripts/flow.sh): makes the run's work directory and reads it back, with the state of the working tree and the next step of the run, reports a scope's round, cap, open findings and the seat and evidence files of its next round, runs a review seat's probe in a git worktree beside the run's, at a snapshot of the working tree, runs every probe of a round again and writes the draft of the round, writes the round file from the draft and the main session's judgement, or its own for a round with nothing to judge, lints a review file, writes `changes.diff`, the pull request head, the `Phase:` lines and the `Level:` line into `log.md`, records when each phase of the run starts and ends, writes the prompt of each sub-agent call, records the design session's runner, looks up the run's pull request and records its number, draws the figures of `decisions.md`, files its decision issues and lists them in the pull request body, or writes them into the body under `## Run decisions`, and merges an express run's pull request once its checks pass, for `ex-workflow`
 - [pr-merge.ts](../../scripts/pr-merge.ts): waits for the checks on a pull request and merges it with the first method the repository allows, for `flow.sh merge`
@@ -475,7 +467,7 @@ Workflow runs these from the plugin's `scripts/`:
 - [browser.ts](../../scripts/browser.ts): finds Google Chrome or Chromium and turns a page into a picture, for this skill and `explain-decision`
 - [temporary.ts](../../scripts/temporary.ts): a temporary directory that is removed after its use, for the same two
 - [seats.ts](../../scripts/seats.ts): the git worktrees of the review seats. It runs a probe in the worktree of a seat, at a snapshot of the working tree, and removes the seats of a run. `worktrees.ts` imports its `closeSeats`
-- [agy-agent.sh](../../scripts/agy-agent.sh): runs the design session's turns and the design review on the Antigravity CLI
+- [agy-agent.sh](../../scripts/agy-agent.sh): runs the design session's turns on the Antigravity CLI
 - [scripts/pure/](../../scripts/pure/): the logic of these scripts, with no I/O
 
 And these from its own `scripts/`:
@@ -492,6 +484,5 @@ the sections that role applies, and what only a TypeScript change needs in
 The design session, the implementation session and the review seats run on agents that ship with the plugin (`../../agents/`). Design is
 `annetaan:workflow-design`. The design session runs on `agy` when its [runner](../../README.md#the-settings-file) is `agy` and
 `agy` can take its first turn, and on `annetaan:workflow-design` otherwise. A later turn that fails on `agy` stops
-the run. The design review of a run from an issue is `annetaan:workflow-design-reviewer`, run on `agy` when its runner is
-`agy`, the default, and `agy` can take the turn. Implementation is `annetaan:workflow-worker`
+the run. Implementation is `annetaan:workflow-worker`
 and review is `annetaan:workflow-reviewer`, one session per seat: seat a, joined at `high` by seat b on another model. The models and efforts are in the agent table of [the plugin README](../../README.md), and those of the design session, the implementation session and the review seats at each level of the repository in its table under **The settings file**.
