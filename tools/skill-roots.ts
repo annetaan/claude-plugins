@@ -1,5 +1,6 @@
 const NAME = "[A-Za-z_][A-Za-z0-9_]*";
 const FENCE = /^\s*(```|~~~)/;
+const HEADING = /^(#{1,6})\s+(.*?)\s*#*\s*$/;
 const DECLARES = new RegExp(`\`\\$(${NAME})\` below means \`\\$\\{CLAUDE_SKILL_DIR\\}\``);
 
 export type Line = { readonly i: number; readonly line: string; readonly fenced: boolean };
@@ -22,6 +23,30 @@ export const splitLines = (text: string): readonly Line[] => {
     }
   }
   return out;
+};
+
+const norm = (s: string): string => s.replaceAll("`", "").replace(/\s+/g, " ").trim();
+
+export const sectionText = (text: string, heading: string): string | null => {
+  const lines = splitLines(text);
+  const levelOf = (index: number): number | null => {
+    const line = lines[index];
+    const match = line === undefined || line.fenced ? null : HEADING.exec(line.line);
+    return match === null ? null : (match[1] ?? "").length;
+  };
+  const start = lines.findIndex(({ line, fenced }) => {
+    const match = fenced ? null : HEADING.exec(line);
+    return match !== null && norm(match[2] ?? "") === norm(heading);
+  });
+  if (start === -1) {
+    return null;
+  }
+  const level = levelOf(start) ?? 0;
+  const next = lines.findIndex((_, index) => index > start && (levelOf(index) ?? 7) <= level);
+  return lines
+    .slice(start, next === -1 ? lines.length : next)
+    .map(({ line }) => line)
+    .join("\n");
 };
 
 export const declaredName = (skillText: string): string | undefined =>
