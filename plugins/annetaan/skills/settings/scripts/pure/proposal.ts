@@ -1,4 +1,4 @@
-import { worktreePrefix } from "./worktree-kind.ts";
+import { worktreePrefix } from "../../../../scripts/pure/worktree-kind.ts";
 
 export type OpenPull = {
   readonly number: number;
@@ -11,11 +11,6 @@ const PREFIX = worktreePrefix("propose");
 export const proposalBranch = (prefix: string, name: string): string | null => {
   const rest = name.startsWith(PREFIX) ? name.slice(PREFIX.length) : "";
   return rest === "" ? null : `${prefix}/${rest}`;
-};
-
-export const proposalName = (prefix: string, branch: string): string | null => {
-  const rest = branch.startsWith(`${prefix}/`) ? branch.slice(prefix.length + 1) : "";
-  return rest === "" ? null : `${PREFIX}${rest}`;
 };
 
 export const newestProposal = (

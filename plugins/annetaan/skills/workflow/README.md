@@ -280,11 +280,10 @@ conflicts of an open pull request judges no decision, so it asks for no such app
 repository whose settings file says `express: true` and `decisions: issue`, the default, or `decisions: pr` ([The settings file](../../README.md#the-settings-file)); elsewhere the run stops before
 it makes a worktree. The design session answers each open question you could take back with its recommended option, marked
 `(by model)`, and only a question that cannot be taken back, such as one about data, money or a contract, is asked.
-Each answer it took is filed as a decision. The base is always the default branch, and ignored files
-`.worktreeinclude` does not name take the recommended answer without a question. At the round cap of a task, the
+Each answer it took is filed as a decision. The base is always the default branch. At the round cap of a task, the
 run asks nothing: it commits that task as it stands, starts none after it, and opens a draft pull request headed
 `## Not approved` with the findings still open and the tasks not started. `ex-workflow` merges no draft. With a request to resolve the conflicts of a pull request, `mode=express`
-answers the `.worktreeinclude` question the same way, and ends without a question when the push is refused.
+ends without a question when the push is refused.
 
 A run that a drive of the [drive-issues](../../../drive-issues/README.md) plugin started may also hand its issue over.
 When the design session finds
@@ -296,17 +295,13 @@ builds what is left, or closes the issue with the evidence when nothing is. A ru
 ## The worktree and cleaning up
 
 The run creates `.claude/worktrees/run-<stamp>` on the tip of the base before the design starts, and never touches your
-clone, except for adding your answers to its `.worktreeinclude`. The run copies the ignored files that `.worktreeinclude` in your clone names, such as `.env.local` or
+clone. The run copies the ignored files that `.worktreeinclude` in your clone names, such as `.env.local` or
 `mise.local.toml`, into the worktree and into the review seats. It is the same file Claude Code's own `--worktree`
-reads. For an ignored file the list does not name, the run asks once whether to copy it, and writes the answer to the
-list as `/<path>` or `!/<path>`, so it is never asked again. You can edit the file by hand, and commit it or keep it
-out of git. When your `.worktreeinclude` differs from the default
-branch's, the run opens a pull request that holds only that file, or pushes onto the one already open, and goes on. A
-pull request you closed without merging is not opened again for the same content, and a repository that ignores the
-file keeps it local. `/annetaan:cleanup` removes that pull request's worktree after the merge. The implementation session prepares what remains, such as
+reads. You write the list, in `.gitignore` syntax, and no run changes it. An ignored file it does not name stays out of the
+worktree. The implementation session prepares what remains, such as
 dependencies. A run that ends before its branch exists removes its worktree. Every other run leaves it, whether it opened a pull request
 or stopped midway. `settings` makes its worktree the same way, with the same
-`.worktreeinclude` and `.git/info/exclude` lines.
+copied files and the same `.git/info/exclude` lines.
 
 The review seats are git worktrees of their own, `seat-run-<stamp>-<seat>` beside the run's. No session works
 inside one: a seat writes its probes under `seats/` in the work report, and `flow.sh run` snapshots the run's working
@@ -465,11 +460,8 @@ Workflow runs these from the plugin's `scripts/`:
 - [start.ts](../../scripts/start.ts): the code `start.sh` runs
 - [worktree.sh](../../scripts/worktree.sh): creates the run's worktree and adds its ignore rules, and merges the base in on a conflict
 - [worktree.ts](../../scripts/worktree.ts): the code `worktree.sh` runs. Every fetch from origin goes through `fetch.ts`, under a lock in the clone's common git directory that every worktree shares
-- [worktrees.ts](../../scripts/worktrees.ts): the one module that makes a worktree, merges a ref into it and removes it, for `worktree.ts`, `cleanup.ts`, `include.ts` and `proposal.sh remove` of `settings`. Only the clean-up of a drive after a lost run removes one without it
-- [include.sh](../../scripts/include.sh): appends the answers about ignored files to `<MAIN>/.worktreeinclude` and copies the files to copy into the worktree (`remember`), and proposes the file to the default branch in a pull request of its own (`share`)
-- [include.ts](../../scripts/include.ts): the code `include.sh` runs
-- [include-copy.ts](../../scripts/include-copy.ts): the one place that copies the ignored files `.worktreeinclude` names into a new worktree. `worktree.ts`, `seats.ts` and `include.ts` import it
-- [proposals.ts](../../scripts/proposals.ts): commits one file on a `<prefix>/<stamp>` branch in a `propose-*` worktree, pushes it and opens the pull request, for `proposal.sh open` of `settings` and `include.sh share`
+- [worktrees.ts](../../scripts/worktrees.ts): the one module that makes a worktree, merges a ref into it and removes it, for `worktree.ts`, `cleanup.ts` and `proposal.sh remove` of `settings`. Only the clean-up of a drive after a lost run removes one without it
+- [include-copy.ts](../../scripts/include-copy.ts): the one place that copies the ignored files `.worktreeinclude` names into a new worktree. `worktree.ts` and `seats.ts` import it
 - [settings.sh](../../scripts/settings.sh): reads the repository's settings from origin's default branch and prints them with the line a skill prints, the model and effort the level gives the design session, the design reviewer, the implementation session, the review seats and the planner of plan-issues, each with the model and effort to fall back to when that agent cannot start, and the runner, `agy` or `claude`, of each agent that can run on `agy`
 - [settings.ts](../../scripts/settings.ts): the code `settings.sh` runs
 - [flow.sh](../../scripts/flow.sh): makes the run's work directory and reads it back, with the state of the working tree and the next step of the run, reports a scope's round, cap, open findings and the seat and evidence files of its next round, runs a review seat's probe in a git worktree beside the run's, at a snapshot of the working tree, runs every probe of a round again and writes the draft of the round, writes the round file from the draft and the main session's judgement, or its own for a round with nothing to judge, lints a review file, writes `changes.diff`, the pull request head, the `Phase:` lines and the `Level:` line into `log.md`, records when each phase of the run starts and ends, writes the prompt of each sub-agent call, records the design session's runner, looks up the run's pull request and records its number, draws the figures of `decisions.md`, files its decision issues and lists them in the pull request body, or writes them into the body under `## Run decisions`, and merges an express run's pull request once its checks pass, for `ex-workflow`

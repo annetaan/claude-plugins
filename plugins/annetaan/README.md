@@ -51,7 +51,7 @@ the issue, and `/annetaan:cleanup` tidies up after the run. In a repository that
 or a drive of the [drive-issues](../drive-issues/README.md) plugin runs it without you. A run that a drive started may also cut its
 issue into planned issues that run in parallel.
 
-`cleanup` also tidies up after a `settings` or `.worktreeinclude` proposal.
+`cleanup` also tidies up after a `settings` proposal.
 
 Which skill to start with:
 
@@ -287,8 +287,7 @@ reasons and asks which level to use, with the other questions when it has not as
 
 It works in a
 [worktree of its own](skills/workflow/README.md#the-worktree-and-cleaning-up), writes `.claude/annetaan-settings.md`,
-commits it on a new branch, pushes it and opens a pull request into the default branch. It never merges, and never touches your working tree
-except for adding your answers to `.worktreeinclude`, which it proposes in a pull request of its own.
+commits it on a new branch, pushes it and opens a pull request into the default branch. It never merges, and never touches your working tree.
 Once the pull request is open, it removes the worktree and its local branch. When the push is refused, or another settings
 pull request opened meanwhile, the commit is nowhere else, so it asks whether to keep the worktree or drop it.
 
@@ -300,7 +299,7 @@ What it needs: push access to origin, and gh logged in.
 
 ### cleanup
 
-`/annetaan:cleanup` ([details](skills/cleanup/SKILL.md)) cleans up after a workflow run, or a `settings` or `.worktreeinclude` proposal.
+`/annetaan:cleanup` ([details](skills/cleanup/SKILL.md)) cleans up after a workflow run or a `settings` proposal.
 It takes a pull request number. Without a number, it lists the `run-*` and `propose-*`
 worktrees whose pull request is merged or closed, and those that have none, which is a run that stopped or one still
 going in another session. When the only candidate has a merged or closed pull request, it takes that one. Otherwise, with several candidates or one with no pull request, it asks which, because a run with no pull request may still be going and is cleaned up only when you pick it. It shows what it will do and goes on without asking. Then it moves the work

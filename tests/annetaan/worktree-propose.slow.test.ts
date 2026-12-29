@@ -171,14 +171,14 @@ test("find finds the newest open pull request from <prefix>/*", () => {
       { number: 3, url: pullUrl(3), headRefName: "settings/a" },
       { number: 5, url: pullUrl(5), headRefName: "settings/b" },
       { number: 9, url: pullUrl(9), headRefName: "settings-2026-01-01-0000" },
-      { number: 7, url: pullUrl(7), headRefName: "worktreeinclude/c" },
+      { number: 7, url: pullUrl(7), headRefName: "notes/c" },
     ]),
   );
   assert.deepEqual(printed(proposalSh, main, "find", "settings", "main"), {
     status: "ok",
     pr: { number: 5, url: pullUrl(5) },
   });
-  assert.deepEqual(printed(proposalSh, main, "find", "worktreeinclude", "main"), {
+  assert.deepEqual(printed(proposalSh, main, "find", "notes", "main"), {
     status: "ok",
     pr: { number: 7, url: pullUrl(7) },
   });
@@ -340,11 +340,11 @@ test("open carries on with the pull request gh pr view finds", () => {
   const out = printed(
     proposalSh,
     main,
-    ...openArgs(wt.name, "ROADMAP.md", bodyFile(root), "worktreeinclude"),
+    ...openArgs(wt.name, "ROADMAP.md", bodyFile(root), "notes"),
   );
   assert.deepEqual(out, {
     status: "ok",
-    branch: `worktreeinclude/${stampOf(wt.name)}`,
+    branch: `notes/${stampOf(wt.name)}`,
     number: 31,
     url: pullUrl(31),
   });

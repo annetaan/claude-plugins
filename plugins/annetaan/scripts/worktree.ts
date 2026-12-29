@@ -127,7 +127,7 @@ Exit 1 means a usage error or an unexpected failure.`,
     create: command({
       about: `Fetch origin/<base> and add a detached worktree run-<stamp> or propose-<stamp> on its tip, add
 .claude/worktrees/ and work-reports/ to info/exclude when it lacks them, copy into it the ignored files
-<MAIN>/.worktreeinclude lists, and print ignored, copied, notIgnored and the unlisted ignored files.`,
+<MAIN>/.worktreeinclude lists, and print ignored, copied and notIgnored.`,
       takes: { base: required(text("base")) },
       flags: { "--kind": required(oneOf(WORKTREE_KINDS)) },
       run: (given) => create(given.base, given["--kind"]),

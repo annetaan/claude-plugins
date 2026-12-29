@@ -30,7 +30,7 @@ A request to resolve a conflict is a request to do it: never answer it with a re
 Parts of this skill live in files next to this one, named by their bare name from here on: `$FLOW/merge-task.md`, `$FLOW/from-pr.md`, `$FLOW/from-run.md`, `$FLOW/worktree.md`, `$FLOW/finish.md`, `$FLOW/from-issue.md`, `$FLOW/cut.md`, `$FLOW/loop.md`, `$FLOW/approve-decisions.md`, `$FLOW/recover.md`.
 
 The scripts are `<plugin>/scripts/<name>.sh`, written by their bare name in this skill's files (`flow.sh`, `start.sh`,
-`worktree.sh`, `settings.sh`, `include.sh`, `issue.sh`, `cleanup.sh`, `agy-agent.sh`), and `$FLOW/scripts/pr.sh`, with
+`worktree.sh`, `settings.sh`, `issue.sh`, `cleanup.sh`, `agy-agent.sh`), and `$FLOW/scripts/pr.sh`, with
 `<WT>` and every file they take as absolute paths. Each prints one JSON object: act on its `status`. A non-zero exit is
 a usage error or an unexpected failure: quote its message and stop, unless the step that runs it says otherwise, as
 **The decisions** in `finish.md` does. `<plugin>/scripts/flow.sh --help` gives what each subcommand prints and where
@@ -77,9 +77,9 @@ ended.** `level=<level>` in the args, `standard` or `high`, sets the repository'
 
 | `mode` | When | Asks the user | Settles alone |
 | --- | --- | --- | --- |
-| `ask` | the repository's settings say `decisions: ask` | every open question, forks in technology, infrastructure, database and delivery among them; each such decision review finds; the base, `unlisted` files and the round cap, as `normal` | what no person would notice |
-| `normal` | none of the other three | every open question; the base when `CLAUDE.md` asks for it; `unlisted` files; the round cap | the decisions, delivered as `decisions` says |
-| `express` | `mode=express` in the args | only what cannot be taken back, and a design that does not hold | the recommended answer of every other question, the base, `unlisted` files, the round cap (a draft pull request) |
+| `ask` | the repository's settings say `decisions: ask` | every open question, forks in technology, infrastructure, database and delivery among them; each such decision review finds; the base and the round cap, as `normal` | what no person would notice |
+| `normal` | none of the other three | every open question; the base when `CLAUDE.md` asks for it; the round cap | the decisions, delivered as `decisions` says |
+| `express` | `mode=express` in the args | only what cannot be taken back, and a design that does not hold | the recommended answer of every other question, the base, the round cap (a draft pull request) |
 | `driven` | `mode=express`, and `issue.sh take --express` printed `driven` true | as `express` | as `express`, and it may cut its issue |
 
 **An express run is one whose `mode` is `express` or `driven`.** A step that holds for `driven` alone names `driven`.
@@ -279,7 +279,7 @@ Read it when it exists and Write it whole with the earlier lines kept, because W
 - **Each Bash call runs one command with its values written out.** No shell variables, no `$(...)`, no chaining. A command's own redirect into a file, `> <path>`, is part of that one command, as **Commands** in `shared/between-skills.md` allows. Read the output whole. Claude Code asks before it runs a command no rule matches, and the run waits on the user.
 - **A session never wraps a command Claude Code refused** (**A refused command** in `<plugin>/shared/judgement.md`). A `Refused:` line in a report is answered with the plain commands when the session missed a plain form the refusal's remedy gives: through **Sending to the design session** when the report came from the design session, and by `SendMessage` when it came from any other session. Otherwise its `not run:` stands and the work report carries it. A report that says a command ran through a script the session wrote for it, a shell string (`bash -c`) or a pipe into an interpreter is a finding: send it back to that session, which runs those steps again as plain commands or records them `not run:`.
 - **A URL you give the user stands between spaces**, as **Issues in a report** in `<plugin>/shared/between-skills.md` says.
-- **A run from an issue never touches `<MAIN>`, except for the lines `include.sh` adds to `<MAIN>/.worktreeinclude`.** Never switch, stash, commit or clean there. Everything runs in `<WT>`. `include.sh share` only reads `<MAIN>`: the file reaches the default branch through a pull request of its own.
+- **A run from an issue never touches `<MAIN>`.** Never switch, stash, commit or clean there. Everything runs in `<WT>`.
 - **Do not move anything under `<WORKDIR>` into version control.** The report, the screenshots and the diff are worth more untracked. Move them only when the user asks.
 - Report a failure when it happens: a failing test, a design that falls apart. **The change in flight is uncommitted in the working tree.** Say so.
 - In a run from an issue, the main session pushes and opens the pull request. Nothing is merged here. From a pull request, the main

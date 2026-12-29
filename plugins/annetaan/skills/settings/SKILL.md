@@ -38,7 +38,6 @@ This skill uses these files:
 - the script `<plugin>/scripts/start.sh`, for `check`
 - the script `<plugin>/scripts/worktree.sh`, written `worktree.sh` below, for `create`
 - the script `$SETTINGS/scripts/proposal.sh`, written `proposal.sh` below, for `find`, `open` and `remove`
-- the script `<plugin>/scripts/include.sh`, for `remember` and `share` through steps 3 and 4 of **The worktree**
 - the script `<plugin>/scripts/cleanup.sh`, for `run` in **Ending with nothing changed**
 - `<skills>/workflow/worktree.md`, which you read when **The worktree** below starts and not before, for steps 3 and 4 of
   its **The worktree** and for **Ending with nothing changed**
@@ -77,10 +76,7 @@ Run these two in parallel, in one turn:
 <plugin>/scripts/settings.sh show .
 ```
 
-`start.sh check` prints `main`, which is `<MAIN>`, and `defaultBranch`, which **Sharing `.worktreeinclude`** needs.
-
-- A `stop`: quote `message` and end.
-- A null `defaultBranch`: say that origin's default branch cannot be read, and end.
+`start.sh check` prints `main`, which is `<MAIN>`. On a `stop`, quote `message` and end.
 
 `show` prints **the `show` JSON**. Keep it. It is read from origin's default branch and from nowhere else, so this skill
 takes no branch argument.
@@ -168,8 +164,8 @@ Then go on by the case:
 
 ## The worktree
 
-Read `<skills>/workflow/worktree.md` now. Run steps 3 and 4 of **The worktree** in it with `<base>`: `worktree.sh create <base> --kind propose`
-with the question of **Files `.worktreeinclude` does not name** when it reports `unlisted` and **Sharing `.worktreeinclude`**, then enter `<WT>`. Print `worktree <WT> base <base>` once.
+Read `<skills>/workflow/worktree.md` now. Run steps 3 and 4 of **The worktree** in it with `<base>`: `worktree.sh create <base> --kind propose`,
+then enter `<WT>`. Print `worktree <WT> base <base>` once.
 
 ## The history
 
@@ -353,16 +349,12 @@ On `Keep it`, name `<WT>` and its branch, and say that `/annetaan:cleanup` remov
 - with the level kept, each changed setting, with its old and its new value, as the pull request body gives them, and that the level was not evaluated
 - the next step: merge the pull request, after which the next run of `workflow` or `plan-issues` reads the new settings
   from the default branch
-- the `.worktreeinclude` pull request URL, when **Sharing `.worktreeinclude`** opened or updated one. It is a second
-  pull request for the user to merge, and `/annetaan:cleanup <its number>` removes its worktree
 
 ## Rules
 
-- **The worktree** has three writes of its own: the lines `create` adds to `.git/info/exclude`, the lines its answers add
-  to `<MAIN>/.worktreeinclude`, as **Files `.worktreeinclude` does not name** in `<skills>/workflow/worktree.md` says, and
-  the pull request **Sharing `.worktreeinclude`** opens or updates. In the `file` case they wait for the answers of **The
-  questions**. In the `default` case they come before them, as **The order** has it. The rules below are about
-  everything else.
+- **The worktree** has one write of its own, the lines `create` adds to `.git/info/exclude`. In the `file` case it waits
+  for the answers of **The questions**. In the `default` case it comes before them, as **The order** has it. The rules
+  below are about everything else.
 - Write the settings file only, and never in `<MAIN>`.
 - Write nothing before the answers: those of **The questions** and, after research in the `file` case, that of the level
   question in **The proposal**.

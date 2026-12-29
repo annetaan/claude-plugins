@@ -75,7 +75,7 @@ gh pr create --base <base> --title "..." --body-file log.md --assignee @me \
   --attach './after.png#After: a filter bar sits above the list'
 ```
 
-- **`--assignee @me` makes the person running the run the assignee of the run's pull request**, with or without screenshots. The `.worktreeinclude` pull request of `include.sh share` gets no assignee.
+- **`--assignee @me` makes the person running the run the assignee of the run's pull request**, with or without screenshots.
 - **`--attach` needs gh 2.99.0 or later**, which **The start check** in `worktree.md` has confirmed, and it works on GitHub.com and GitHub Enterprise Cloud.
 - **Run it from `<WORKDIR>` and pass the same relative paths the report uses.** gh replaces a path the body already references with the uploaded URL, and appends the attachment when it finds no reference. `./before.png` in the body and an absolute path on the flag do not match, so the images land at the bottom in the wrong order.
 - Alt text follows the path after `#`. Left out, the filename becomes the alt text. Write what the picture shows.

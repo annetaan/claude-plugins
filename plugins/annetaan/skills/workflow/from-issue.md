@@ -185,8 +185,8 @@ go on to **The branch** in the same turn, without waiting for an answer. The sta
 - in mode `ask`, that each decision in technology, infrastructure, database or delivery that the design does not settle comes to the user during review, to approve or reject, except one that applies once and has no lasting effect, and that no `decision` issue is filed
 - the tasks of `<WORKDIR>/plan.md`, one line each with its `Reason:` line, and that each task becomes one commit on the branch, reviewed on its own
 - the name of the new branch, and `base: <base>`
-- the worktree `<WT>`, and that `<MAIN>` is not touched, except for the lines the answers added to `.worktreeinclude`. When **Sharing `.worktreeinclude`** in `worktree.md` opened or updated a pull request, its URL, and that it is the user's to merge
-- that `<WT>` holds the ignored files `.worktreeinclude` names, the ones `worktree.sh create` copied and the ones the Copy answers copied, and that the implementation session prepares the rest the tests need, such as dependencies, and records the steps in its evidence file
+- the worktree `<WT>`, and that `<MAIN>` is not touched
+- that `<WT>` holds the ignored files `.worktreeinclude` names, which `worktree.sh create` copied, and that the implementation session prepares the rest the tests need, such as dependencies, and records the steps in its evidence file
 - `level <level> (<source>)`, the model and effort it gives the design session, the implementation session and the review seats, how many seats the level runs, and that `level=<level>` on a new run changes it. When `designSession.runner` is `agy`, also that the design session runs on the Antigravity CLI, and when the design reviewer ran on `agy`, that it did, and that the level's model and effort do not apply to either on `agy`
 - the issue's URL, that it carries `doing` (`driving` under a drive) and is assigned to you, and that `Closes #<n>`
   heads the pull request body, which closes it when the pull request merges into the default branch
@@ -283,7 +283,6 @@ Every run from an issue that got past the start message ends here, finished or s
 
 - **the pull request URL**, when one was opened, and that it is assigned to you. When commits followed an earlier finish and the run opened a second pull request, the URL of both, and that the first was merged or closed before the later commits. After a resume, the first line of `log.md` below `Closes #<n>` names the first one
 - **the issue URL**
-- **the `.worktreeinclude` pull request URL**, when **Sharing `.worktreeinclude`** opened or updated one, and that `/annetaan:cleanup <its number>` removes its worktree once it is merged or closed
 - **the decisions**, when **The decisions** in `finish.md` ran: under `issue` the URL of each issue in `filed`, under `pr` the `title` of each entry in `reported`, which the pull request body holds under `## Run decisions`, each on a line of its own, with the `figure` and `why` of each entry of its `missing`, or that the run made no decision to report, or the stop message it kept. When seat a took entries of an earlier finish out, also the title of each, that a later commit took its decision back, and under `issue` that its issue is still open and yours to close
 - **the approved decisions**, in mode `ask`: each `approved by the user: ` reason of the round files under `<WORKDIR>/review/` and each `<WORKDIR>/merges/<n>/review/`, one line each, or that none came up. The pull request body carries them under `## Approved decisions`
 - **the worktree `<WT>`**, and that the work report lives under it until cleanup, and the review seat worktrees beside it, `seat-<name of WT>-<seat>`, which the same cleanup removes. The probes of the seats are under `<WORKDIR>/seats/`
