@@ -36,6 +36,14 @@ import {
   type ClosedPhase,
   type PhaseEvent,
 } from "./pure/phases.ts";
+import {
+  APPROACHES,
+  approachesOf,
+  DESIGN,
+  designReasons,
+  FORK_FILE,
+  withApproaches,
+} from "./pure/approaches.ts";
 import { planTasks, recordCounts, scopeState, type ReviewDir } from "./pure/review-file.ts";
 import {
   nextStep,
@@ -182,7 +190,7 @@ export const runFiles = (workdir: string): RunFiles => {
         .map((one) => one.path)
     : [];
   return {
-    design: present("design.md"),
+    design: present(DESIGN),
     plan: present(PLAN),
     details,
     merge: present("merge.md"),
@@ -214,6 +222,9 @@ export const workdirReview = (workdir: string): ReviewDir =>
     ...mdFiles(join(workdir, "review"), "review"),
     ...mdFiles(join(workdir, "drafts"), "drafts"),
   ]);
+
+export const approachFiles = (workdir: string): Readonly<Record<string, string>> =>
+  Object.fromEntries(mdFiles(join(workdir, APPROACHES), APPROACHES));
 
 export const setAsideMerge = (wt: string): void => {
   if (runsIn(join(wt, "work-reports")).length === 0) {
@@ -272,6 +283,9 @@ export const status = (wt: string): StatusObject => {
     pushed,
     delivered,
     tasks,
+    fork: isFile(join(workdir, FORK_FILE)),
+    designed:
+      files.design !== null && designReasons(readFileSync(files.design, "utf8")).length === 0,
     files,
     review,
   });
@@ -298,7 +312,7 @@ export const designSession = (wt: string, session: DesignSession): StatusObject 
 };
 
 export const decisionsIn = (path: string): ReturnType<typeof decisionEntries> => {
-  const design = join(dirname(path), "design.md");
+  const design = join(dirname(path), DESIGN);
   const figures = join(dirname(path), FIGURES);
   return decisionEntries(
     readFileSync(path, "utf8"),
@@ -318,6 +332,17 @@ export const requireDelivery = (runRecord: RunRecord): Delivery => {
   return runRecord.decisions;
 };
 
+const recordedApproaches = (workdir: string, runRecord: RunRecord): readonly string[] | null => {
+  if (runRecord.entry !== "issue") {
+    return null;
+  }
+  const { design } = runFiles(workdir);
+  return (
+    (design === null ? null : approachesOf(readFileSync(design, "utf8"))) ??
+    stop("no-approaches", `no ## Approaches in ${join(workdir, DESIGN)}`)
+  );
+};
+
 export const record = (wt: string): StatusObject => {
   const { workdir, record: begunRecord } = currentRun(wt);
   const log = join(workdir, "log.md");
@@ -328,6 +353,7 @@ export const record = (wt: string): StatusObject => {
   if (!isDirectory(review)) {
     stop("no-review", `no review/ in ${workdir}`);
   }
+  const approaches = recordedApproaches(workdir, begunRecord);
   const diff = join(workdir, "changes.diff");
   git(wt, ["diff", `--output=${diff}`, `origin/${begunRecord.base}...HEAD`]);
   const runRecord = updatePhases(workdir, begunRecord, { kind: "record" });
@@ -343,7 +369,7 @@ export const record = (wt: string): StatusObject => {
   const phases = runRecord.phases
     .filter((entry): entry is ClosedPhase => entry.end !== null)
     .map(phaseLine);
-  let lines = readFileSync(log, "utf8")
+  let lines: readonly string[] = readFileSync(log, "utf8")
     .split("\n")
     .filter((one) => {
       const trimmed = one.replace(/\r$/u, "");
@@ -360,6 +386,9 @@ export const record = (wt: string): StatusObject => {
       first += 1;
     }
     lines = [...head, "", ...lines.slice(first)];
+  }
+  if (approaches !== null) {
+    lines = withApproaches(lines, approaches);
   }
   const tail = [...phases, line].join("\n");
   writeFileSync(log, `${lines.join("\n").replace(/[\r\n]+$/u, "")}\n\n${tail}\n`);

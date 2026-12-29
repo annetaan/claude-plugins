@@ -18,7 +18,9 @@ stops with `annetaan: needs Bun, or Node.js 24 or later`.
 
 The Antigravity CLI `agy` is optional. Each agent that can run on it has a [runner](#the-settings-file), `agy` or `claude`. By
 default `plan-issues`'s planner runs on `agy` when it is on `PATH` and signed in, and on Claude otherwise. The
-design session of `workflow` runs on Claude by default, and on `agy` when its runner says so.
+design session of `workflow` runs on Claude by default, and on `agy` when its runner says so. When `workflow` compares
+approaches, a second list of options comes from a Gemini model through `agy` by default. Without `agy` the run goes on
+with the list of Claude alone, and says so.
 
 A browser is optional for `workflow`, which draws the figures of its decisions with Google Chrome or Chromium. It looks in
 `/Applications`, in `~/Applications` and on the `PATH`. Without one the decisions are filed all the same, and each says
@@ -167,7 +169,8 @@ cannot go on without. It works in `.claude/worktrees/run-<stamp>`, so your clone
 report that `/annetaan:cleanup` moves into your clone
 ([The worktree and cleaning up](skills/workflow/README.md#the-worktree-and-cleaning-up)). The design session runs on
 `annetaan:workflow-design`, or on `agy` when its [runner](#the-settings-file) is `agy` and `agy` can take its first turn. A later
-turn that fails on `agy` stops the run. The settled design is posted on the issue as one comment,
+turn that fails on `agy` stops the run. When the request holds a decision that is hard to reverse, the run compares several
+approaches before it designs one ([Comparing approaches](skills/workflow/README.md#comparing-approaches)). The settled design is posted on the issue as one comment,
 rewritten in place when the design changes later.
 
 Every run works from one issue. Given one, the run takes it, and stops when the issue is assigned to someone else, or is
@@ -485,18 +488,20 @@ Stop it when you want, or keep one start small, such as explain-decision with `l
 ## Agents
 
 These are the sub-agents the skills spawn. Anything under `agents/` becomes callable as `annetaan:<name>`.
-The frontmatter holds the model and the effort. For the four agents in the table of **The settings file** below, those are the values at the
+The frontmatter holds the model and the effort. For the agents in the table of **The settings file** below, those are the values at the
 default level, `standard`, `workflow-reviewer`'s those of seat a, and `workflow` and `plan-issues` pass the values of the
 repository's level with each call. Every other agent runs as its frontmatter says. When a Fable agent cannot start, the skill spawns it again on
 opus at the same effort. At `standard` the review has one seat; at `high` it has two, on different models. A seat that returns no report is a
 dropout: the round goes on with the seats that reported.
-Two agents can run on `agy` when their runner is `agy` (see [The settings file](#the-settings-file)): `annetaan:workflow-design`, in
-`workflow`, and `annetaan:issue-planner`, in `plan-issues` and in a `workflow` run that cuts its issue.
-`agy` then uses the model of its own settings, not the level's.
+Three agents have a runner (see [The settings file](#the-settings-file)) and can run on `agy`: `annetaan:workflow-design`, in
+`workflow`, `annetaan:issue-planner`, in `plan-issues` and in a `workflow` run that cuts its issue, and
+`annetaan:workflow-approach`, for one call alone, the second widening of a comparison in `workflow`.
+`agy` then uses the model of its own settings, not the level's, except for that widening, which names a Gemini model.
 
 | Agent | Model | Effort | Role |
 | --- | --- | --- | --- |
 | `annetaan:workflow-design` | opus | medium | design. writes the design, its acceptance criteria and the files and parts it plans to touch into the run's work directory, with the plan of tasks and the detail of each task in turn, and tries a doubtful point in a throwaway experiment. |
+| `annetaan:workflow-approach` | opus | medium | comparing approaches in `workflow`, a new session per call. names the forks and their options, works one option out against the code, or doubts the choice with five questions, and writes that one file |
 | `annetaan:workflow-worker` | opus | medium | implementation, one session for the whole run, through each task of the plan in turn. picks the files and steps of each task, shows each acceptance criterion by running it and writes the evidence file |
 | `annetaan:workflow-reviewer` | opus | high | review, one session per seat the level runs, for the whole run: each task, a merge, and for seat a the decisions at the finish. tries to break the change and proves each finding by a run of a probe it wrote |
 | `annetaan:issue-planner` | opus | medium | planning for `plan-issues`, and for a `workflow` run that cuts its issue. the planned issues, their designs and the waits between them. tries a doubtful point in a throwaway experiment |
@@ -505,7 +510,7 @@ Two agents can run on `agy` when their runner is `agy` (see [The settings file](
 | `annetaan:try-it-builder` | opus | medium | one option for `try-it`. builds the smallest page or command that shows it, and changes nothing in the repository |
 | `annetaan:settings-evaluator` | opus | high | evaluation for `settings`. reads the code and the review counts and proposes a level |
 
-`annetaan:workflow-design` and `annetaan:issue-planner` can write files, and their roles confine that to a scratch directory, and for `annetaan:workflow-design` also to the run's files in the work directory. The review seats write only their probes and their seat file, and run code only through `flow.sh`.
+`annetaan:workflow-design` and `annetaan:issue-planner` can write files, and their roles confine that to a scratch directory, and for `annetaan:workflow-design` also to the run's files in the work directory. `annetaan:workflow-approach` writes only the file its prompt names. The review seats write only their probes and their seat file, and run code only through `flow.sh`.
 
 `try-it` runs one `annetaan:try-it-builder` per option, and its
 role confines the files it writes to that option's directory.
@@ -524,10 +529,12 @@ the worktree as the merge left it.
 get. With no file, the level is `standard`. A file whose level is not `standard` or `high` is ignored with a warning, and the run goes on at `standard`. `level=<level>`, `standard` or `high`, in the args of `workflow`
 sets it for one run. A file past its `review-by` date still counts, with a warning.
 The file may also carry a `runners:` block, one indented `<role>: agy` or `<role>: claude` line for each of
-`workflow-design` and `issue-planner`. `agy` runs that agent on the
-Antigravity CLI `agy` when `agy` can take the run, and on the Claude agent of the level otherwise. `claude` never uses
+`workflow-design`, `workflow-approach` and `issue-planner`. `agy` runs that agent on the
+Antigravity CLI `agy` when `agy` can take the run, and on the Claude agent of the level otherwise. For
+`workflow-approach` it adds a second list of options from `agy` to the one Claude names, and nothing takes its place when
+`agy` cannot run. `claude` never uses
 `agy`. A role the block leaves out, or every role when there is no file, gets its default: `claude` for
-`workflow-design` and `agy` for `issue-planner`. A file with one of these
+`workflow-design` and `agy` for `workflow-approach` and `issue-planner`. A file with one of these
 roles named twice or a value other than `agy` or `claude` for one of them is ignored with a warning, as a bad level is,
 and the run goes on at `standard` with the default runners. A line for any other role is skipped alone, with a warning
 that names the roles you can use, and the rest of the file counts. `level=<level>` does not change the runners, and
@@ -549,6 +556,7 @@ It may also carry `merge-resolver`, which a merge of the base runs (see
 level: standard
 runners:
   workflow-design: claude
+  workflow-approach: agy
   issue-planner: agy
 express: false
 decisions: issue
@@ -568,6 +576,7 @@ Without `--since` it starts at the settings file's `evaluated` date.
 | Agent | standard | high |
 | --- | --- | --- |
 | `workflow-design` | opus / medium | fable / medium |
+| `workflow-approach` | opus / medium | fable / medium |
 | `issue-planner` | opus / medium | fable / medium |
 | `workflow-worker` | opus / medium | opus / high |
 | seat `a` | opus / high | opus / high |

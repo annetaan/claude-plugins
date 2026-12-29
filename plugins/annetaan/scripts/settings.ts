@@ -146,9 +146,9 @@ Exit 1 means a usage error, or <dir> is not inside a git clone.`,
     show: command({
       about: `The settings of the clone at <dir>, read from .claude/annetaan-settings.md on origin's default branch, the line to
 print, and the model, effort and fallback it gives each levelled agent and each review seat, and runners, agy or
-claude per role (workflow-design, issue-planner), read from the runners: block of the
+claude per role (workflow-design, workflow-approach, issue-planner), read from the runners: block of the
 same file: a role the block leaves out, or every role when the file is missing or ignored, gets its default, claude
-for workflow-design and agy for issue-planner, and kept, the front matter lines of the keys /annetaan:settings does
+for workflow-design and agy for workflow-approach and issue-planner, and kept, the front matter lines of the keys /annetaan:settings does
 not set, such as merge-resolver, verbatim and in file order, [] when there is no file or no front matter. A level given here overrides the level only.`,
       takes: { dir: required(text("dir")), level: optional(oneOf(LEVELS)) },
       flags: {},

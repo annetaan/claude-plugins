@@ -116,7 +116,11 @@ export type LintCode =
   | "questions"
   | "tasks"
   | "number"
-  | "reason";
+  | "reason"
+  | "forks"
+  | "options"
+  | "dropped"
+  | "approaches";
 
 export type LintReason = { readonly code: LintCode; readonly fix: string };
 
@@ -125,7 +129,7 @@ export type LintResult = { readonly kind: string | null; readonly reasons: reado
 const NONE_ALONE = "write `None.` alone in a section with nothing in it";
 
 export const FIXES: Readonly<Record<Exclude<LintCode, "sections">, string>> = {
-  name: "name the file `<scope>-round-<r>-a.md` or `<scope>-round-<r>-b.md` (seat), `<scope>-round-<r>-reply.md`, `<scope>-evidence.md` or `<scope>-round-<r>-evidence.md`, or `decisions.md`, with `<scope>` one of `task-<k>` or `merge`; a round file `<scope>-round-<r>.md` is written by `flow.sh round` and never linted",
+  name: "name the file `<scope>-round-<r>-a.md` or `<scope>-round-<r>-b.md` (seat), `<scope>-round-<r>-reply.md`, `<scope>-evidence.md` or `<scope>-round-<r>-evidence.md`, or `decisions.md`, `plan.md`, `design.md` or `options.md`, with `<scope>` one of `task-<k>` or `merge`; a round file `<scope>-round-<r>.md` is written by `flow.sh round` and never linted",
   id: "number the findings `### 1. <title>`, `### 2. <title>` and on, counting from 1 in order",
   finding: "give each finding exactly one `Command:`, one `Printed:` and one `Required:` line",
   command:
@@ -167,6 +171,14 @@ export const FIXES: Readonly<Record<Exclude<LintCode, "sections">, string>> = {
   number: "number the tasks `### 1. <name>`, `### 2. <name>` and on, counting from 1 with no gap",
   reason:
     "follow each task heading with a line `Reason: <what a reviewer can judge in this task without reading the others>`, or `Reason: whole` in a plan of one task",
+  forks:
+    "start with `# Options`, then put each fork under `## <f>. <fork>`, counting from 1 with no gap and with nothing before the first, or write the one line `No fork: <why>` alone",
+  options:
+    "give each fork 2 to 4 options, each as `### <f>.<o> <option>` with the number of its fork first and no id twice",
+  dropped:
+    "end each fork, after its last option, with `Dropped: none`, or with one `Dropped:` line followed by a bullet `- <option>: <why>` per dropped option",
+  approaches:
+    "write one `## Approaches` section that holds the one line `No fork: <why>` alone, or one `### <fork>` block per fork, each with a Markdown table of its options and the lines `Recommended: <option>, because <why>`, `Others lose: <one sentence per option>` and `Overturned by: <what>`, the text on the same line; only a line `Widened on one model alone: <why>` may stand before the first block",
 };
 
 export const sectionsFix = (kind: string): string => {
@@ -205,6 +217,10 @@ const REASONS: readonly Exclude<LintCode, "name">[] = [
   "tasks",
   "number",
   "reason",
+  "forks",
+  "options",
+  "dropped",
+  "approaches",
 ];
 
 export const isScope = (text: string): text is Scope => SCOPE_NAME.test(text);

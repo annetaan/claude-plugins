@@ -1,3 +1,4 @@
+import { APPROACH_KINDS, type ApproachCall } from "./approaches.ts";
 import type { AgentName, Seat } from "./agent-table.ts";
 import type { Read } from "./arguments.ts";
 import type { PhaseStep } from "./phases.ts";
@@ -16,7 +17,7 @@ type SeatCall = { readonly kind: "seat"; readonly scope: Scope; readonly seat: S
 
 export type ScopedCall = ScopeCall | DetailCall | SeatCall;
 
-export type PromptCall = PlainCall | ScopedCall;
+export type PromptCall = PlainCall | ScopedCall | ApproachCall;
 
 export type PromptKind = PromptCall["kind"];
 
@@ -29,6 +30,8 @@ type Row = {
 
 type PlainRow = Row & { readonly takes: "nothing"; readonly phase: PhaseStep };
 
+type ApproachRow = Row & { readonly takes: "approach"; readonly phase: PhaseStep };
+
 type ScopedRow<Takes extends string> = Row & {
   readonly takes: Takes;
   readonly afterRound: boolean;
@@ -39,8 +42,18 @@ export type PromptKinds = Readonly<
   Record<PlainCall["kind"], PlainRow> &
     Record<ScopeCall["kind"], ScopedRow<"scope">> &
     Record<DetailCall["kind"], ScopedRow<"later task">> &
-    Record<SeatCall["kind"], ScopedRow<"scope and seat">>
+    Record<SeatCall["kind"], ScopedRow<"scope and seat">> &
+    Record<ApproachCall["kind"], ApproachRow>
 >;
+
+const APPROACH: ApproachRow = {
+  takes: "approach",
+  needs: "issue run",
+  agent: "workflow-approach",
+  scratch: null,
+  tree: false,
+  phase: { close: null, open: "approaches" },
+};
 
 export const PROMPT_KINDS: PromptKinds = {
   design: {
@@ -124,12 +137,15 @@ export const PROMPT_KINDS: PromptKinds = {
     tree: false,
     phase: { close: null, open: null },
   },
+  widen: { ...APPROACH },
+  deepen: { ...APPROACH },
+  doubt: { ...APPROACH },
 };
 
-export type CalledKind = Exclude<PromptKind, "seat">;
+export type CalledKind = Exclude<PromptKind, "seat" | ApproachCall["kind"]>;
 
 export const CALLED_KINDS: readonly CalledKind[] = Object.keys(PROMPT_KINDS).filter(
-  (word): word is CalledKind => word !== "seat",
+  (word): word is CalledKind => word !== "seat" && !APPROACH_KINDS.includes(word),
 );
 
 const takesNothing = (kind: CalledKind): kind is PlainCall["kind"] =>

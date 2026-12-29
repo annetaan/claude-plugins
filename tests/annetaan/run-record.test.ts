@@ -256,6 +256,8 @@ const PUSHED: RunState = {
   pushed: true,
   delivered: null,
   tasks: ["the change"],
+  fork: false,
+  designed: true,
   files: {
     design: "/w/design.md",
     plan: "/w/plan.md",
@@ -279,6 +281,19 @@ test("nextStep of a run with no branch asks the open questions once the design, 
     finishOf(DESIGNED, { ...unbranched, files: { ...files, details: [] } }).next,
     "plan-file",
   );
+});
+
+test("nextStep goes to approaches with a fork and no design, and to design-file for a design that is missing or fails its lint", () => {
+  const unbranched = { branch: null, progress: [], pushed: false, review: {} };
+  const files = { ...PUSHED.files, log: null };
+  const missing = { ...unbranched, designed: false, files: { ...files, design: null } };
+  assert.equal(finishOf(DESIGNED, { ...missing, fork: true }).next, "approaches");
+  assert.equal(finishOf(DESIGNED, missing).next, "design-file");
+  assert.equal(
+    finishOf(DESIGNED, { ...unbranched, files, fork: true, designed: false }).next,
+    "design-file",
+  );
+  assert.equal(finishOf(ISSUE, { ...missing, fork: true }).next, "design");
 });
 
 test("nextStep of a pushed run from an issue is done only with its pull request and every decision at HEAD", () => {

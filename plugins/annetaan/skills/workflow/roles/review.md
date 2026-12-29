@@ -94,7 +94,7 @@ When you ran no probe in the previous round, attack the whole change as in round
 
 ## Decisions to approve
 
-With `Decisions: ask` in your prompt, nothing files the run's decisions as issues: the user approves each one during review. So besides the breaks, **raise each decision the change makes in the first four areas of **Judging the decisions** (`technology`, `infrastructure`, `database`, `delivery`) that the design does not settle.** The design settles a decision when an open question the user answered, a checked decision of the issue whose `Decided:` line does not end in `(by model)`, or the request itself names it.
+With `Decisions: ask` in your prompt, nothing files the run's decisions as issues: the user approves each one during review. So besides the breaks, **raise each decision the change makes in the first four areas of **Judging the decisions** (`technology`, `infrastructure`, `database`, `delivery`) that the design does not settle.** The design settles a decision when an open question or a fork of `## Approaches` the user answered, a checked decision of the issue whose `Decided:` line does not end in `(by model)`, or the request itself names it.
 
 - It is a finding like any other, titled `Decision: <what was decided>`.
 - Its probe exits non-zero while the decision stands in the tree, and 0 once the change takes it out, such as a `run.sh` that exits 1 while `package.json` names the new dependency.
@@ -112,7 +112,7 @@ A decision counts when it falls in one of five areas, its `Area:`:
 - **`infrastructure`**: hosting, containers, IaC, networking, queues, caches, storage, environments, secrets.
 - **`database`**: the choice of store, tables, columns, keys, indexes, constraints, migrations, retention and partitioning.
 - **`delivery`**: deploy and release pipelines, promotion between environments, rollback, release versioning.
-- **`question`**: an open question of the design that the run answered without the user, whose `Answered:` line ends in `(by model)`.
+- **`question`**: an open question or a fork of `## Approaches` that the run answered without the user, whose `Answered:` line ends in `(by model)`.
 
 **When the file on `Write:` is there already**, an earlier finish of this run wrote it, and its entries may be filed. Rewrite it for the whole run:
 
@@ -121,6 +121,8 @@ A decision counts when it falls in one of five areas, its `Area:`:
 - **Take an entry out only when a later commit took its decision back**, and name it in your report.
 
 Read three sources. One is the design's model decisions, with the reasons the work report gives. The second is `changes.diff` itself, because a decision can land without the design naming it: read its manifests, lock files, migration directories, IaC and deploy workflows. The third is the design's `Answered: ... (by model)` lines, one `question` entry each, whatever area its subject is in, and its `### To overturn it` is a full `/annetaan:workflow` request for another option of the question. `flow.sh lint` counts them against the design.
+
+**A fork of `## Approaches` is never judged again**, because the run already compared its options. One the user answered is not reported. One the model answered is one `question` entry, whatever area it falls in, and no entry of another area: copy its options, its costs and its reasons from its block.
 
 Never report:
 

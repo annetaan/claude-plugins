@@ -16,7 +16,7 @@ back and names the step to run next.
      `seats` for each agent's model and effort, `files`, `tasks` and `progress`. A run from an issue adds `issue`,
      `decisions` and `pullRequest`, the `number` of its pull request and the `commit` it was recorded at, null until
      then. A run from a pull request adds `pr` and `head`.
-   - In a run from an issue, `designSession` comes from it. While it is null, `runners` come from
+   - In a run from an issue, `designSession` comes from it. While it is null, and at the step `approaches`, `runners` come from
      `<plugin>/scripts/settings.sh show <WT>` run again, its `level` and `source` left unused, because `run.json` holds them.
    - `next` is the step to run, and `scope` the scope it runs in, `task-<k>` or `merge`, null outside the loop. In a
      scope, `round`, `cap`, `verdict`, `open`, `seatFiles` and `evidence` are the scope's state.
@@ -37,11 +37,13 @@ Run the section `next` names, then go on with the entry's flow from there. A lin
 entry that prints the code.
 
 - `design`: **Design** in `from-issue.md`.
+- `approaches`: `approaches.md` from **The loop**, whose `flow.sh approaches <WT>` names the step inside it.
 - `design-file`: the issue may be cut or closed already. When `<WORKDIR>/nothing-left.md` exists, **Nothing left** in
   `from-issue.md`. When `<WORKDIR>/prompts/design.md` holds `Cut: allowed`, **Whether it was cut** in `cut.md`.
-  Otherwise ask the design session for `<WORKDIR>/design.md` through **Sending to the design session** in `SKILL.md`.
+  Otherwise ask the design session through **Sending to the design session** in `SKILL.md` for `<WORKDIR>/design.md`, or, when
+  `files.design` is set, for one that passes `flow.sh lint`.
 - `plan-file`: ask the design session through **Sending to the design session** in `SKILL.md` for `<WORKDIR>/plan.md`, or for a plan that passes `flow.sh lint`, and for `<WORKDIR>/detail/task-1.md`, whichever `files` shows missing; then `flow.sh status <WT>` again.
-- `open-questions`: the open questions of `<WORKDIR>/design.md` that carry no `Answered:` line, then the rest of **The
+- `open-questions`: the open questions of `<WORKDIR>/design.md`, forks of `## Approaches` among them, that carry no `Answered:` line, then the rest of **The
   open questions and the start message** and **The branch** in `from-issue.md`.
 - `merge-task`: **The merge task** in `merge-task.md` from **The design**, with the values its caller gives:
   in a run from an issue **Bringing the base in** in `from-issue.md`, from a pull request **The merge** in `from-pr.md`.

@@ -7,11 +7,21 @@ import { Failure, stop, type StatusObject } from "./status.ts";
 import {
   AGENTS,
   LEVEL_SEATS,
+  WIDENING_MODEL,
   levelSeats,
   withFallback,
   type Level,
   type ModelEffort,
 } from "./pure/agent-table.ts";
+import {
+  approachFile,
+  approachStep,
+  dashed,
+  FORK_FILE,
+  OPTIONS_FILE,
+  type ApproachCall,
+} from "./pure/approaches.ts";
+import type { Runner } from "./pure/settings-file.ts";
 import {
   PROMPT_KINDS,
   type PromptCall,
@@ -34,6 +44,7 @@ import {
   requireIssueRun,
   requireDelivery,
   updatePhases,
+  approachFiles,
   gitFacts,
   runFiles,
   workdirReview,
@@ -101,6 +112,18 @@ const scopedTurn = (
   return { state, step: phase(call.scope, state.round) };
 };
 
+const isApproachCall = (call: PromptCall): call is ApproachCall =>
+  PROMPT_KINDS[call.kind].takes === "approach";
+
+const promptName = (call: PromptCall): string =>
+  [
+    call.kind,
+    ...("scope" in call ? [call.scope] : []),
+    ...("seat" in call ? [call.seat] : []),
+    ...("runner" in call ? [call.runner] : []),
+    ...("option" in call ? [dashed(call.option)] : []),
+  ].join("-");
+
 export const writePrompt = (wt: string, call: PromptCall): PromptEntry => {
   const { workdir, record } = currentRun(wt);
   const { kind } = call;
@@ -154,6 +177,12 @@ export const writePrompt = (wt: string, call: PromptCall): PromptEntry => {
   if ("seat" in call) {
     values.push(["seat", call.seat]);
   }
+  if (isApproachCall(call)) {
+    values.push(["write", join(workdir, approachFile(call))]);
+  }
+  if ("option" in call) {
+    values.push(["option", call.option]);
+  }
   if (record.entry === "issue") {
     values.push(["n", String(record.issue)]);
     if (record.pullRequest !== null) {
@@ -186,11 +215,7 @@ export const writePrompt = (wt: string, call: PromptCall): PromptEntry => {
   const parts = names.map((name) =>
     readFileSync(join(PROMPTS, `${name}.md`), "utf8").replace(/\n+$/u, ""),
   );
-  const path = join(
-    workdir,
-    "prompts",
-    `${[kind, ...("scope" in call ? [call.scope] : []), ...("seat" in call ? [call.seat] : [])].join("-")}.md`,
-  );
+  const path = join(workdir, "prompts", `${promptName(call)}.md`);
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, `${render(parts.join("\n\n"), values, holds)}\n`);
   if (scratch !== null) {
@@ -240,4 +265,48 @@ export const seatPrompts = (wt: string, scope: Scope): StatusObject => {
     .filter((seat) => !state.seatFiles.includes(seat))
     .map((seat) => ({ ...writePrompt(wt, { kind: "seat", scope, seat }), seat }));
   return { status: "ok", scope, round: state.round, prompts };
+};
+
+type ApproachEntry = PromptEntry & { readonly runner: Runner; readonly write: string };
+
+const approachPrompt = (wt: string, workdir: string, call: ApproachCall): ApproachEntry => {
+  const entry = writePrompt(wt, call);
+  const write = join(workdir, approachFile(call));
+  return call.kind === "widen" && call.runner === "agy"
+    ? {
+        ...entry,
+        agent: null,
+        model: WIDENING_MODEL,
+        effort: null,
+        fallback: null,
+        runner: "agy",
+        write,
+      }
+    : { ...entry, runner: "claude", write };
+};
+
+export const approaches = (wt: string): StatusObject => {
+  const { workdir, record } = currentRun(wt);
+  requireIssueRun(record, "approaches");
+  const files = approachFiles(workdir);
+  if (files[FORK_FILE] === undefined) {
+    stop("no-fork", `no ${FORK_FILE} in ${workdir}: the design session named no fork`);
+  }
+  const found = approachStep(files);
+  if (found.step === "malformed") {
+    const { reasons } = found;
+    return stop(
+      "malformed",
+      `${join(workdir, OPTIONS_FILE)} fails the lint: ${reasons.map(({ code, fix }) => `${code}: ${fix}`).join("; ")}`,
+      { reasons },
+    );
+  }
+  const { step, calls } = found;
+  if (step === "settle") {
+    updatePhases(workdir, record, {
+      kind: "prompt",
+      step: { close: { phase: "approaches" }, open: null },
+    });
+  }
+  return { status: "ok", step, prompts: calls.map((call) => approachPrompt(wt, workdir, call)) };
 };

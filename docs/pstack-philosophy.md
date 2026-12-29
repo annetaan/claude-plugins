@@ -159,7 +159,9 @@ chooses the sketch in which no state has two owners and a caller has the least t
 - In pstack: `principle-foundational-thinking`, `architect`
 - Here: Partly. The design session draws the boundaries, and [Interfaces between
   tasks](../plugins/annetaan/shared/judgement.md#interfaces-between-tasks) writes out in full every function, output and
-  closed set of codes that one task makes for another. No rule asks for two competing sketches before picking one.
+  closed set of codes that one task makes for another. Two or more shapes are sketched and compared only for a
+  decision that is hard to reverse, such as where state lives
+  ([Comparing approaches](../plugins/annetaan/skills/workflow/README.md#comparing-approaches)).
 
 ### Put the domain in a structure
 
@@ -251,8 +253,11 @@ observes, not from descriptions.
 - Here: Partly. A fork that turns on behaviour is settled by the smallest throwaway run in a scratch directory
   ([Experiments](../plugins/annetaan/shared/judgement.md#experiments)). For a question about how something looks or
   feels, `try-it` builds one small page or command per option for the person to try before choosing
-  ([try-it](../plugins/annetaan/README.md#try-it)). Nothing builds competing versions of the whole change or merges
-  the best parts of several attempts.
+  ([try-it](../plugins/annetaan/README.md#try-it)). For a decision that is hard to reverse, `workflow` takes the
+  comparison before the design: two models name options that differ in kind, one agent per option works it out against
+  the code, the design session chooses by the burden of keeping the result, and an agent that chose nothing doubts the
+  choice ([`roles/approach.md`](../plugins/annetaan/skills/workflow/roles/approach.md)). The options are worked out on
+  paper: nothing builds competing versions of the whole change or merges the best parts of several attempts.
 
 ## What counts as proof
 
@@ -373,8 +378,9 @@ To get a second opinion, it sends an identical brief to a model from a different
 
 - In pstack: `interrogate`, `arena`, `poteto-mode` (`Subagents`)
 - Here: Partly. The review runs one seat at `standard` and two at `high`, each with the model and effort the level
-  gives it ([`settings.md`](../plugins/annetaan/shared/settings.md)). The seats are Claude Code sessions, so the panel does
-  not mix vendors.
+  gives it ([`settings.md`](../plugins/annetaan/shared/settings.md)). The seats are Claude Code sessions, so the review
+  does not mix vendors. Naming the options of a decision that is hard to reverse does: a Claude model and a Gemini model
+  get the same prompt ([Comparing approaches](../plugins/annetaan/skills/workflow/README.md#comparing-approaches)).
 
 ### Weigh each review comment
 

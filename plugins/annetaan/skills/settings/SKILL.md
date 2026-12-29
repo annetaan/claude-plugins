@@ -116,6 +116,7 @@ AskUserQuestion:
      - high
   2. Which agents should run on agy? Now on agy: <the roles on agy, or none>. Every agent left out runs on Claude. (multiSelect)
      - workflow-design - the design session of workflow
+     - workflow-approach - the second list of options when workflow compares approaches
      - issue-planner - the planner of plan-issues
   3. Run express mode in this repository?
      - On
@@ -132,6 +133,7 @@ What is current is what the `show` JSON says.
    `Research a recommendation` comes first and carries it instead. In the `default` case, the proposed level carries it.
 2. Each role that `runners` has on `agy` carries `(Recommended)`. A picked role runs on `agy`, on the Antigravity CLI
    when it can take the run and on Claude otherwise. A role left out runs on `claude`, always on Claude.
+   For `workflow-approach`, Claude names the options either way, and the pick adds a second list from another model.
 3. The option that keeps `express` comes first and carries `(Recommended)`. `On` lets `/annetaan:ex-workflow` run here,
    which asks only a question that cannot be taken back and merges its pull request once the checks pass, also in the
    Herdr.app tabs where `/drive-issues:drive` keeps starting it.
@@ -244,6 +246,7 @@ take its new `Body:`.
 level: <level>
 runners:
   workflow-design: <agy or claude>
+  workflow-approach: <agy or claude>
   issue-planner: <agy or claude>
 express: <true or false>
 decisions: <issue, pr or ask>
@@ -259,7 +262,7 @@ They are the keys this skill does not set, such as `merge-resolver`, and the fil
 
 **With the level kept**, edit the file in place. Change only what makes `runners`, `express` and `decisions` hold the
 answers, and add a line that is missing only where its default is not the answer. The defaults are `claude` for
-`workflow-design`, `agy` for `issue-planner`, `express: false` and `decisions: issue`. Every other front matter line
+`workflow-design`, `agy` for `workflow-approach` and `issue-planner`, `express: false` and `decisions: issue`. Every other front matter line
 stays as it is and where it is, `level`, `evaluated` and `review-by` among them. Hold the answers against the lines of
 the file, not against the `show` JSON: a file with `express: true` and `decisions: ask` shows `express` `false`, so
 moving `decisions` to `issue` with express `Off` also has to write `express: false`.

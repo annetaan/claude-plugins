@@ -20,7 +20,7 @@ import { CALLED_KINDS, promptCall } from "./pure/prompt-kinds.ts";
 import { isScope } from "./pure/review-file.ts";
 import { beginFields, DELIVERIES, designSessionOf, ENTRIES, RUN_MODES } from "./pure/run-record.ts";
 import { normPath, begin, status, designSession, record } from "./flow-run.ts";
-import { prompt, seatPrompts } from "./flow-prompts.ts";
+import { approaches, prompt, seatPrompts } from "./flow-prompts.ts";
 import { find, mentions, lint, verify, round } from "./flow-review.ts";
 import { decisions, mergeRun, pullRequest } from "./flow-finish.ts";
 
@@ -98,9 +98,11 @@ stop  unknown, not-ignored (work-reports/ is not ignored), begun (the worktree a
       "agents","seats","progress","dirty","merging","tasks","next","files","scope"}; progress is the commits since the
       start; dirty is true when git status shows a change, merging when MERGE_HEAD exists; tasks is the names of
       the ### <k>. headings under ## Tasks in plan.md, null when plan.md is missing or does not lint; next is the
-      step to run, one of design, design-file, plan-file, open-questions, detail, bring-base-in, merge-task,
+      step to run, one of design, approaches, design-file, plan-file, open-questions, detail, bring-base-in, merge-task,
       implement, seats, verify, respond, round-cap, commit, push, pull-request, decisions and done,
-      never decisions when decisions is null; push, and once pushed pull-request, until flow.sh pull-request
+      never decisions when decisions is null; approaches once the design session is recorded and while
+      approaches/fork.md exists and design.md does not; design-file while design.md is missing or fails flow.sh lint;
+      push, and once pushed pull-request, until flow.sh pull-request
       recorded HEAD as its commit, then decisions until delivered of decisions.json is HEAD too, so a commit after
       done starts at push again, and a branch gone from origin with no later commit stays done; a task is
       done once its scope is approved and committed, counted as the smaller of the approved task scopes and the commits since the start; the steps of a task run in task-<k> for the first
@@ -132,13 +134,16 @@ stop  no-run`,
         statusLine(designSession(wt, settled(designSessionOf(runner, id)))),
     }),
     lint: command({
-      about: `Check a seat file, a reply, an evidence file, a decisions.md or a plan.md (see Files below). It reads the
-file, the files beside it (design.md and figures/ beside a decisions.md) and the work directory's mentions.json, nothing
-else. Fix the file by each reason's fix until ok is true.
+      about: `Check a seat file, a reply, an evidence file, a decisions.md, a plan.md, a design.md or an options.md (see
+Files below). It reads the file, the files beside it (design.md and figures/ beside a decisions.md) and the work
+directory's mentions.json, nothing else. Fix the file by each reason's fix until ok is true.
 ok    {"status":"ok","ok","kind","reasons":[{"code","fix"}...]}; kind is seat, reply, evidence, decisions,
-      plan, or null with the code name for any other file name, a round file among them; a plan.md fails
-      with tasks (no ## Tasks, or no task under it), number (the tasks do not count 1, 2 and on) and reason
-      (a task heading not followed by a Reason: line)
+      plan, design, options, or null with the code name for any other file name, a round file among them; a plan.md
+      fails with tasks (no ## Tasks, or no task under it), number (the tasks do not count 1, 2 and on) and reason
+      (a task heading not followed by a Reason: line); a design.md with approaches (## Approaches is missing,
+      stands twice or is out of shape); an options.md with forks (the title, the forks or the No fork: line),
+      options (a fork with fewer than 2 or more than 4, or an id that is wrong or stands twice) and dropped (a
+      fork that does not end with Dropped:)
 stop  no-file`,
       takes: { file: required(absolute("<file>")) },
       flags: {},
@@ -210,16 +215,34 @@ stop  no-run, no-draft (run verify first), judgement with "line","why","fix" (wh
     }),
     record: command({
       about: `Write changes.diff, git diff origin/<base>...HEAD, to the work directory. Then write the pull request head,
-Closes #<issue>, when the run has an issue, then one Phase: line per closed phase and the Level: line at the
+Closes #<issue>, when the run has an issue, then ## Approaches of design.md, in a run from an issue, after the rest of
+log.md and in place of one already there, then one Phase: line per closed phase and the Level: line at the
 end of log.md,
 Level: <level> (<source>) · design <agy|claude|none> · tasks <n> · rounds <n> · findings <n>, where design is
 the runner design-session recorded last, none without a design session, tasks the task scopes with a round
 file, rounds their round files and findings the new findings of those rounds. It closes the finish phase.
 ok    {"status":"ok","line","phases","diff"}; diff is the path of changes.diff
-stop  no-run, no-log, no-review`,
+stop  no-run, no-log, no-review, no-approaches (a run from an issue whose design.md is missing or has no
+      ## Approaches; nothing is written)`,
       takes: { wt: required(worktree) },
       flags: {},
       run: ({ wt }) => statusLine(record(wt)),
+    }),
+    approaches: command({
+      about: `Read the files of approaches/ in the work directory, name the step of the comparison that comes next and write
+the prompts that step needs. step is the first of these whose file is missing or blank: widen (widen-claude.md,
+widen-agy.md), narrow (options.md), deepen (option-<f>-<o>.md, one per option of options.md), choose
+(comparison.md), doubt (doubt.md), then settle. An options.md with a No fork: line goes from narrow to settle.
+prompts holds one entry per missing file of widen, deepen and doubt, and is empty for the steps of the design
+session. It opens the phase approaches with a prompt and closes it at settle. A run from a pull request exits 1.
+ok    {"status":"ok","step","prompts":[<prompt entry> with "runner" and "write"...]}; runner is claude or agy,
+      write the path the agent writes; with runner agy the agent, effort and fallback are null and model is a
+      model of agy
+stop  no-run, no-fork (no approaches/fork.md), malformed with "reasons":[{"code","fix"}...] (options.md fails
+      flow.sh lint); none writes a prompt`,
+      takes: { wt: required(worktree) },
+      flags: {},
+      run: ({ wt }) => statusLine(approaches(wt)),
     }),
     prompt: command({
       about: `Write the prompt of one sub-agent call from prompts/<kind>.md to prompts/ of the work directory, and make the
@@ -352,6 +375,26 @@ decisions.md
   \`\`\`text
   /annetaan:workflow <the full request>
   \`\`\`
+options.md, in approaches/ of the work directory
+  # Options
+  ## 1. <fork>                   2 to 4 options each, or No fork: <why> alone in place of every fork
+  ### 1.1 <option>
+  <one or two sentences>
+  ### 1.2 <option>
+  <one or two sentences>
+  Dropped:                       ends each fork, Dropped: none when none was dropped
+  - <option>: <why>
+design.md holds one ## Approaches
+  ## Approaches
+  No fork: <why>                 alone, or one block per fork:
+  Widened on one model alone: <why>    only when it was, before the first block
+  ### <fork>
+  | Option | Its shape here | What it gives | What it costs | When it breaks | When to choose it |
+  | --- | --- | --- | --- | --- | --- |
+  Recommended: <option>, because <why>
+  Others lose: <one sentence per option>
+  Overturned by: <what would change the choice>
+  Answered: <option>             once a person picked it, <option> (by model) in an express run
 plan.md, beside design.md
   ## Tasks
   ### 1. <name, the commit subject>

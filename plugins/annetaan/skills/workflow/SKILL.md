@@ -27,7 +27,7 @@ A request to resolve a conflict is a request to do it: never answer it with a re
 
 **`<plugin>` below means `$FLOW/../..`**, the plugin's directory. Write it as the real absolute path with the `..` collapsed.
 
-Parts of this skill live in files next to this one, named by their bare name from here on: `$FLOW/merge-task.md`, `$FLOW/from-pr.md`, `$FLOW/from-run.md`, `$FLOW/worktree.md`, `$FLOW/finish.md`, `$FLOW/from-issue.md`, `$FLOW/cut.md`, `$FLOW/loop.md`, `$FLOW/approve-decisions.md`, `$FLOW/recover.md`.
+Parts of this skill live in files next to this one, named by their bare name from here on: `$FLOW/merge-task.md`, `$FLOW/from-pr.md`, `$FLOW/from-run.md`, `$FLOW/worktree.md`, `$FLOW/finish.md`, `$FLOW/from-issue.md`, `$FLOW/cut.md`, `$FLOW/approaches.md`, `$FLOW/loop.md`, `$FLOW/approve-decisions.md`, `$FLOW/recover.md`.
 
 The scripts are `<plugin>/scripts/<name>.sh`, written by their bare name in this skill's files (`flow.sh`, `start.sh`,
 `worktree.sh`, `settings.sh`, `issue.sh`, `cleanup.sh`, `agy-agent.sh`), and `$FLOW/scripts/pr.sh`, with
@@ -39,7 +39,7 @@ each stops, and the shape of each file a session writes for it.
 ## The settings
 
 The repository's settings hold the runners, `decisions` and the level, which picks the model and the effort of the
-design session, the implementation session and the review seats.
+design session, the agents that compare approaches, the implementation session and the review seats.
 
 ```bash
 <plugin>/scripts/settings.sh show <WT> [<level>]
@@ -56,6 +56,8 @@ Read the settings and print the level as `<plugin>/shared/settings.md` says.
 
 `workflow-design` can run on `agy`, as step 7 of `<plugin>/shared/settings.md` says, with `<dir>` `<WT>`. In a run from
 an issue, `runners.workflow-design` of the kept `settings.sh show` JSON decides it (**Design** in `from-issue.md`).
+`runners.workflow-approach` says in the same way whether the second widening of a comparison leaves for `agy`
+(**The agents** in `approaches.md`). Every other call of that agent runs on Claude.
 
 The finish's `flow.sh record` writes the `level` and `source` that `begin` stored into `log.md` (`finish.md`,
 **The work report**), and `/annetaan:settings` reads them back from the merged pull requests.
@@ -76,8 +78,8 @@ ended.** `level=<level>` in the args, `standard` or `high`, sets the repository'
 
 | `mode` | When | Asks the user | Settles alone |
 | --- | --- | --- | --- |
-| `ask` | the repository's settings say `decisions: ask` | every open question, forks in technology, infrastructure, database and delivery among them; each such decision review finds; the base and the round cap, as `normal` | what no person would notice |
-| `normal` | none of the other three | every open question; the base when `CLAUDE.md` asks for it; the round cap | the decisions, delivered as `decisions` says |
+| `ask` | the repository's settings say `decisions: ask` | every open question, forks of `## Approaches` and forks in technology, infrastructure, database and delivery among them; each such decision review finds; the base and the round cap, as `normal` | what no person would notice |
+| `normal` | none of the other three | every open question, forks of `## Approaches` among them; the base when `CLAUDE.md` asks for it; the round cap | the decisions, delivered as `decisions` says |
 | `express` | `mode=express` in the args | only what cannot be taken back, and a design that does not hold | the recommended answer of every other question, the base, the round cap (a draft pull request) |
 | `driven` | `mode=express`, and `issue.sh take --express` printed `driven` true | as `express` | as `express`, and it may cut its issue |
 
@@ -132,6 +134,8 @@ context ran out.
 review panel, each `Agent` call's `description` naming its seat. `flow.sh seats` writes their prompts (**Review** in
 `loop.md`), in every entry. Seat a runs once more at the finish, to judge the decisions
 (`finish.md`, **The decisions**).
+`annetaan:workflow-approach` names the options, works one out or doubts the choice when the design session answers `Fork:`,
+each call a new session that ends with its one file (`approaches.md`).
 They ship with this plugin, as does `annetaan:workflow-design` for the design session, which runs on `agy` by its runner
 (**The settings**).
 **Every `Agent` call is the line printed for it**, as **The prompts** says. Two prompts are written by hand, a fresh
@@ -143,7 +147,7 @@ says so. When none reports, **When no seat reports** under **Review** in `loop.m
 
 ## The prompts
 
-**You write no prompt of the loop, the finish, the merge task, the design or the detail of a task.** One command writes
+**You write no prompt of the loop, the finish, the merge task, the design, the comparison of approaches or the detail of a task.** One command writes
 each one, and the call that sends it is one line naming that file.
 
 ```bash
@@ -157,8 +161,8 @@ directory the prompt names, and prints
 `{"status": "ok", "path": ..., "agent": ..., "model": ..., "effort": ..., "fallback": ...}`. `agent`, `model`,
 `effort` and `fallback` are null where the table says so. `model`, `effort` and `fallback` are those of `seats.<seat>`
 for `seat`, of `seats.a` for `decisions`, and of `agents.<agent>` for the other kinds. `flow.sh seats` writes the
-`seat` prompts (**Review** in `loop.md`), and `flow.sh round` the `respond` or `commit` prompt after it, each printed
-as the same object with its `kind`.
+`seat` prompts (**Review** in `loop.md`), `flow.sh round` the `respond` or `commit` prompt after it, and `flow.sh approaches` the `widen`,
+`deepen` and `doubt` prompts (`approaches.md`), each printed as the same object with its `kind`.
 
 | Kind | Scope | Agent | Sent by |
 | --- | --- | --- | --- |
@@ -169,6 +173,9 @@ as the same object with its `kind`.
 | `commit` | any | `workflow-worker` | `SendMessage`, or `Agent` when no session is left |
 | `report` | none | `workflow-worker` | `SendMessage`, or `Agent` when no session is left |
 | `design` | none | `workflow-design` | `Agent`, or `agy-agent.sh start` on `agy` |
+| `widen` | none, one per runner, by `flow.sh approaches` | `workflow-approach`, null on `agy` | `Agent`, or `agy-agent.sh start` on `agy` |
+| `deepen` | none, one per option, by `flow.sh approaches` | `workflow-approach` | `Agent` |
+| `doubt` | none, by `flow.sh approaches` | `workflow-approach` | `Agent` |
 | `decisions` | none | `workflow-reviewer` | `SendMessage` to seat a, or `Agent` when no seat a is left |
 | `detail` | `task-<k>`, `k` of 2 or more | `workflow-design` | **Sending to the design session**, beside the `commit` of the task before (**Commit** in `loop.md`) |
 
@@ -204,7 +211,7 @@ Every turn after the first reaches the design session this one way, in every ent
   describes.` and naming `<WORKDIR>/design.md`, `<WORKDIR>/plan.md`, the issue that holds
   the request, `#<n>` with `<n>` the `issue` of `flow.sh status <WT>`, and its read,
   `gh issue view <n> --json title,body,labels,comments`, the `Work directory:` and
-  `Scratch: <WORKDIR>/scratch/design`, ending with the text of `$FLOW/prompts/worktree-line.md`, the real paths
+  `Scratch: <WORKDIR>/scratch/design`, leaving out a file that is not there yet and naming `<WORKDIR>/approaches/` when it is, ending with the text of `$FLOW/prompts/worktree-line.md`, the real paths
   written for `<WT>` and `<MAIN>`, and goes with `agents.workflow-design` of `flow.sh status <WT>`.
 - When it is `agy`, Write the turn to `<WORKDIR>/prompts/design-reply-<n>.md`, `<n>` one past the highest
   `design-reply-` number under `<WORKDIR>/prompts/`, starting at 1, and send it through `resume` as
@@ -245,8 +252,9 @@ files of `<WORKDIR>`, each with one writer.
 
 | File | Writer | Written |
 | --- | --- | --- |
-| `<WORKDIR>/run.json` | `flow.sh begin`, `flow.sh design-session` for its `designSession`, `flow.sh pull-request` for its `pullRequest`, and `begin`, `design-session`, `prompt`, `seats`, `round` and `record` for its `phases` | once, at **Begin**, its `designSession` when the design session starts, its `pullRequest`, the number and the commit it was recorded at, each time the finish has pushed and its pull request is open (**The pull request** in `finish.md`), and its `phases` when a phase starts or ends |
+| `<WORKDIR>/run.json` | `flow.sh begin`, `flow.sh design-session` for its `designSession`, `flow.sh pull-request` for its `pullRequest`, and `begin`, `design-session`, `approaches`, `prompt`, `seats`, `round` and `record` for its `phases` | once, at **Begin**, its `designSession` when the design session starts, its `pullRequest`, the number and the commit it was recorded at, each time the finish has pushed and its pull request is open (**The pull request** in `finish.md`), and its `phases` when a phase starts or ends |
 | `<WORKDIR>/design.md` | the design session | **Design** in `from-issue.md`, and again when the answers come back |
+| `<WORKDIR>/approaches/` | the design session `fork.md`, `options.md` and `comparison.md`, the agents of `approaches.md` the other files, and the main session a `Not run:` line for one that left none | before the design, when the request holds a fork that is hard to reverse (`approaches.md`) |
 | `<WORKDIR>/nothing-left.md` | the design session | in place of the design, when nothing is left of an issue that was cut (**Nothing left** in `from-issue.md`) |
 | `<WORKDIR>/plan.md` | the design session | with the design, and again when **When the plan breaks** in `loop.md` redraws the remaining tasks |
 | `<WORKDIR>/detail/task-<k>.md` | the design session | task 1 with the design, each later task during the commit of the task before (**Commit** in `loop.md`) |

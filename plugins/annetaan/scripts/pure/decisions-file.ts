@@ -52,7 +52,7 @@ export type FiledIssue = {
 
 type Part = { readonly name: string; readonly body: readonly string[] };
 
-const splitHeadings = (
+export const splitHeadings = (
   lines: readonly string[],
   prefix: string,
 ): { readonly head: readonly string[]; readonly parts: readonly Part[] } => {
@@ -96,7 +96,7 @@ const overturnOk = (lines: readonly string[]): boolean => {
   );
 };
 
-const holdsTable = (lines: readonly string[]): boolean => {
+export const holdsTable = (lines: readonly string[]): boolean => {
   const fenced = fencedLines(lines);
   return lines.some((text, n) => !fenced.has(n + 1) && TABLE_DELIMITER.test(text));
 };

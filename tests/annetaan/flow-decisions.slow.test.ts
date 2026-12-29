@@ -7,8 +7,10 @@ import { gunzipSync } from "node:zlib";
 import {
   begun,
   bin,
+  blockText,
   breaks,
   captured,
+  designText,
   env,
   fakePath,
   git,
@@ -540,6 +542,22 @@ test("decisions: a missing Area: question entry stops malformed with questions b
   assert.equal(flowJson("lint", join(W, "decisions.md")).ok, true);
 });
 
+test("decisions: an Answered: <option> (by model) line under ## Approaches asks for one question entry", () => {
+  for (const decisions of ["issue", "pr"] as const) {
+    const W = decided(decisions);
+    decisionsFile(join(W, "decisions.md"));
+    const answered = (line: string): void => {
+      write(join(W, "design.md"), designText(`## Approaches\n\n${blockText(line)}`));
+    };
+    answered("Answered: One file");
+    passes(join(W, "decisions.md"), "decisions");
+    answered("Answered: One file (by model)");
+    gives(join(W, "decisions.md"), ["questions"]);
+    swap(join(W, "decisions.md"), ["Area: infrastructure", "Area: question"]);
+    passes(join(W, "decisions.md"), "decisions");
+  }
+});
+
 test("decisions: a label that cannot be created stops gh and files no issue", () => {
   const W = decided();
   decisionsFile(join(W, "decisions.md"));
@@ -663,7 +681,7 @@ test("decisions: a non-number pr exits 1 with usage", () => {
 const pushedRun = (decisions: "issue" | "pr"): string => {
   const W = decided(decisions);
   withOrigin();
-  write(join(W, "design.md"), "# Design\n");
+  write(join(W, "design.md"), designText());
   planned(W, "Fix the cache");
   assert.equal(flowJson("design-session", wt, "claude").status, "ok");
   git(wt, "switch", "-q", "-c", "feat");

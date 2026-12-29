@@ -15,13 +15,13 @@ First write the request:
 `SendMessage` its line to the live implementation session. When no session is left, start
 `annetaan:workflow-worker` with the line (**The prompts** in `SKILL.md`).
 
-Then write the diff, the head, the `Phase:` lines and the `Level:` line:
+Then write the diff, the head, `## Approaches`, the `Phase:` lines and the `Level:` line:
 
 ```bash
 <plugin>/scripts/flow.sh record <WT>
 ```
 
-It reads the `run.json` that `flow.sh begin` wrote. It drops the diff next to `log.md` as `<WORKDIR>/changes.diff`, `git diff origin/<base>...HEAD`, so the report and the review files can be read against it: the three dots take the diff from where the branch meets `origin/<base>`, which is what the pull request shows. It writes the head at the top of `log.md`, in place of any head already there: `Closes #<issue>`, the issue **The issue** in `from-issue.md` filed or took. It closes the `finish` phase in `run.json`, then appends one `Phase: <name> <start>..<end>` line per closed phase of `run.json` and one `Level:` line, with what `begin` stored, the runner `design-session` stored last (`none` without one) and the review counts, to the end, in place of any such lines already there, so the pull request body carries them all. A `stop` (`no-log`, `no-review`) is a failed step of the finish: quote `message` and go to the entry's ending, as for a failed push.
+It reads the `run.json` that `flow.sh begin` wrote. It drops the diff next to `log.md` as `<WORKDIR>/changes.diff`, `git diff origin/<base>...HEAD`, so the report and the review files can be read against it: the three dots take the diff from where the branch meets `origin/<base>`, which is what the pull request shows. It writes the head at the top of `log.md`, in place of any head already there: `Closes #<issue>`, the issue **The issue** in `from-issue.md` filed or took. In a run from an issue it copies `## Approaches` of `<WORKDIR>/design.md` in after the report, in place of one already there, so that a reviewer sees the comparison or the `No fork:` line. It closes the `finish` phase in `run.json`, then appends one `Phase: <name> <start>..<end>` line per closed phase of `run.json` and one `Level:` line, with what `begin` stored, the runner `design-session` stored last (`none` without one) and the review counts, to the end, in place of any such lines already there, so the pull request body carries them all. On a `stop` with `no-approaches`, ask the design session for the section through **Sending to the design session** in `SKILL.md`, and run `flow.sh record` once more. Any other `stop` (`no-log`, `no-review`), or a second `no-approaches`, is a failed step of the finish: quote `message` and go to the entry's ending, as for a failed push.
 
 Then open the pull request.
 

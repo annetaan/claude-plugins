@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { run } from "./command.ts";
 import { start } from "./command-line.ts";
 import { readOutcome, resumeArgs, startArgs } from "./pure/agy-agent.ts";
-import { command, required, text, type Form } from "./pure/arguments.ts";
+import { command, optional, required, text, type Form } from "./pure/arguments.ts";
 import { statusLine, UsageError, type Output } from "./status.ts";
 
 const readPrompt = (file: string): string => {
@@ -25,10 +25,15 @@ Exit 1 means a usage error, or the prompt file cannot be read.`,
   commands: {
     start: command({
       about:
-        "Run the Antigravity CLI agy on the prompt in <file>, in <dir>, with the preamble in front.",
+        "Run the Antigravity CLI agy on the prompt in <file>, in <dir>, with the preamble in front. --model names\nthe model agy runs, and without it agy uses its own setting.",
       takes: {},
-      flags: { "--cwd": required(text("dir")), "--prompt-file": required(text("file")) },
-      run: (given) => answered(given["--cwd"], startArgs(readPrompt(given["--prompt-file"]))),
+      flags: {
+        "--cwd": required(text("dir")),
+        "--prompt-file": required(text("file")),
+        "--model": optional(text("model")),
+      },
+      run: (given) =>
+        answered(given["--cwd"], startArgs(readPrompt(given["--prompt-file"]), given["--model"])),
     }),
     resume: command({
       about: "Send the prompt in <file> to agy's conversation <id>, in <dir>.",
@@ -55,7 +60,8 @@ Exit 1 means a usage error, or the prompt file cannot be read.`,
   7. runners.<role> claude: make the Agent call with its fallback, and run nothing of agy.
   When the skill names a stop for a changed tree, keep the output of git status --porcelain in <dir> before each
   start and resume, and run it again after: a difference stops as the skill says, naming the paths.
-  The level's model and effort are never passed to agy.`,
+  The level's model and effort are never passed to agy. A call whose printed entry has runner agy goes to start with
+  the model of that entry as --model, and the skill says what follows unavailable or error in place of step 3.`,
 };
 
 start(import.meta.url, FORM);

@@ -7,7 +7,7 @@ export const RUNNERS = ["agy", "claude"] as const;
 
 export type Runner = (typeof RUNNERS)[number];
 
-export const RUNNER_ROLES = ["workflow-design", "issue-planner"] as const;
+export const RUNNER_ROLES = ["workflow-design", "workflow-approach", "issue-planner"] as const;
 
 export type RunnerRole = (typeof RUNNER_ROLES)[number];
 
@@ -15,6 +15,7 @@ export type Runners = Readonly<Record<RunnerRole, Runner>>;
 
 export const DEFAULT_RUNNERS: Runners = {
   "workflow-design": "claude",
+  "workflow-approach": "agy",
   "issue-planner": "agy",
 };
 
