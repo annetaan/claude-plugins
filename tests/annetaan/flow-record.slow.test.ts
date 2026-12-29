@@ -6,7 +6,9 @@ import { spawnSync } from "node:child_process";
 import {
   begun,
   bin,
+  blockText,
   captured,
+  designText,
   env,
   fakePath,
   finding,
@@ -17,6 +19,7 @@ import {
   settingsSh,
   lines,
   main,
+  NO_FORK,
   printed,
   read,
   refused,
@@ -45,6 +48,12 @@ const recorded = () => {
     git(wt, "push", "-q", "-f", "origin", `${run.start}:refs/heads/${run.base}`);
   }
   return flowJson("record", wt);
+};
+
+const issueRun = (...level: readonly string[]): string => {
+  const workdir = begun(...FROM_ISSUE, ...level);
+  write(join(workdir, "design.md"), designText());
+  return workdir;
 };
 
 const historyOf = (body: string) =>
@@ -88,13 +97,13 @@ const reviewed = (R: string): void => {
 };
 
 const LINE = "Level: standard (file) · design none · tasks 2 · rounds 3 · findings 2";
-const logWant = `Closes #5\n\n## What changed\n\nthe body\n\n${LINE}\n`;
+const logWant = `Closes #5\n\n## What changed\n\nthe body\n\n${NO_FORK}\n\n${LINE}\n`;
 let recordW = "";
 let logBefore = "";
 
 test("record: writes Closes #<n> from --issue as the head and the Level: line with the counts", () => {
   setup();
-  recordW = begun(...FROM_ISSUE, "--level", "standard", "--source", "file");
+  recordW = issueRun("--level", "standard", "--source", "file");
   reviewed(join(recordW, "review"));
   write(join(recordW, "log.md"), "## What changed\n\nthe body\n\n\n");
   const d = recorded();
@@ -205,7 +214,7 @@ test("record: the Level: line names the runner design-session recorded last", ()
     [[["agy", "conv-1"], ["claude"]], "claude"],
   ] as const) {
     setup();
-    const W = begun(...FROM_ISSUE, "--level", "standard", "--source", "file");
+    const W = issueRun("--level", "standard", "--source", "file");
     reviewed(join(W, "review"));
     for (const args of calls) {
       assert.equal(flowJson("design-session", wt, ...args).status, "ok", args.join(" "));
@@ -228,6 +237,48 @@ test("record: no run.json gives stop no-run, and a missing, relative or extra ar
   refused("record", wt, "extra");
 });
 
+const COMPARED = `## Approaches\n\n${blockText("Answered: One file")}`;
+
+test("record: log.md holds ## Approaches of design.md once, before the first Phase: line, also after a second record", () => {
+  for (const section of [COMPARED, NO_FORK]) {
+    const W = lifecycle();
+    write(join(W, "design.md"), designText(section));
+    const d = recorded();
+    const want = `Closes #5\n\n## What changed\n\nthe body\n\n${section}\n\n${d.phases.join("\n")}\n${d.line}\n`;
+    assert.ok(d.phases.length > 0);
+    assert.equal(read(join(W, "log.md")), want);
+    assert.equal(recorded().status, "ok");
+    assert.equal(read(join(W, "log.md")), want);
+  }
+});
+
+test("record: a section the design no longer holds is replaced, wherever it stands in log.md", () => {
+  const W = lifecycle();
+  write(join(W, "log.md"), `${COMPARED}\n\n## What changed\n\nthe body\n`);
+  assert.equal(recorded().status, "ok");
+  const log = read(join(W, "log.md"));
+  assert.ok(!log.includes("Where the queue lives"), log);
+  assert.ok(
+    log.startsWith(`Closes #5\n\n## What changed\n\nthe body\n\n${NO_FORK}\n\nPhase: `),
+    log,
+  );
+});
+
+test("record: a run from an issue with no design.md or no ## Approaches stops with no-approaches and writes nothing", () => {
+  const W = lifecycle();
+  const before = read(join(W, "log.md"));
+  rmSync(join(W, "design.md"));
+  for (const design of [null, "# Design\n"]) {
+    if (design !== null) {
+      write(join(W, "design.md"), design);
+    }
+    const d = recorded();
+    assert.deepEqual([d.status, d.reason], ["stop", "no-approaches"]);
+    assert.equal(read(join(W, "log.md")), before);
+    assert.ok(!existsSync(join(W, "changes.diff")));
+  }
+});
+
 type Phase = { readonly phase: string; readonly start: string; readonly end: string | null };
 
 const phasesIn = (W: string): readonly Phase[] => JSON.parse(read(join(W, "run.json"))).phases;
@@ -237,7 +288,7 @@ const NONE_JUDGED =
 
 const lifecycle = (): string => {
   setup();
-  const W = begun(...FROM_ISSUE, "--level", "high", "--source", "default");
+  const W = issueRun("--level", "high", "--source", "default");
   const steps: readonly (readonly [readonly string[], readonly (readonly [string, boolean])[]])[] =
     [
       [["design-session", wt, "claude"], [["design", true]]],
@@ -328,7 +379,7 @@ test("record: phase times from begin to record land in run.json and as Phase: li
   assert.equal(d.line, line);
   assert.equal(
     read(join(W, "log.md")),
-    `Closes #5\n\n## What changed\n\nthe body\n\n${want.join("\n")}\n${line}\n`,
+    `Closes #5\n\n## What changed\n\nthe body\n\n${NO_FORK}\n\n${want.join("\n")}\n${line}\n`,
   );
 });
 
@@ -346,7 +397,7 @@ test("record: run twice leaves one set of Phase: lines and keeps the finish end"
 
 test("record: an abandoned phase stays open and out of log.md", () => {
   setup();
-  const W = begun(...FROM_ISSUE, "--level", "high", "--source", "default");
+  const W = issueRun("--level", "high", "--source", "default");
   assert.equal(flowJson("prompt", wt, "work", "task-1").status, "ok");
   write(
     join(W, "log.md"),

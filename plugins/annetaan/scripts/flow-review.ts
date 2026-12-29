@@ -13,6 +13,7 @@ import {
   type Level,
   type Seat,
 } from "./pure/agent-table.ts";
+import { DESIGN, designReasons, OPTIONS, optionsReasons } from "./pure/approaches.ts";
 import { DECISIONS } from "./pure/decisions-file.ts";
 import {
   DISAGREE,
@@ -30,6 +31,7 @@ import {
   scopeState,
   section,
   type Block,
+  type LintReason,
   type RunArgs,
   type Scope,
 } from "./pure/review-file.ts";
@@ -89,15 +91,23 @@ export const mentions = (wt: string): StatusObject => {
   return { status: "ok", names, hits, file };
 };
 
+const TEXT_LINTS: ReadonlyMap<string, (text: string) => readonly LintReason[]> = new Map([
+  [PLAN, planReasons],
+  [DESIGN, designReasons],
+  [OPTIONS, optionsReasons],
+]);
+
 export const lint = (path: string): StatusObject => {
   if (!isFile(path)) {
     stop("no-file", `${path} is no file`);
   }
+  const name = basename(path);
+  const lintOfText = TEXT_LINTS.get(name);
   const found =
-    basename(path) === DECISIONS
+    name === DECISIONS
       ? { kind: "decisions", reasons: decisionsIn(path).reasons }
-      : basename(path) === PLAN
-        ? { kind: "plan", reasons: planReasons(readFileSync(path, "utf8")) }
+      : lintOfText !== undefined
+        ? { kind: basename(path, ".md"), reasons: lintOfText(readFileSync(path, "utf8")) }
         : lintReasons(
             Object.fromEntries([
               ...mdFiles(dirname(path), "review"),

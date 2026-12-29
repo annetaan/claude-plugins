@@ -196,6 +196,7 @@ test("phaseLine and parsePhaseLine read each other back, and parsePhaseLine refu
 test("phaseBucket sorts each phase name into its bucket, and an unknown name into none", () => {
   const cases: readonly (readonly [string, string | null])[] = [
     ["design", "design"],
+    ["approaches", "design"],
     ["task-1", "implement"],
     ["task-1-respond-3", "implement"],
     ["task-1-round-1", "review"],
@@ -217,6 +218,7 @@ test("phaseBucket sorts each phase name into its bucket, and an unknown name int
     ["task-1-round", null],
     ["task-1-round-0", null],
     ["designs", null],
+    ["approaches-1", null],
     ["design-1", null],
     ["other", null],
   ];

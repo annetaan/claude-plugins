@@ -7,6 +7,7 @@ import {
   begun,
   bin,
   captured,
+  designText,
   env,
   evidenceFile,
   FACT_KEYS,
@@ -337,7 +338,7 @@ test("status exits 1 on a run.json with no mode, a mode its entry does not take,
 test("status: a committed run with not-approved.md and no approve gives next finish", () => {
   setup();
   const workdir = begun(...fromIssueIn("express"), "--level", "high", "--source", "default");
-  write(join(workdir, "design.md"), "# Design\n");
+  write(join(workdir, "design.md"), designText());
   planned(workdir, "Fix the cache");
   assert.equal(flowJson("design-session", wt, "claude").status, "ok");
   git(wt, "switch", "-q", "-c", "feat");
@@ -350,10 +351,26 @@ test("status: a committed run with not-approved.md and no approve gives next fin
   assert.deepEqual(stepOf(), ["merge-task", "merge"]);
 });
 
+test("status: next is approaches with fork.md and no design.md, and design-file for a design.md without ## Approaches", () => {
+  setup();
+  const workdir = begun(...FROM_ISSUE, "--level", "high", "--source", "default");
+  write(join(workdir, "approaches/fork.md"), "Where the queue lives.\n");
+  assert.deepEqual(stepOf(), ["design", null]);
+  assert.equal(flowJson("design-session", wt, "claude").status, "ok");
+  assert.deepEqual(stepOf(), ["approaches", null]);
+  write(join(workdir, "design.md"), "# Design\n");
+  assert.deepEqual(stepOf(), ["design-file", null]);
+  write(join(workdir, "design.md"), designText());
+  assert.deepEqual(stepOf(), ["plan-file", null]);
+  rmSync(join(workdir, "approaches"), { recursive: true });
+  rmSync(join(workdir, "design.md"));
+  assert.deepEqual(stepOf(), ["design-file", null]);
+});
+
 test("status: a committed run with neither approve nor not-approved.md gives implement in task-1", () => {
   setup();
   const workdir = begun(...FROM_ISSUE, "--level", "high", "--source", "default");
-  write(join(workdir, "design.md"), "# Design\n");
+  write(join(workdir, "design.md"), designText());
   planned(workdir, "Fix the cache");
   assert.equal(flowJson("design-session", wt, "claude").status, "ok");
   git(wt, "switch", "-q", "-c", "feat");
@@ -678,7 +695,7 @@ test("status names each step of a run from an issue and its scope: the design, t
   assert.deepEqual(stepOf(), ["design", null]);
   assert.equal(flowJson("design-session", wt, "claude").status, "ok");
   assert.deepEqual(stepOf(), ["design-file", null]);
-  write(join(workdir, "design.md"), "# Design\n");
+  write(join(workdir, "design.md"), designText());
   assert.deepEqual(stepOf(), ["plan-file", null]);
   write(join(workdir, "plan.md"), planText("Fix the cache"));
   assert.deepEqual(stepOf(), ["plan-file", null], "no detail/task-1.md");
@@ -746,7 +763,7 @@ const pushedRun = (mode: string): string => {
   withOrigin();
   const workdir = begun(...fromIssueIn(mode), "--level", "high", "--source", "default");
   assert.equal(flowJson("design-session", wt, "claude").status, "ok");
-  write(join(workdir, "design.md"), "# Design\n");
+  write(join(workdir, "design.md"), designText());
   planned(workdir, "Fix the cache");
   git(wt, "switch", "-q", "-c", "feat");
   write(join(wt, "a"), "the change\n");
@@ -854,7 +871,7 @@ test("status keeps a run from an issue with design.md, plan.md and detail/task-1
   const workdir = begun(...FROM_ISSUE, "--level", "high", "--source", "default");
   planned(workdir, "the first", "the second");
   assert.deepEqual(stepOf(), ["design", null]);
-  write(join(workdir, "design.md"), "# Design\n");
+  write(join(workdir, "design.md"), designText());
   assert.deepEqual(stepOf(), ["design", null]);
 });
 
@@ -863,7 +880,7 @@ test("status walks the plan: plan-file, each task's steps in task-<k>, detail be
   const workdir = begun(...FROM_ISSUE, "--level", "high", "--source", "default");
   const R = join(workdir, "review");
   assert.equal(flowJson("design-session", wt, "claude").status, "ok");
-  write(join(workdir, "design.md"), "# Design\n");
+  write(join(workdir, "design.md"), designText());
   assert.deepEqual(stepOf(), ["plan-file", null], "no plan.md");
   write(join(workdir, "plan.md"), "## Tasks\n\n### 1. the first\n\n### 2. the second\n");
   write(join(workdir, "detail/task-1.md"), "# Task 1\n");
@@ -899,7 +916,7 @@ test("status: a capped task ends the plan: commit in the capped task, then the b
   setup();
   const workdir = begun(...fromIssueIn("express"), "--level", "high", "--source", "default");
   assert.equal(flowJson("design-session", wt, "claude").status, "ok");
-  write(join(workdir, "design.md"), "# Design\n");
+  write(join(workdir, "design.md"), designText());
   planned(workdir, "the first", "the second", "the third");
   write(join(workdir, "detail/task-2.md"), "# Task 2\n");
   git(wt, "switch", "-q", "-c", "feat");

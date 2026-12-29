@@ -55,8 +55,9 @@ Print `worktree <WT> base <base>` and `level <level> (<source>)` once each, with
 Tell the user in one message where the run stands:
 
 - the worktree `<WT>`, the branch, `base: <base>` and `START`, short
-- the design: the first heading of `<WORKDIR>/design.md`
-- the plan: the task names from `tasks`, numbered, and the commits since the start from `progress`, one per task done
+- the design: the first heading of `<WORKDIR>/design.md`, or, when `files.design` is null, that it is not written yet, and at
+  `next` `approaches` that several approaches are being compared, with the decisions `<WORKDIR>/approaches/fork.md` names
+- the plan: the task names from `tasks`, numbered, when it is there, and the commits since the start from `progress`, one per task done
 - what is in flight: `next` and `scope`, whether the working tree holds uncommitted changes, whether a merge is in
   progress, and in a scope its round, its last verdict, the open findings and the seats whose file of the round is in
 - what comes next, in one line: the section **The step** in `recover.md` names for `next`
@@ -74,12 +75,18 @@ removes it, and that anything uncommitted in `<WT>` goes with it.
 
 ## Changing the design
 
-Send the user's change, as they wrote it, through **Sending to the design session** in `SKILL.md`, naming
+**With `files.design` null there is no design to rewrite. Never ask for one here**, because a design written now would
+skip what is left before it. Go on at **The step** in `recover.md`, and hand the change over there:
+
+- `next` is `approaches`: every turn `approaches.md` sends to the design session from now on carries the user's change, as
+  they wrote it, on a line `The user changed the request:`. The comparison goes on, and the design is written with the
+  change in it.
+- any other `next`: send the change as below once the design comes back.
+
+**With `files.design` set**, send the user's change, as they wrote it, through **Sending to the design session** in `SKILL.md`, naming
 `<WORKDIR>/design.md` and `<WORKDIR>/plan.md` and asking the design session to rewrite them where the change touches the design, only the tasks not yet committed, against the
 code as it stands in the working tree, untracked files included. On `agy`, a failed turn starts a fresh design session
-on `claude` instead of stopping; record it with `<plugin>/scripts/flow.sh design-session <WT> claude`. With
-`designSession` null no design exists yet: go on at **The step** in `recover.md`, and send the change once the design
-comes back.
+on `claude` instead of stopping; record it with `<plugin>/scripts/flow.sh design-session <WT> claude`.
 
 Once `<WORKDIR>/design.md` is rewritten, run `issue.sh design <issue> --design <WORKDIR>/design.md` again, as **The
 open questions and the start message** in `from-issue.md` says.

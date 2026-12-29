@@ -68,9 +68,16 @@ const agyError = (status: string) => ({
 const TAIL = ["--output-format", "json", "--sandbox", "--disable-slash-commands"];
 
 test("startArgs and resumeArgs give the agy argument vector", () => {
-  assert.deepEqual(startArgs("plan this"), ["-p", withPreamble("plan this"), ...TAIL]);
+  assert.deepEqual(startArgs("plan this", null), ["-p", withPreamble("plan this"), ...TAIL]);
+  assert.deepEqual(startArgs("plan this", "m"), [
+    "-p",
+    withPreamble("plan this"),
+    "--model",
+    "m",
+    ...TAIL,
+  ]);
   assert.deepEqual(resumeArgs(ID, "answers"), ["-p", withPreamble("answers"), "-r", ID, ...TAIL]);
-  assert.ok(!(startArgs("-x")[1] ?? "").startsWith("-"));
+  assert.ok(!(startArgs("-x", null)[1] ?? "").startsWith("-"));
 });
 
 test("withPreamble puts the preamble in front of the prompt", () => {
@@ -247,9 +254,16 @@ test("start runs agy in --cwd and prints its result", () => {
   for (const [output, result] of cases) {
     const ran = agyAgent(START, output);
     assert.deepEqual(printed(ran), result);
-    assert.deepEqual(recordedArgs(), startArgs(PROMPT));
+    assert.deepEqual(recordedArgs(), startArgs(PROMPT, null));
     assert.equal(recordedDir(), realpathSync(work));
   }
+});
+
+test("start --model m passes --model m, and a start without it passes no --model", () => {
+  assert.equal(agyAgent([...START, "--model", "m"], PONG).code, 0);
+  assert.deepEqual(recordedArgs(), startArgs(PROMPT, "m"));
+  assert.equal(agyAgent(START, PONG).code, 0);
+  assert.deepEqual(recordedArgs(), startArgs(PROMPT, null));
 });
 
 test("resume passes -r with the id and prints its result", () => {

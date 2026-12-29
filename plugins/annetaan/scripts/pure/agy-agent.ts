@@ -17,9 +17,10 @@ const OUTPUT_FLAGS: readonly string[] = [
   "--disable-slash-commands",
 ];
 
-export const startArgs = (prompt: string): readonly string[] => [
+export const startArgs = (prompt: string, model: string | null): readonly string[] => [
   "-p",
   withPreamble(prompt),
+  ...(model === null ? [] : ["--model", model]),
   ...OUTPUT_FLAGS,
 ];
 

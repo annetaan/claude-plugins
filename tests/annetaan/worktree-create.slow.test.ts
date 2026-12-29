@@ -426,7 +426,7 @@ const putIn = (dir: string, files: Readonly<Record<string, string>>): void => {
 };
 
 const TASK_FILES = {
-  "design.md": "# Design\n",
+  "design.md": "# Design\n\n## Approaches\n\nNo fork: easy to take back.\n",
   "plan.md": "## Tasks\n\n### 1. Mine\n\nReason: whole\n",
   "detail/task-1.md": "# Task 1\n",
   "review/task-1-round-1.md": mergeFiles("of task 1")["review/merge-round-1.md"] ?? "",

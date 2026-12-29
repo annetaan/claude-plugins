@@ -69,6 +69,7 @@ const levelFile = (level: string, evaluated: string, reviewBy: string, runners =
 
 const DEFAULT_RUNNERS = {
   "workflow-design": "claude",
+  "workflow-approach": "agy",
   "issue-planner": "agy",
 };
 
@@ -239,11 +240,12 @@ test("show: runners come per role from the file, the rest from the defaults, and
       "high",
       "2026-11-20",
       "2099-02-18",
-      "runners:\n  workflow-design: agy\n  issue-planner: claude\n",
+      "runners:\n  workflow-design: agy\n  workflow-approach: claude\n  issue-planner: claude\n",
     ),
   );
   const full = {
     "workflow-design": "agy",
+    "workflow-approach": "claude",
     "issue-planner": "claude",
   };
   assert.deepEqual(show().runners, full);
@@ -295,7 +297,7 @@ test("show: an unknown runner role keeps the rest of the file", () => {
   oneLineWarning(d);
   assert.equal(
     d.warning,
-    `origin/trunk:${FILE}: unknown runner role: workflow-worker; use workflow-design or issue-planner`,
+    `origin/trunk:${FILE}: unknown runner role: workflow-worker; use workflow-design, workflow-approach or issue-planner`,
   );
 });
 
@@ -348,11 +350,13 @@ test("show: agents holds the levelled agents with the table's values at standard
   const want = {
     standard: {
       "workflow-design": ["opus", "medium"],
+      "workflow-approach": ["opus", "medium"],
       "issue-planner": ["opus", "medium"],
       "workflow-worker": ["opus", "medium"],
     },
     high: {
       "workflow-design": ["fable", "medium"],
+      "workflow-approach": ["fable", "medium"],
       "issue-planner": ["fable", "medium"],
       "workflow-worker": ["opus", "high"],
     },

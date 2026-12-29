@@ -102,10 +102,10 @@ A non-zero exit or a `stop` of `flow.sh design-session` is quoted and takes **En
 
 When the design comes back:
 
-- **A report that starts with `Cut:`** goes to `cut.md`: read it now. One that starts with `Nothing left:` goes to **Nothing left** below. The rest of this list, the open questions and `issue.sh design` do not run for either.
+- **A report that starts with `Cut:`** goes to `cut.md`: read it now. One that starts with `Nothing left:` goes to **Nothing left** below. One that starts with `Fork:` goes to `approaches.md`: read it now, and come back to this list once it is done. The rest of this list, the open questions and `issue.sh design` do not run for any of the three.
 - **If feasibility is "no" or "conditional"**, hand that to the user, as **A question to the user** in `SKILL.md` says, and wait. Do not walk past it.
-- **An open question with no `Only you know:` line goes back.** Ask the design session through **Sending to the design session** in `SKILL.md` to decide it and record it under Model decisions. It rewrites `<WORKDIR>/design.md`.
-- **The design is `<WORKDIR>/design.md`, the plan `<WORKDIR>/plan.md` and the first task's detail `<WORKDIR>/detail/task-1.md`.** When `next` of `<plugin>/scripts/flow.sh status <WT>` is `design-file` or `plan-file`, one of them is missing or the plan does not pass `flow.sh lint`: make the design session write it through **Sending to the design session** in `SKILL.md`.
+- **An open question with no `Only you know:` line goes back**, except a fork of `## Approaches`, which needs none. Ask the design session through **Sending to the design session** in `SKILL.md` to decide it and record it under Model decisions. It rewrites `<WORKDIR>/design.md`.
+- **The design is `<WORKDIR>/design.md`, the plan `<WORKDIR>/plan.md` and the first task's detail `<WORKDIR>/detail/task-1.md`.** When `next` of `<plugin>/scripts/flow.sh status <WT>` is `design-file` or `plan-file`, one of them is missing or does not pass `flow.sh lint`: make the design session write it, naming what the lint prints, through **Sending to the design session** in `SKILL.md`.
 
 Once those files are there, and the report is not a feasibility of "no" or
 "conditional", go on to **The open questions and the start message** below.
@@ -133,13 +133,17 @@ Add `--driven` when `mode` of `flow.sh status <WT>` is `driven`.
 **The flow asks for no approval**, only what its mode asks (**Who the run asks** in `SKILL.md`). Everything else runs to the
 pull request on its own.
 
-**Ask the open questions**, when the design has any. In an express run the design session answers each one
+**Ask the open questions**, when the design has any. Each block of `## Approaches` with no `Answered:` line is one of
+them: print the block as it stands, then ask which option to take, with the options of its table and the recommended one
+first, marked `(Recommended)`. A fork is asked here and nowhere earlier, on the comparison that was already doubted.
+
+In an express run the design session answers each one
 that can be taken back, as `Answered: <option> (by model)`: ask only those with `Cannot be taken back: <what>`, once posted
 (**A question to the user** in `SKILL.md`). One with neither line goes back to it, as one with no `Only you know:` line does.
 They go to the user with `AskUserQuestion`. **One call holds
 four questions at most**, so ask in as many calls as it takes, in the order the design gives them. Send the answers
-back through **Sending to the design session** in `SKILL.md` so the design session can settle them: it keeps each question in `<WORKDIR>/design.md` with the user's answer, in the repository's language, on an `Answered:` line,
-and rewrites the design for that answer. Each question carries its `Only you know:` line. A question that also
+back through **Sending to the design session** in `SKILL.md` so the design session can settle them: it keeps each question in `<WORKDIR>/design.md` with the user's answer, in the repository's language, on an `Answered:` line, a fork in its block of `## Approaches`,
+and rewrites the design for that answer. Each question but a fork carries its `Only you know:` line. A question that also
 carries a `Try it:` line is asked as **A question to try** in `<plugin>/shared/between-skills.md` says, read only then.
 With no open question, ask nothing.
 
@@ -154,9 +158,10 @@ It posts the issue's one design comment, `**[workflow]** Design` and the design,
 `SKILL.md` to rewrite `## Files` of `<WORKDIR>/design.md`, then run `issue.sh design` once more. Any other `stop`, a second `malformed` or exit 1 is quoted, and the run goes on.
 
 Then give one **start message**, and go on to **The branch** in the same turn, without waiting for an answer. It states
-four things and nothing else:
+five things and nothing else:
 
 - the tasks of `<WORKDIR>/plan.md`, one line each
+- the `No fork:` line of `## Approaches`, or one line per fork with the option it took and who picked it
 - the Model decisions, one line each
 - the new branch, and `base: <base>`
 - that everything after this runs on its own, and that saying stop ends the run

@@ -48,12 +48,35 @@ The settled design is posted on the issue as one `**[workflow]** Design` comment
 changes later in the run.
 
 **It asks for no approval.** It asks you only what it cannot go on without: the design's open questions, each
-saying what only you know, a design that says the request cannot be done as asked, and a change that does not settle
+saying what only you know, your pick where it compared approaches, a design that says the request cannot be done as asked, and a change that does not settle
 in five review rounds. A question about how something looks or feels can carry the option `Try it before deciding`,
 which has [try-it](../../README.md#try-it) build each option for you to try, and your pick is the answer. With no
 open question, it asks nothing and runs to the pull request. Before any code it shows
-a start message with the tasks, the model decisions and the new branch, and goes on without waiting. Say "stop" to end the
+a start message with the tasks, what it compared or that there was nothing to compare, the model decisions and the new branch, and goes on without waiting. Say "stop" to end the
 run, and ask again to overturn a decision.
+
+### Comparing approaches
+
+**A decision that is hard to reverse is compared before the design is written**: where state lives, which process owns
+a job, a store, a protocol, a public contract, an outside service. The design session looks for one first. Without one,
+the design says why in one `No fork:` line, which you see in the start message and in the pull request body, and no
+extra agent starts. With one:
+
+1. Two agents name the options from the same prompt, one on Claude and one on a Gemini model through `agy`. Neither
+   evaluates anything or sees the other's list. When `agy` is missing or its
+   [runner](../../README.md#the-settings-file) is `claude`, the run says that it goes on with Claude alone.
+2. The design session keeps 2 to 4 options per decision, and writes down why it dropped the others.
+3. One agent per option works it out against the code, in parallel: its shape, what it gives, what it costs, when it
+   breaks, when to choose it.
+4. The design session compares them and recommends one. The measure is the burden of keeping the result over its life,
+   not the effort of this change.
+5. A new agent that chose nothing doubts the choice with five questions, and the design session corrects it.
+6. You are shown the comparison and pick. In an express run the model takes the recommended option and reports it like
+   every other question it answered.
+
+The comparison stands in the design on the issue and in the pull request body, under `## Approaches`.
+
+### The plan and the review
 
 **A run is an ordered plan of tasks.** The design splits the request only where a reviewer can judge each task
 without reading the others, and writes that reason beside each task; a request with nothing to gain from a split is
@@ -154,7 +177,9 @@ the work report names the first. A decision that was filed already is not filed 
 ```mermaid
 flowchart TD
     req(["your request"]) --> wt["worktree on the tip of the base<br/>work-reports/ and .claude/worktrees/ added to .git/info/exclude<br/>ignored files .worktreeinclude names copied"] --> issue["the issue you named taken, or your request filed as one<br/>labelled doing, or driving when a drive started the run,<br/>assigned to you"] --> begin["flow.sh begin: the work directory and run.json<br/>START, the start commit, and every value an entry hands on:<br/>the entry, the base, the head, the level and its source,<br/>the issue, the pull request, the mode and the decisions"] --> design["design session<br/>boundaries, acceptance criteria and files in design.md,<br/>the tasks in plan.md, task 1's detail"]
-    design --> ask["open questions, only when there are any<br/>the design posted on the issue<br/>start message, no approval<br/>branch and base named, tasks named"]
+    design -->|"a decision that is<br/>hard to reverse"| compare["comparing approaches<br/>options from two models, one agent per option,<br/>a choice and a new agent that doubts it"]
+    compare -->|"designed for the choice"| design
+    design --> ask["open questions and your pick, only when there are any<br/>the design posted on the issue<br/>start message, no approval<br/>branch and base named, tasks named"]
     ask --> setup["branch in the worktree"]
     setup --> impl
 
@@ -233,11 +258,11 @@ A run makes decisions of its own along the way, and some of them deserve a perso
 open, review seat a reads the whole change once more, the design and the diff, and names each design decision in
 technology, infrastructure, database or delivery: a library, service or major version added or swapped, hosting,
 queues, caches or secrets, a store, a table or a migration, a deploy or release pipeline. The implementation session
-does not judge its own decisions. Decisions you settled yourself, an answered question, a box you ticked in an issue or
+does not judge its own decisions. Decisions you settled yourself, an answered question, an approach you picked, a box you ticked in an issue or
 what your request named, are not filed. Neither is a decision that applies once: nothing later builds on it, it
 touches nothing released and no data anyone keeps, and knowing it would change nothing you do, such as recreating an
 empty table before the first release to reorder its columns. When that is in doubt, it is filed. A question a model
-answered for you, in [express mode](#express-mode) or in a box of a planned issue marked `(by model)`, is filed
+answered for you, the choice between compared approaches among them, in [express mode](#express-mode) or in a box of a planned issue marked `(by model)`, is filed
 whatever its subject.
 
 Each decision it names becomes one issue labelled `decision`, written so that you can accept or overturn the decision
@@ -320,9 +345,9 @@ Every run writes a work report. It lives under the worktree's `work-reports/` un
 ```
 work-reports/2026-09-19-1346-a1b2c3d/
   log.md         on a run from an issue first `Closes #<n>`, then what changed, how it was verified, the checks wanted,
-                 what the review changed, the screenshots, then one `Phase:` line per phase with its start and end,
+                 what the review changed, the screenshots, then on a run from an issue `## Approaches` of the design, then one `Phase:` line per phase with its start and end,
                  and last one `Level:` line with the level, its source, the design session's runner and the review
-                 counts, the head and those lines written by flow.sh record
+                 counts, the head, `## Approaches` and those lines written by flow.sh record
   changes.diff   the diff the pull request shows, git diff origin/<base>...HEAD, written by flow.sh record
   run.json       every value an entry hands on, written once by flow.sh begin: the start commit, the entry, the
                  base, the level and its source, and the mode (who the run asks), then on a run from an issue
@@ -333,11 +358,15 @@ work-reports/2026-09-19-1346-a1b2c3d/
                  flow.sh design-session writes it, and pullRequest, the number of the pull request it opened
                  and the commit it was recorded at, null until flow.sh pull-request writes it. Every run holds
                  phases, when each phase of the run started and ended, written by flow.sh begin, design-session,
-                 prompt, seats, round and record
+                 approaches, prompt, seats, round and record
   design.md      the design, written by the design session of a run from an issue;
                  issue.sh design posts it on the run's issue, and refuses a design with no `## Files` line or with
                  one that names no part; the drive-issues plugin compares the posted `## Files` with the other
                  issues' files
+  approaches/    in a run that compares approaches: fork.md, the decisions that are hard to reverse, options.md, the
+                 options kept and dropped, and comparison.md, written by the design session; widen-claude.md and
+                 widen-agy.md, the options each model named, option-<f>-<o>.md, each option worked out, and doubt.md,
+                 written by the agents
   plan.md        the ordered tasks of the run, each with its Reason: line, written by the design session and linted
                  by flow.sh lint
   detail/        task-<k>.md, what has to hold for task k against the code the earlier tasks left, written by the
@@ -352,7 +381,7 @@ work-reports/2026-09-19-1346-a1b2c3d/
                  there by worktree.sh sync before the next merge starts
   stopped.md     what an express run last posted on the issue with issue.sh stopped: the questions still unanswered, or
                  why it stopped with no pull request, written by the main session
-  prompts/       the prompt of each sub-agent call, written by flow.sh prompt, seats and round, and the design-reply-<n>.md
+  prompts/       the prompt of each sub-agent call, written by flow.sh prompt, approaches, seats and round, and the design-reply-<n>.md
                  turns, written by the main session
   decisions.md   the design decisions seat a judged at the finish, or `None.`
   figures/       the figures of those decisions: <name>.html, written by seat a, and <name>.png, drawn from it by
@@ -396,10 +425,10 @@ Otherwise it follows how recent merged pull requests are written. With nothing t
 picks a structure. Whatever it picks, the report has to answer what changed, how it was verified with the commands
 that were actually run, and what the review changed.
 
-`log.md` becomes the pull request body. On a run from an issue it starts with `Closes #<n>`, so the merge closes the issue. Before its last line come the `Phase:` lines,
+`log.md` becomes the pull request body. On a run from an issue it starts with `Closes #<n>`, so the merge closes the issue. After the report comes `## Approaches`, the comparison or the `No fork:` line of the design. Before its last line come the `Phase:` lines,
 one per phase of the run that ended, as `Phase: task-1-round-1 2026-12-03T01:20:00Z..2026-12-03T01:31:00Z`. It ends with one `Level:` line: the level the run used, its source, the runner of the design session (`agy`, `claude`, or `none` for a run without one), the tasks of the plan, the review rounds and the findings, as
-`Level: standard (file) · design claude · tasks 2 · rounds 3 · findings 4`. `flow.sh record` writes all three, the
-head from the issue, the `Phase:` lines from the phases in `run.json`, and the line from the level and source that `flow.sh begin` stored in `run.json` and the runner `flow.sh design-session` stored there last.
+`Level: standard (file) · design claude · tasks 2 · rounds 3 · findings 4`. `flow.sh record` writes all four, the
+head from the issue, `## Approaches` from the design, the `Phase:` lines from the phases in `run.json`, and the line from the level and source that `flow.sh begin` stored in `run.json` and the runner `flow.sh design-session` stored there last.
 `/annetaan:settings` reads these lines from the merged pull requests when it researches the level. `review/` holds how each finding was raised and answered.
 
 A run that stops with no pull request says why in its final report, and an express run also posts it on the issue.
@@ -433,6 +462,7 @@ In the pull request the before and after sit side by side, and a portrait shot i
 | `SKILL.md` | the procedure for the orchestrator, which is the main session: which file each of the three entries reads, who the run asks in each of its four modes, **Begin**, the run's files, the agents, the prompts and the rules every entry shares |
 | `from-issue.md` | the run from an issue: design, the open questions and the start message, the branch, the round cap, bringing the base in, saying why an express run stopped and the report |
 | `cut.md` | how a run in mode `driven`, one that a drive started, has its issue cut into planned issues and files them, with no approval |
+| `approaches.md` | how a run from an issue compares several approaches when the design session finds a decision that is hard to reverse |
 | `approve-decisions.md` | how a run in mode `ask` has the user approve or reject each `Decision:` finding of a review round |
 | `loop.md` | the loop every entry runs: implement, review, respond, commit, a broken design and the round cap |
 | `from-pr.md` | resolving the conflicts of a pull request that is already open |
@@ -443,6 +473,7 @@ In the pull request the before and after sit side by side, and a portrait shot i
 | `finish.md` | the work report, the pull request and the decision issues or the body's `## Run decisions` |
 | `prompts/` | the templates `flow.sh prompt` fills into the prompt of each sub-agent call, one per kind, and `worktree-line.md`, the line every prompt ends with |
 | `roles/design.md` | the role for the design session, which writes the design into the work directory |
+| `roles/approach.md` | the role for the agents that name the options, work one out or doubt the choice |
 | `roles/work.md` | the role for the implementation session |
 | `roles/review.md` | the role for a review seat |
 | `review-files.md` | the names of the review files and the evidence files and the rules that take judgement, each section read by the role that writes or judges that file; `flow.sh --help` gives their shape |
@@ -455,20 +486,20 @@ Workflow runs these from the plugin's `scripts/`:
 - [worktree.ts](../../scripts/worktree.ts): the code `worktree.sh` runs. Every fetch from origin goes through `fetch.ts`, under a lock in the clone's common git directory that every worktree shares
 - [worktrees.ts](../../scripts/worktrees.ts): the one module that makes a worktree, merges a ref into it and removes it, for `worktree.ts`, `cleanup.ts` and `proposal.sh remove` of `settings`. Only the clean-up of a drive after a lost run removes one without it
 - [include-copy.ts](../../scripts/include-copy.ts): the one place that copies the ignored files `.worktreeinclude` names into a new worktree. `worktree.ts` and `seats.ts` import it
-- [settings.sh](../../scripts/settings.sh): reads the repository's settings from origin's default branch and prints them with the line a skill prints, the model and effort the level gives the design session, the implementation session, the review seats and the planner of plan-issues, each with the model and effort to fall back to when that agent cannot start, and the runner, `agy` or `claude`, of each agent that can run on `agy`
+- [settings.sh](../../scripts/settings.sh): reads the repository's settings from origin's default branch and prints them with the line a skill prints, the model and effort the level gives the design session, the agents that compare approaches, the implementation session, the review seats and the planner of plan-issues, each with the model and effort to fall back to when that agent cannot start, and the runner, `agy` or `claude`, of each agent that can run on `agy`
 - [settings.ts](../../scripts/settings.ts): the code `settings.sh` runs
-- [flow.sh](../../scripts/flow.sh): makes the run's work directory and reads it back, with the state of the working tree and the next step of the run, reports a scope's round, cap, open findings and the seat and evidence files of its next round, runs a review seat's probe in a git worktree beside the run's, at a snapshot of the working tree, runs every probe of a round again and writes the draft of the round, writes the round file from the draft and the main session's judgement, or its own for a round with nothing to judge, lints a review file, writes `changes.diff`, the pull request head, the `Phase:` lines and the `Level:` line into `log.md`, records when each phase of the run starts and ends, writes the prompt of each sub-agent call, records the design session's runner, looks up the run's pull request and records its number, draws the figures of `decisions.md`, files its decision issues and lists them in the pull request body, or writes them into the body under `## Run decisions`, and merges an express run's pull request once its checks pass, for `ex-workflow`
+- [flow.sh](../../scripts/flow.sh): makes the run's work directory and reads it back, with the state of the working tree and the next step of the run, reports a scope's round, cap, open findings and the seat and evidence files of its next round, runs a review seat's probe in a git worktree beside the run's, at a snapshot of the working tree, runs every probe of a round again and writes the draft of the round, writes the round file from the draft and the main session's judgement, or its own for a round with nothing to judge, lints a review file, writes `changes.diff`, the pull request head, the `Phase:` lines and the `Level:` line into `log.md`, records when each phase of the run starts and ends, writes the prompt of each sub-agent call, names the next step of a comparison of approaches, records the design session's runner, looks up the run's pull request and records its number, draws the figures of `decisions.md`, files its decision issues and lists them in the pull request body, or writes them into the body under `## Run decisions`, and merges an express run's pull request once its checks pass, for `ex-workflow`
 - [pr-merge.ts](../../scripts/pr-merge.ts): waits for the checks on a pull request and merges it with the first method the repository allows, for `flow.sh merge`
 - [flow.ts](../../scripts/flow.ts): the command line of `flow.sh`, its subcommands, their arguments and the help text. The agent table of the levels, which holds the agents and the seats of each level, lives in `pure/agent-table.ts`, which `settings.ts` reads through `pure/settings-show.ts`
 - [flow-run.ts](../../scripts/flow-run.ts): the run's work directory and `run.json`, for `flow.sh begin`, `status`, `design-session` and `record`, and the files of a finished merge set aside for `worktree.sh sync`
-- [flow-prompts.ts](../../scripts/flow-prompts.ts): the prompt of each sub-agent call, for `flow.sh prompt` and `seats`
+- [flow-prompts.ts](../../scripts/flow-prompts.ts): the prompt of each sub-agent call, for `flow.sh prompt`, `approaches` and `seats`
 - [flow-review.ts](../../scripts/flow-review.ts): the review rounds and the checks on the files a session writes, for `flow.sh find`, `mentions`, `lint`, `verify` and `round`
 - [flow-finish.ts](../../scripts/flow-finish.ts): the record of the run's pull request, the decision issues and the merge, for `flow.sh pull-request`, `decisions` and `merge`
 - [decision-figures.ts](../../scripts/decision-figures.ts): draws the figures of the decisions and publishes a decision with them, or without those that cannot be made, for `flow-finish.ts`, and draws one figure for the `add-image` of `explain-decision`
 - [browser.ts](../../scripts/browser.ts): finds Google Chrome or Chromium and turns a page into a picture, for this skill and `explain-decision`
 - [temporary.ts](../../scripts/temporary.ts): a temporary directory that is removed after its use, for the same two
 - [seats.ts](../../scripts/seats.ts): the git worktrees of the review seats. It runs a probe in the worktree of a seat, at a snapshot of the working tree, and removes the seats of a run. `worktrees.ts` imports its `closeSeats`
-- [agy-agent.sh](../../scripts/agy-agent.sh): runs the design session's turns on the Antigravity CLI
+- [agy-agent.sh](../../scripts/agy-agent.sh): runs the design session's turns and the second widening on the Antigravity CLI
 - [scripts/pure/](../../scripts/pure/): the logic of these scripts, with no I/O
 
 And these from its own `scripts/`:
@@ -482,8 +513,8 @@ The roles read the judgement rules in [shared/judgement.md](../../shared/judgeme
 the sections that role applies, and what only a TypeScript change needs in
 [shared/typescript.md](../../shared/typescript.md). `plan-issues`'s planner reads them too.
 
-The design session, the implementation session and the review seats run on agents that ship with the plugin (`../../agents/`). Design is
+The design session, the agents that compare approaches, the implementation session and the review seats run on agents that ship with the plugin (`../../agents/`). Design is
 `annetaan:workflow-design`. The design session runs on `agy` when its [runner](../../README.md#the-settings-file) is `agy` and
 `agy` can take its first turn, and on `annetaan:workflow-design` otherwise. A later turn that fails on `agy` stops
-the run. Implementation is `annetaan:workflow-worker`
-and review is `annetaan:workflow-reviewer`, one session per seat: seat a, joined at `high` by seat b on another model. The models and efforts are in the agent table of [the plugin README](../../README.md), and those of the design session, the implementation session and the review seats at each level of the repository in its table under **The settings file**.
+the run. Comparing approaches is `annetaan:workflow-approach`, a new session per call. Implementation is `annetaan:workflow-worker`
+and review is `annetaan:workflow-reviewer`, one session per seat: seat a, joined at `high` by seat b on another model. The models and efforts are in the agent table of [the plugin README](../../README.md), and those of the design session, the agents that compare approaches, the implementation session and the review seats at each level of the repository in its table under **The settings file**.

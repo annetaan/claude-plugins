@@ -346,8 +346,28 @@ export const planned = (workdir: string, ...names: readonly string[]): void => {
   write(join(workdir, "detail/task-1.md"), "# Task 1\n");
 };
 
+export const NO_FORK = "## Approaches\n\nNo fork: the change adds one flag, easy to take back.";
+
+export const designText = (approaches = NO_FORK): string =>
+  `# Design\n\n${approaches}\n\n## Files\n\n- \`a\`: wide\n`;
+
+export const blockText = (...closing: readonly string[]): string =>
+  [
+    "### Where the queue lives",
+    "",
+    "| Option | Its shape here | What it gives | What it costs | When it breaks | When to choose it |",
+    "| --- | --- | --- | --- | --- | --- |",
+    "| One file | `queue.json` | no service | a lock | two hosts | one host |",
+    "| A store | a table | many hosts | a server | the server is down | many hosts |",
+    "",
+    "Recommended: One file, because nothing has to be run",
+    "Others lose: A store needs a server that somebody keeps up",
+    "Overturned by: a second host",
+    ...closing,
+  ].join("\n");
+
 export const inWork = (workdir: string): void => {
-  write(join(workdir, "design.md"), "# Design\n");
+  write(join(workdir, "design.md"), designText());
   planned(workdir, "Fix the cache");
   assert.equal(flowJson("design-session", wt, "claude").status, "ok");
   git(wt, "switch", "-q", "-c", "feat");

@@ -83,6 +83,7 @@ export type RunFiles = {
 
 export type NextStep =
   | "design"
+  | "approaches"
   | "design-file"
   | "open-questions"
   | "plan-file"
@@ -122,6 +123,8 @@ export type RunState = {
   readonly pushed: boolean;
   readonly delivered: string | null;
   readonly tasks: readonly string[] | null;
+  readonly fork: boolean;
+  readonly designed: boolean;
   readonly files: Readonly<RunFiles>;
   readonly review: ReviewDir;
 };
@@ -359,11 +362,14 @@ const inScope = (record: RunRecord, state: Readonly<RunState>, scope: Scope): St
 const outside = (next: NextStep): Step => ({ next, scope: null });
 
 const designStep = (record: IssueRun, state: Readonly<RunState>): NextStep | null => {
-  const { files, branch, tasks } = state;
+  const { files, branch, tasks, fork, designed } = state;
   if (record.designSession === null) {
     return "design";
   }
-  if (files.design === null) {
+  if (files.design === null && fork) {
+    return "approaches";
+  }
+  if (!designed) {
     return "design-file";
   }
   if (tasks === null || !hasDetail(files, 1)) {

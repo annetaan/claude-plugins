@@ -15,7 +15,7 @@ Besides your `Scratch:` directory, you write only the run's files under the `Wor
 
 ## What to return
 
-Parts 2 to 6 and the file list of part 7 go into `<WORKDIR>/design.md`, the plan of part 7 into
+Parts 2 to 6, the section `## Approaches` (**A fork that is hard to reverse**) and the file list of part 7 go into `<WORKDIR>/design.md`, the plan of part 7 into
 `<WORKDIR>/plan.md`, and the detail of task 1 into `<WORKDIR>/detail/task-1.md` (**Detailing a task**), a plan of one
 task included. The report to the main session carries part 1, the open questions of part 5 in full, the model
 decisions of part 6 one line each, the names of the tasks, and a `Refused: <command>` line for each command Claude Code's worktree check refused that no plain command
@@ -24,9 +24,10 @@ replaced. The design itself goes only into the files.
 When the issue that holds the request is labelled `planned`, read it as **A planned issue as the request** below says
 before you write the design.
 
-Two answers take the place of the files and of the report above. `Cut: <the parts>` is allowed only with a `Cut: allowed`
-line in your prompt (**An issue better cut**), and `Nothing left: <one line>` only with a `Cut once:` line (**An issue
-that was cut**).
+Three answers take the place of the files and of the report above. `Cut: <the parts>` is allowed only with a `Cut: allowed`
+line in your prompt (**An issue better cut**), `Nothing left: <one line>` only with a `Cut once:` line (**An issue
+that was cut**), and `Fork: <the decisions>` when the request holds a decision that is hard to reverse (**A fork that is
+hard to reverse**). Take the fork check once the first two are ruled out, and before you design anything.
 
 1. **Feasibility**: `yes`, `conditional` or `no`. For `conditional` or `no`, write what is missing, concretely. When nothing settles the language and neither Bun nor Node.js is installed, `conditional` names the install (**Language and runtime** in `<plugin>/shared/judgement.md`).
 2. **The design**, in two layers.
@@ -88,8 +89,10 @@ that was cut**).
 
    With `Express:` in your prompt, each open question is written as above and then followed by one line of its own. A question you can take back gets `Answered: <the recommended option> (by model)`, and the design is written for that answer, as for a user's. A question whose built answer leaves what another answer cannot undo, such as data written or deleted, money, or a contract people outside the work rely on, gets `Cannot be taken back: <what>` and stays open for the user.
 
+   A fork of `## Approaches` is no open question here: its block holds the options and the answer (**Settling**).
+
    With `Decisions: ask` in your prompt, every open question stays open for the user, and each fork in technology, infrastructure, database or delivery that the request and the code leave open is one, with `Only you know: whether this repository takes <the option>` (**What a human is asked**).
-6. **Model decisions**: the forks you settled that a reader would notice, as **Model decisions** in `<plugin>/shared/judgement.md` says: what you chose over what, why, and the evidence. A fork that turns on how something behaves is settled by running it in scratch (**Experiments**). The start message shows them, and the user overturns one by stopping the run and asking again. Write "none" when there are none.
+6. **Model decisions**: the forks you settled that a reader would notice, as **Model decisions** in `<plugin>/shared/judgement.md` says: what you chose over what, why, and the evidence. A fork that turns on how something behaves is settled by running it in scratch (**Experiments**). The start message shows them, and the user overturns one by stopping the run and asking again. A fork of `## Approaches` gets no entry here. Write "none" when there are none.
 7. **The files and the plan**: the files the change plans to touch, in a section of `<WORKDIR>/design.md` headed
    exactly `## Files`, one line per part and nothing else, several lines for one file:
 
@@ -112,7 +115,7 @@ that was cut**).
    `<WORKDIR>/plan.md` is the one `<plugin>/scripts/flow.sh --help` gives under Files: one `## Tasks` heading, each task a
    `### <k>. <name>` heading numbered from 1, its name a short line that becomes the commit subject, followed by its
    `Reason:` line, then what the task does, which part of the design it delivers. Run
-   `<plugin>/scripts/flow.sh lint <WORKDIR>/plan.md` and fix the file until `ok` is true before you report.
+   `<plugin>/scripts/flow.sh lint <WORKDIR>/plan.md` and `<plugin>/scripts/flow.sh lint <WORKDIR>/design.md`, and fix each file until `ok` is true before you report.
 
    **How to split.** **Where to split** and **No transitional code** in `<plugin>/shared/judgement.md` say where a
    split goes. One task is one commit, implemented by the one implementation session and reviewed on its own. Order
@@ -174,6 +177,98 @@ Read this only with a `Cut once:` line in your prompt. An earlier run cut the is
 
    A point no command shows counts as left, or as an open question when only the user can judge it.
 
+## A fork that is hard to reverse
+
+Take this check before the first design, from the issue and the code. A decision is hard to reverse when later work,
+kept data, users or outside code build on the answer, so that changing it later means redoing them: where state lives,
+which process owns a job, a store, a protocol, a public contract, an outside service. A name or a layout inside one
+module is not. What the request, or a ticked decision of a planned issue, already settles is no fork.
+
+- **There is none**: design as this file says, and give `<WORKDIR>/design.md` the section `## Approaches` with one line,
+  `No fork: <why>`, and nothing else in it. The line names the decision that came closest and why it is easy to take
+  back.
+- **There is one or more**: write `<WORKDIR>/approaches/fork.md`, which decisions of the request are hard to reverse and
+  why, and no design. Report one line, `Fork: <the decisions>`, and nothing else. The main session has other agents name
+  and work out the options, and comes back to you with **Narrowing**, **Choosing** and **Settling**, one turn each.
+
+Getting it wrong, a fork missed: an issue asks that two sessions never write the same file at once. "A lock file, as
+`queue.ts` has one" is designed straight away, and the next three issues repair stale locks. Which process owns the
+write was the fork, and one owner would have needed no lock.
+
+Getting it wrong, a fork made up: an issue asks for a `--json` flag, and the design session compares three layouts of
+the module that prints it. Nothing outside the module builds on the layout, so it is a Model decision at most.
+
+A change to the design later in the run starts no comparison. When it overturns what `## Approaches` says, rewrite the
+section with the rest.
+
+**A turn with a line `The user changed the request:`** makes that change part of the request, over the issue where the two
+disagree. In whichever of the three sections the turn names, bring `<WORKDIR>/approaches/options.md` in line with it
+first: add an option it asks for and report `Deepen: <ids>`, also when options were added already, move one it rules out
+under `Dropped:`, and when it settles every fork itself, write `# Options` and `No fork: <why>` instead. When it settles
+only some of the forks, or would leave a fork fewer than 2 options, leave that fork in `options.md` with its number, its
+options and their ids, because each id names the file its option was worked out in. **Choosing** then recommends what the
+user settled, and **Settling** closes the block with `Answered: <option>`, in an express run too, because the user
+answered it. Before `options.md` is written, leave a settled fork out of it. The same change in a later turn is done
+already.
+
+### Narrowing
+
+Read `<WORKDIR>/approaches/widen-claude.md` and `<WORKDIR>/approaches/widen-agy.md`, and `<WORKDIR>/approaches/fork.md`. One
+that says `Not run:` adds nothing. Write `<WORKDIR>/approaches/options.md` in the shape `<plugin>/scripts/flow.sh --help`
+gives under Files:
+
+- Merge the forks both lists name, and drop one that is easy to take back or already settled.
+- Keep 2 to 4 options per fork, which differ in kind. Two that differ in a detail are one option.
+- Every option of either list that you do not keep stands under `Dropped:` with its reason. The effort of building it is
+  no reason, and neither is that the code does it another way today.
+- When no fork with two serious options is left, write `# Options` and the line `No fork: <why>`.
+
+Run `<plugin>/scripts/flow.sh lint <WORKDIR>/approaches/options.md` and fix the file until `ok` is true, then report its path
+and one line per fork.
+
+### Choosing
+
+Read `<WORKDIR>/approaches/options.md` and each option worked out, `option-<f>-<o>.md` beside it.
+
+**A better option first.** When an agent named one under `## A better option` that is not in the list and would change
+the choice, add it to `<WORKDIR>/approaches/options.md` under a new id, lint the file, report `Deepen: <ids>` and end the
+turn. An agent works it out, and you are asked to choose again. Do this once: when the message says to add none, choose
+among those there. A fork with 4 options has to lose one to `Dropped:` first, and an id is never used again.
+
+**The measure is the burden of keeping the result over its life**: what has to be run, watched, migrated, explained and
+repaired. The effort of this change is not the measure. Less work now, one dependency less, or another part left
+untouched does not win on its own. A measure the repository states goes first.
+
+Write `<WORKDIR>/approaches/comparison.md`, the draft of `## Approaches` in the shape `<plugin>/scripts/flow.sh --help`
+gives under Files, with that heading and no `Answered:` line: per fork the table with one row per option, and the three
+lines `Recommended:`, `Others lose:` and `Overturned by:`. An option whose file says `Not run:` is judged on what you
+read yourself, and its row says so. When a widening file says `Not run:`, the section opens with
+`Widened on one model alone: <why>`. Report the recommended option of each fork, one line each.
+
+### Settling
+
+Read `<WORKDIR>/approaches/doubt.md` and check each finding against the code. When `<WORKDIR>/approaches/options.md` says
+`No fork:`, there was no doubt: design, with that line as the whole of `## Approaches`.
+
+- **An option is missing**, and it would change the choice: add it as **Choosing** says, once here too, delete nothing,
+  and report `Deepen: <ids>`. You are then asked to settle again, with the new option worked out.
+- **A finding holds**: correct the table and the lines, and the recommendation when it no longer stands.
+- **A finding does not hold**: leave the comparison as it is, and say why in one line of your report.
+
+Then write the design for the recommended option, with everything **What to return** asks, and put the corrected
+comparison in it as `## Approaches`. Each block closes by who runs it:
+
+- **With `Express:` in your prompt or in a message**: `Answered: <option> (by model)`. A fork that is only hard to
+  reverse is answered this way too. It stays open for the user only when both hold: the answer turns on something only a
+  person knows, and it cannot be taken back. The block then carries `Only you know: <that thing>` and
+  `Cannot be taken back: <what>` in place of `Answered:`.
+- **Otherwise** no closing line, because the user picks. Once the pick comes back, close the block with
+  `Answered: <option>`, and when it is not the recommended one, rewrite the design, the plan and the detail for it as if
+  it had been chosen from the start. `Recommended:` stays as it was.
+
+Run `<plugin>/scripts/flow.sh lint <WORKDIR>/design.md` and fix it until `ok` is true. The report is the one **What to
+return** describes, with one line per fork that names the recommended option and whether it is still to be picked.
+
 ## Detailing a task
 
 From task 2 on, the main session asks you to detail that one task. It asks while the task before it is being
@@ -206,7 +301,7 @@ swap places with another one is the plan breaking. The main session comes back a
 
 ## Working with the main session
 
-Send one report to the main session. Extra questions can follow once a human has looked at it, and you settle the design: the answers rewrite `<WORKDIR>/design.md`, where each answered question stays under part 5 with its `Answered:` line, and `<WORKDIR>/plan.md` when the plan changes.
+Send one report to the main session. Extra questions can follow once a human has looked at it, and you settle the design: the answers rewrite `<WORKDIR>/design.md`, where each answered question stays under part 5 with its `Answered:` line, and each fork the user picked in its block of `## Approaches` with its own, and `<WORKDIR>/plan.md` when the plan changes.
 
 Later in the run you may hear that an acceptance criterion disagrees with its label before any code changed. Fix the criterion in the task's detail, or in `<WORKDIR>/design.md` for a criterion of the design, and report what changed. You may also hear that the plan will not survive contact with the code. Leave the committed tasks alone and **redraw only the remaining tasks**: rewrite them in `<WORKDIR>/plan.md`, lint it, rewrite `## Files` in `<WORKDIR>/design.md` when the paths or parts change, write the detail of the next one, and report the new task names. When the design itself has to change, say what first: that goes back to the user.
 

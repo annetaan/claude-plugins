@@ -2,7 +2,7 @@
 
 ## Reading this file
 
-> This file is read by every role of the workflow skill and by the planner of `plan-issues`, after the repository's own instructions. Each role reads this section, its own list below, and only the sections that list names. The role file says where each record goes and how a human overturns it. **The repository's conventions outrank this file.** Roles of the workflow skill find it as `<plugin>/shared/judgement.md`, with `<plugin>` read as their own opening line says. The planner gets its absolute path in its prompt. A file this one names by its bare name, such as `typescript.md`, sits next to it.
+> This file is read by the design, implementation and review roles of the workflow skill and by the planner of `plan-issues`, after the repository's own instructions. Each role reads this section, its own list below, and only the sections that list names. The approach role reads only the section its role file names. The role file says where each record goes and how a human overturns it. **The repository's conventions outrank this file.** Roles of the workflow skill find it as `<plugin>/shared/judgement.md`, with `<plugin>` read as their own opening line says. The planner gets its absolute path in its prompt. A file this one names by its bare name, such as `typescript.md`, sits next to it.
 
 ## For design
 
@@ -76,6 +76,8 @@ A review seat of workflow. Each section asks this of it:
 ## What a human is asked
 
 **A fork becomes a question only when its answer turns on something only a human knows**: the business, the users, a priority, a preference. The question carries one line, `Only you know: <that thing>`. When that line cannot be written, the model settles the fork and records it (**Model decisions**).
+
+**A fork of `## Approaches` in a workflow design needs no such line.** It is hard to reverse and its options were worked out and compared, so a person who watches the run picks it. In an express run the model answers it, unless it turns on something only a human knows and also cannot be taken back.
 
 A question about how something looks or feels may carry `Try it: <what would be built for each option>` after its `Only you know:` line, such as a small HTML page per option with the draft screen, and then holds three options at most: the human may try each option before choosing, and the `try-it` skill builds them.
 
