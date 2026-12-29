@@ -1,6 +1,6 @@
 ---
 name: settings
-description: Proposes the settings that drive and deps read from `.claude/drive-issues-settings.md` - how many runs a new drive starts at once (`runs`), the labels of issues to leave out (`exclude-labels`), the files whose conflicts the repository settles without a person (`settled-files`), and which skill the drive starts for which label (`skills`). It shows the present values and what is wrong with them, asks what to change, reads the `SKILL.md` of each skill you add and checks it against the four conditions a skill must meet to run with nobody watching. It writes the answers into the file in a git worktree of its own, commits it on a new branch, pushes it, opens a pull request into the default branch, removes the worktree, and leaves the merge to the user. Use it only when the user names this skill or invokes /drive-issues:settings, because it pushes a branch and opens a pull request on GitHub.
+description: Proposes the settings that drive and deps read from `.claude/drive-issues-settings.md` - how many runs a new drive starts at once (`runs`), the labels of issues to leave out although they carry `auto` (`exclude-labels`), the files whose conflicts the repository settles without a person (`settled-files`), and which skill the drive starts for which label (`skills`). It shows the present values and what is wrong with them, asks what to change, reads the `SKILL.md` of each skill you add and checks it against the four conditions a skill must meet to run with nobody watching. It writes the answers into the file in a git worktree of its own, commits it on a new branch, pushes it, opens a pull request into the default branch, removes the worktree, and leaves the merge to the user. Use it only when the user names this skill or invokes /drive-issues:settings, because it pushes a branch and opens a pull request on GitHub.
 ---
 
 # settings
@@ -12,7 +12,7 @@ merges. Neither of the two runs without a usable `skills` list, so this skill al
 | Key | What it says | Without it |
 | --- | --- | --- |
 | `runs` | how many runs a new drive starts at once | 2 |
-| `exclude-labels` | the labels of issues that drive and deps leave out | none |
+| `exclude-labels` | the labels of issues that drive and deps leave out although they carry `auto` | none |
 | `settled-files` | the files whose conflicts the repository settles without a person, so that they count as no conflict between two issues | none |
 | `skills` | which skill the drive starts on an issue, by the issue's label | the drive and deps stop |
 
@@ -98,7 +98,8 @@ AskUserQuestion:
 For each list to change, ask for the new list in plain text and wait for the answer. "None" empties it. A label or a path
 in it is not empty and holds no comma, no double quote and no backslash. In `settled-files` an item is a whole path,
 and `*` stands for any run of characters but `/`. `exclude-labels` names no label of an entry of `skills`: when it would,
-say so and ask which of the two gives way.
+say so and ask which of the two gives way. It does not name `auto`, in any letter case, the label that lets a drive start
+an issue: when it would, say so and ask for the list again.
 
 Take **The skills** on `Change`, or when `skills` has `problems`.
 
@@ -113,7 +114,7 @@ change.
 
 An entry has four fields: a `label`, a `skill`, a `for`, one line that says which issues the skill is for, and
 `default: true` on exactly one of them. The drive starts the `skill` of the entry whose `label` the issue carries. With one
-entry it starts that skill on every issue. With two or more, deps first puts a label on an issue that carries none of
+entry it starts that skill on every issue it may start. With two or more, deps first puts a label on an issue that carries none of
 them, picked by `for`, and the default's when it cannot decide.
 
 Start from what is there:
@@ -181,7 +182,7 @@ Ask for a skill's name or a label in plain text, and wait for the answer.
 **The entries hold these rules**, and what breaks one is said and asked again:
 
 - A `label` has 1 to 50 characters, with no comma and no double quote. In any letter case, it is given once, it is none of
-  `doing`, `driving`, `ask`, `decision`, `planned`, `deps-dashboard`, `drive-dashboard` and `queue-dashboard`, and
+  `auto`, `doing`, `driving`, `ask`, `decision`, `planned`, `deps-dashboard`, `drive-dashboard` and `queue-dashboard`, and
   `exclude-labels` as it will be does not name it.
 - Exactly one entry is the default. An entry that stands alone is it. When the default leaves and others stay, ask which
   one takes its place.

@@ -89,6 +89,7 @@ const heldByBoth = (assigned: { readonly a: number; readonly b: number }): unkno
   doing: false,
   driving: false,
   ask: false,
+  marked: true,
   cut: false,
   blocked: false,
   version: int(1),

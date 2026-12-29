@@ -36,7 +36,9 @@ start.sh check --issues
 ## The drive-issues plugin
 
 "A drive" in these files is the `drive` of the plugin `drive-issues`. It starts the skill its settings file maps an
-issue's label to on open issues that wait on nothing. Its `deps` keeps the blocked-by relationships true.
+issue's label to on open issues that wait on nothing and that a person marked with the label `auto`, and on the planned
+issues a run cut such an issue into. No skill adds `auto`. Its `deps` keeps the blocked-by relationships of these issues
+true.
 
 ## Labels
 
@@ -46,6 +48,7 @@ issue's label to on open issues that wait on nothing. Its `deps` keeps the block
 | `doing` | Work has started: a person's run took this issue. |
 | `driving` | A drive of the drive-issues plugin runs this issue. It adds and removes this label. |
 | `ask` | A decision only you can make. The issues it blocks wait until you close it. |
+| `auto` | A drive of the drive-issues plugin may start this issue. Only a person adds this label. |
 | `decision` | A design decision a workflow run made on its own. Read it, then close it. |
 
 `deps-dashboard`, `drive-dashboard` and `queue-dashboard` issues are no work: skills reading open issues leave them out.

@@ -50,7 +50,8 @@ worktree of its own.
 issue labelled `planned` and blocked by the issues it waits on. It writes no code. From there a planned issue is carried like
 any other: `/annetaan:workflow #<issue>` carries it in one run and one pull request, one commit per task, the merge closes
 the issue, and `/annetaan:cleanup` tidies up after the run. In a repository that turned express mode on, `ex-workflow`
-or a drive of the [drive-issues](../drive-issues/README.md) plugin runs it without you. A run that a drive started may also cut its
+or a drive of the [drive-issues](../drive-issues/README.md) plugin runs it without you, once you put the label
+[`auto`](../drive-issues/README.md#the-label-auto) on it. A run that a drive started may also cut its
 issue into planned issues that run in parallel.
 
 `cleanup` also tidies up after a `settings` proposal.
@@ -61,8 +62,8 @@ Which skill to start with:
   merged once its checks pass, in a repository that turned [express mode](#ex-workflow) on.
 - Anything that needs several pull requests, usually one initiative from your roadmap file ([Task, planned issue, initiative](#task-planned-issue-initiative)): `/annetaan:plan-issues`,
   then `/annetaan:workflow #<issue>` per planned issue, or `/annetaan:ex-workflow #<issue>`.
-- Everything open on GitHub, run without you: `/drive-issues:drive` of the [drive-issues](../drive-issues/README.md)
-  plugin, from a session in Herdr.app. It starts the skill its settings file maps the issue to, such as `ex-workflow`, on each issue that nothing blocks, and goes on with a tick every 2 minutes; the runs of `ex-workflow`
+- The open issues you marked with the label [`auto`](../drive-issues/README.md#the-label-auto), run without you: `/drive-issues:drive` of the [drive-issues](../drive-issues/README.md)
+  plugin, from a session in Herdr.app. It starts the skill its settings file maps the issue to, such as `ex-workflow`, on each of them that nothing blocks, and goes on with a tick every 2 minutes; the runs of `ex-workflow`
   need [express mode](#ex-workflow) on, and each member can run one
   drive on their own machine.
 

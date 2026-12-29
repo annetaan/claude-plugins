@@ -4,10 +4,12 @@ import type { AgentState } from "./drive-terminal.ts";
 import type { Percent } from "../../../../scripts/pure/room.ts";
 import { DRIVE_MARKER } from "../../../../scripts/pure/drive-comments.ts";
 import { SETTINGS_PATH } from "../../../../scripts/pure/drive-settings.ts";
+import { MARK_LABEL } from "../../../../scripts/pure/issue-set.ts";
 import { DEPS_TRIES } from "../../../../scripts/pure/deps-dashboard.ts";
 import { waitsForOf, type Needs, type Stop } from "./dashboard.ts";
 import type { LeftIssue } from "./deal.ts";
 import { DEPS_COMMAND, POLL_SECONDS, type DriveTerminal, type Start } from "./herdr.ts";
+import type { KeptOut, MarkWaits } from "./marks.ts";
 import { FAILING_LIMIT_MS, type HeldLine } from "./memory.ts";
 import { MOVE_RETRY_MS } from "./move.ts";
 import type { AmbiguousIssue, Holding, MissingSkill, PrRef, StartWait, Wait } from "./pick.ts";
@@ -103,6 +105,7 @@ type Told = Failures &
   Events & {
     readonly holding: readonly Holding[];
     readonly missingSkills: readonly MissingSkill[];
+    readonly marks: MarkWaits | null;
     readonly dashboard: Shown;
   };
 
@@ -237,6 +240,9 @@ type FailedPair = Pick<FailedItem, "step" | "issue">;
 const byIssueAndStep = (a: FailedPair, b: FailedPair): number =>
   (a.issue ?? 0) - (b.issue ?? 0) || (a.step < b.step ? -1 : a.step > b.step ? 1 : 0);
 
+const marksWait = (report: GoodReport): report is GoodReport & { readonly marks: MarkWaits } =>
+  report.marks !== null && (report.marks.unmarked > 0 || report.marks.keptOut.length > 0);
+
 const stateOf = (report: GoodReport): unknown => ({
   ...statedOf(report),
   ...(report.needs === null ? {} : { needs: report.needs }),
@@ -254,6 +260,9 @@ const stateOf = (report: GoodReport): unknown => ({
         })),
       }),
   ...(report.missingSkills.length === 0 ? {} : { missingSkills: bySkill(report.missingSkills) }),
+  ...(marksWait(report)
+    ? { marks: { unmarked: report.marks.unmarked > 0, keptOut: urlsOf(report.marks.keptOut) } }
+    : {}),
   failed: report.failed
     .map(({ step, issue }): FailedPair => ({ step, issue }))
     .toSorted(byIssueAndStep),
@@ -519,6 +528,11 @@ const TO_DO: Readonly<
     others: (who) =>
       `A label on it, such as decision, keeps every drive off it. It waits on ${who} to settle it and take that label off, or to close the issue.`,
   },
+  mark: {
+    you: `No drive takes it up again, because it carries no ${MARK_LABEL} or its author has no write access. Put ${MARK_LABEL} on it, take driving and the account off it, or close it.`,
+    others: (who) =>
+      `No drive takes it up again, because it carries no ${MARK_LABEL} or its author has no write access. It waits on ${who} to put ${MARK_LABEL} on it, take driving and the account off it, or close it.`,
+  },
   finish: {
     you: "Finish or close the work, or take yourself and doing off the issue to give it to the drives.",
     others: (who) => `It waits on ${who} to finish or close the work.`,
@@ -542,6 +556,20 @@ const missingLines = (missing: readonly MissingSkill[]): readonly string[] =>
     `- This machine does not have the skill ${quoted(skill)}, so the drive leaves to a machine that has it: ${issues.join(" ")}`,
     "  Install it here, and this drive starts such issues too.",
   ]);
+
+const keptOutLines = ({ url, author }: KeptOut): readonly string[] => [
+  `- ${url} carries ${MARK_LABEL}, but ${author === null ? "its author's account is gone" : `its author ${quoted(author)} has no write access to this repository`}, so no drive starts it.`,
+  "  Read it, and file an issue of your own when you want it done.",
+];
+
+const markLines = ({ unmarked, keptOut }: MarkWaits): readonly string[] => [
+  ...(unmarked === 0
+    ? []
+    : [
+        `${unmarked} open ${unmarked === 1 ? "issue carries" : "issues carry"} no ${MARK_LABEL}, so no drive starts ${unmarked === 1 ? "it" : "them"}. Put the label ${MARK_LABEL} on an issue to let a drive start it.`,
+      ]),
+  ...keptOut.flatMap(keptOutLines),
+];
 
 const startWaitLines = (report: Report): readonly string[] => {
   if (!("startWait" in report) || report.startWait === null) {
@@ -579,9 +607,13 @@ export const reportText = (report: Report, telling: Telling): string => {
     report.status === "going" || report.status === "waiting" ? report.left.map(leftLine) : [];
   const holding = report.status === "failing" ? [] : holdingLines(report.holding);
   const missing = report.status === "failing" ? [] : missingLines(report.missingSkills);
+  const marks = report.status !== "failing" && marksWait(report) ? markLines(report.marks) : [];
   const digest =
     "digest" in report
-      ? digestLines(report.digest, report.holding.length > 0 || report.missingSkills.length > 0)
+      ? digestLines(
+          report.digest,
+          report.holding.length > 0 || report.missingSkills.length > 0 || marks.length > 0,
+        )
       : [];
   const ticksOn =
     report.status === "idle"
@@ -600,6 +632,7 @@ export const reportText = (report: Report, telling: Telling): string => {
     ...startWaitLines(report),
     ...holding,
     ...missing,
+    ...marks,
     ...digest,
     ...ticksOn,
     ...dashboard,

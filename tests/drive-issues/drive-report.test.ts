@@ -120,6 +120,8 @@ const FULL_DIGEST: Digest = {
   waits: WAITS,
 };
 
+const NO_MARKS = { unmarked: 0, keptOut: [] } as const;
+
 const UNMOVED = {
   version: "0.2.0",
   needs: null,
@@ -127,6 +129,7 @@ const UNMOVED = {
   moved: null,
   holding: [],
   missingSkills: [],
+  marks: null,
 } as const;
 
 const going = (events: Events = NO_EVENTS): GoodReport => ({
@@ -1068,6 +1071,68 @@ test("the digest says which issues only miss a label that a person can add", () 
   hasNot(reportText(idle(FULL_DIGEST), "full"), "only miss a label");
 });
 
+const keptOut = (number: number, author: string | null) => ({ number, url: issue(number), author });
+
+test("a full report tells how many issues lack auto and which are kept out for their author, after the missing skills", () => {
+  const telling = (marks: GoodReport["marks"]): string =>
+    reportText({ ...idle(EMPTY_DIGEST), missingSkills: MISSING.slice(0, 1), marks }, "full");
+  const both = telling({ unmarked: 12, keptOut: [keptOut(5, "mallory"), keptOut(6, null)] });
+  has(
+    both,
+    [
+      "  Install it here, and this drive starts such issues too.",
+      "12 open issues carry no auto, so no drive starts them. Put the label auto on an issue to let a drive start it.",
+      `- ${issue(5)} carries auto, but its author "mallory" has no write access to this repository, so no drive starts it.`,
+      "  Read it, and file an issue of your own when you want it done.",
+      `- ${issue(6)} carries auto, but its author's account is gone, so no drive starts it.`,
+      "  Read it, and file an issue of your own when you want it done.",
+      "",
+    ].join("\n"),
+  );
+  has(
+    telling({ unmarked: 1, keptOut: [] }),
+    "\n1 open issue carries no auto, so no drive starts it. Put the label auto on an issue to let a drive start it.\n",
+  );
+  hasNot(telling({ unmarked: 0, keptOut: [keptOut(5, "mallory")] }), "no auto");
+  hasNot(telling(NO_MARKS), "auto");
+});
+
+test("the digest says nothing waits on you only while no issue waits for a mark", () => {
+  const withMarks = (marks: GoodReport["marks"]): string =>
+    reportText({ ...idle(EMPTY_DIGEST), marks }, "full");
+  hasNot(withMarks({ unmarked: 1, keptOut: [] }), "Nothing waits on you.");
+  hasNot(withMarks({ unmarked: 0, keptOut: [keptOut(5, "mallory")] }), "Nothing waits on you.");
+  has(withMarks(NO_MARKS), "Nothing waits on you.");
+  has(withMarks(null), "Nothing waits on you.");
+});
+
+test("another count of unmarked issues brings no new report, and a new kept-out issue or the first unmarked one does", () => {
+  const keyOf = (unmarked: number, ...numbers: readonly number[]): string =>
+    reportKeyOf({
+      ...idle(EMPTY_DIGEST),
+      marks: { unmarked, keptOut: numbers.map((number) => keptOut(number, "mallory")) },
+    });
+  assert.equal(keyOf(1), keyOf(12));
+  assert.equal(keyOf(1, 5), keyOf(2, 5));
+  assert.equal(new Set([keyOf(0), keyOf(1), keyOf(1, 5), keyOf(1, 5, 6), keyOf(0, 5)]).size, 5);
+});
+
+test("an issue in the way that lost its mark says how a drive takes it up again", () => {
+  const text = (waitsOn: readonly string[]): string =>
+    reportText(
+      { ...idle(EMPTY_DIGEST), holding: [{ ...holder(), waitsOn, next: "mark" }] },
+      "full",
+    );
+  has(
+    text([]),
+    "  No drive takes it up again, because it carries no auto or its author has no write access. Put auto on it, take driving and the account off it, or close it.\n",
+  );
+  has(
+    text(["bob"]),
+    '  No drive takes it up again, because it carries no auto or its author has no write access. It waits on "bob" to put auto on it, take driving and the account off it, or close it.\n',
+  );
+});
+
 test("the dashboard names the skills a drive lacks and the issues left to others", () => {
   const skills: readonly SkillEntry[] = [
     { label: "bug", skill: "acme:fix", for: "Bugs", default: true },
@@ -1131,7 +1196,17 @@ test("the dashboard names the skills a drive lacks and the issues left to others
       missingSkills: drives[own]?.missingSkills ?? [],
     });
     return renderDashboardBody(
-      snapshotOf(ready, null, skillWaitsOf(ready, skills, machines), [], [], [], null, machines),
+      snapshotOf(
+        ready,
+        null,
+        skillWaitsOf(ready, skills, machines),
+        [],
+        [],
+        [],
+        NO_MARKS,
+        null,
+        machines,
+      ),
     );
   };
   const waitingIn = (body: string): readonly string[] =>

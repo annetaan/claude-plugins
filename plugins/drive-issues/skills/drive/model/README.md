@@ -29,7 +29,12 @@ definitions of the model instead.
   write nothing. When it carries `ask`, because another drive returned it meanwhile, remove itself and nothing else.
   Otherwise add `driving` when that read did not show it, and start the run. When a call from the one that adds itself
   on fails (`RecoverRead`), read the issue once more and remove itself, unless this read shows the claim complete, with
-  `driving`, or a person's `doing`.
+  `driving`, or a person's `doing`. No read of the claim asks for the mark (`claimable`): the tick that queued the claim
+  read it.
+- **The mark** (`isMarked` and `placeOf` in `plugins/drive-issues/scripts/pure/issue-set.ts`): `marked` is one fact for
+  the label `auto` on the issue or on its parent and for the write access of its author. An issue is in the set
+  (`inSet`) when it is claimable, which is open with no `ask`, and marked. A tick starts, takes over and claims back as
+  an orphan only what is in the set. A run goes on when the mark leaves its issue.
 - **The deps lock** (`depsLockOf` in `plugins/drive-issues/scripts/pure/deps-dashboard.ts`, `lockTaken` and `lockKept`
   in `plugins/drive-issues/skills/deps/scripts/deps.ts`): a deps run is held by a machine, opened in a tab by that
   machine's drive or run by the person by hand under that machine's login. It takes the lock in two steps: read the
@@ -145,12 +150,13 @@ definitions of the model instead.
   record otherwise (`plannedOf`). A tick picks its own orphans first, then the issues of a silent machine, then the free
   ones. It starts none whose files conflict with those of an issue that is worked on, of one in an earlier rank, whether
   or not that one can start now, or of one picked before it. Which one goes first inside a rank is left out. An issue
-  worked on counts also when it left the set, such as one labelled `ask` that the other machine still runs.
+  worked on counts also when it left the set, such as one labelled `ask` that the other machine still runs, or one
+  whose mark was taken off while somebody is assigned to it.
 
 One step of the clock is 5 minutes. A drive ticks one or more times in each step, as its ticks are 2 minutes apart.
 
 Machines crash (their runs die with them), start again, sleep and wake. Their drives move to newer plugin versions. The person takes an issue nobody holds by hand
-under any login, adds `doing` to an issue a drive holds under the same login, removes `ask`, edits an issue so that
+under any login, adds `doing` to an issue a drive holds under the same login, removes `ask`, takes the mark off an issue or puts it back, edits an issue so that
 deps has to judge it again, which may change what the issue touches, and runs deps by hand on a machine, one such
 run at a time.
 
@@ -188,6 +194,8 @@ The promises are invariants:
 - `oldStartsNothing`: a tick that read of a newer plugin version than its drive's starts neither deps nor a run. It is
   about what the tick read: a newer version may appear between its read and its start.
 - `neverLower`: no drive starts anything in a plugin version below one it worked in before.
+- `startsOnlyMarked`: a drive assigns itself to an issue only from a tick that read the issue as marked. The mark may
+  leave between that read and the start.
 - `movesKeepRuns`: a move, and a newer copy that does not come up, changes no terminal of the machine.
 - `cutOnce`: an issue is cut at most once.
 - `cutNotAsked`: no run that cut its issue is returned with a comment and `ask`.
@@ -207,7 +215,9 @@ attempts), `mismatchGivenUp` (a tick that goes on picking while only the drive's
 `driveMoved` (a drive that went on in a newer plugin version), `moveFailed` (a newer copy that did not come up),
 `heldBack` (a tick that starts nothing because it knows a newer version, though deps or a run was due), `depsByHand` (a
 person's deps run holding the lock while a drive starts nothing), `runSuperseded` (a run superseded on its machine),
-`returned` (a stopped run returned), `released` (a run released by closing its tab), `cutReleased` (a run released
+`unmarkedRunGoesOn` (a driven run working on an issue whose mark was taken off), `unmarkedLeftAlone` (a tick that starts
+nothing on its own orphan or a silent machine's issue because the issue is not marked), `returned` (a stopped run
+returned), `released` (a run released by closing its tab), `cutReleased` (a run released
 because it cut its issue), `cutResumed` (a claim of an issue that was cut, once its planned issues are merged),
 `cutOrphaned` (a tick that meets a cut and still blocked issue as its own orphan or a silent machine's), `returnFailed`,
 `releaseFailed` and `claimFailed` (a return, a release and a claim cut short by a call that failed), `returnFinished` (a
@@ -248,10 +258,10 @@ under **What the model does not cover**.
 
 Quint's simulator picks among the enabled steps at random, so `step` lists each kind of step as often as it should
 happen: a drive's step twenty-four times, because one tick takes many of them, the clock eight times, a run's start and
-a deps run's step six times each, a run's owner check or merge (`runsMerge`) and a run's design (`runsDesign`) twice
-each, the rest once unless the list below says otherwise. Other choices keep the search on the races:
+a deps run's step six times each, a run's design (`runsDesign`) four times, a run's owner check or merge (`runsMerge`)
+twice, the rest once unless the list below says otherwise. Other choices keep the search on the races:
 
-- A machine whose heartbeat is 15 minutes old or more wakes or starts again nine times as often as one whose
+- A machine whose heartbeat is 15 minutes old or more wakes or starts again five times as often as one whose
   heartbeat is fresh.
 - A machine whose deps run holds the lock while it judges crashes twice as often as one whose does not.
 - `peopleTakeDuringTakeover`, listed twice, lets a person take an issue from their own drive while another drive
@@ -260,6 +270,9 @@ each, the rest once unless the list below says otherwise. Other choices keep the
 - `drives` ticks a drive once per step of the clock, or again when a terminal has news. `drivesEarly`, listed once,
   ticks it again in the same step without news.
 - An edit that makes deps judge again happens one time in `EDIT_ODDS` that it is picked.
+- `peopleMark`, listed once, takes the mark off an issue one time in `UNMARK_ODDS` that it is picked, and puts a missing
+  one back each time, so that most issues stay marked. The step always applies, and the roll decides only what it
+  writes: a roll from a small range that a guard refuses is drawn again until it passes, and is no odds.
 - What an issue touches, and what deps says of it, is drawn from `TOUCH_ROLLS` rolls, at the start and at every
   edit. One roll of the 13 is `Wide`. In three others the run changes one section, and deps says `Unknown` in two of
   them and `Wide` in one.

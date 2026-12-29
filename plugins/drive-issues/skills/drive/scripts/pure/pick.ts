@@ -535,7 +535,7 @@ const rankOf = (issue: OpenIssue, standing: Standing | undefined): Rank => {
       return "new";
     case "out":
       return byHand(issue.labels) ||
-        (issue.labels.includes("driving") && issue.assignees.length > 0)
+        (issue.assignees.length > 0 && (issue.labels.includes("driving") || !issue.hold))
         ? "held"
         : "none";
     case "released":
@@ -750,15 +750,21 @@ export type Holding = {
   readonly labels: readonly string[];
   readonly assignees: readonly string[];
   readonly waitsOn: readonly string[];
-  readonly next: "answer" | "answer-and-finish" | "unlabel" | "finish";
+  readonly next: "answer" | "answer-and-finish" | "unlabel" | "mark" | "finish";
   readonly blocks: readonly IssueLink[];
 };
 
-const nextOf = ({ labels, inSet }: OpenIssue): Holding["next"] => {
+const nextOf = ({ labels, inSet, hold }: OpenIssue): Holding["next"] => {
   if (labels.includes("ask")) {
     return byHand(labels) ? "answer-and-finish" : "answer";
   }
-  return byHand(labels) || inSet ? "finish" : "unlabel";
+  if (byHand(labels) || inSet) {
+    return "finish";
+  }
+  if (hold) {
+    return "unlabel";
+  }
+  return labels.includes("driving") ? "mark" : "finish";
 };
 
 type InTheWay = (issue: OpenIssue, candidate: OpenIssue) => boolean;

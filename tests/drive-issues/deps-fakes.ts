@@ -22,6 +22,8 @@ export type FakeIssue = {
   blockedBy: number[];
   comments: FakeComment[];
   readonly parent?: number;
+  readonly unmarked?: boolean;
+  readonly author?: string;
 };
 
 export type FakeState = {
@@ -87,6 +89,11 @@ const urlOf = (n: number): string => `https://github.com/o/r/issues/${n}`;
 const namesOf = (labels: readonly string[]): unknown => ({
   nodes: labels.map((name) => ({ name })),
 });
+
+const labelsIn = ({ labels, unmarked }: FakeIssue): readonly string[] =>
+  unmarked === true || labels.some((label) => label.endsWith("-dashboard"))
+    ? labels
+    : [...labels, "auto"];
 
 const now = (): string => new Date().toISOString();
 
@@ -163,12 +170,31 @@ const ghAnswer = (call: FakeCall): FakeAnswer => {
     say(`${state.login}\n`);
     return done();
   }
+  if (command === "api" && field("query").includes(": collaborators(")) {
+    const asked = [...field("query").matchAll(/(a[0-9]+): collaborators\(login:\$(l[0-9]+)/gu)].map(
+      ([, alias = "", variable = ""]) => [alias, field(variable)] as const,
+    );
+    say(
+      JSON.stringify({
+        data: {
+          repository: Object.fromEntries(
+            asked.map(([alias, login]) => [
+              alias,
+              { edges: login === state.login ? [{ permission: "WRITE", node: { login } }] : [] },
+            ]),
+          ),
+        },
+      }),
+    );
+    return done();
+  }
   if (command === "api" && verb === "graphql") {
     say(
       JSON.stringify({
         data: {
           repository: {
-            label: state.ask ? { name: "ask" } : null,
+            ask: state.ask ? { name: "ask" } : null,
+            auto: { name: "auto" },
             issues: {
               pageInfo: { hasNextPage: false, endCursor: null },
               nodes: state.issues
@@ -178,8 +204,16 @@ const ghAnswer = (call: FakeCall): FakeAnswer => {
                   title: i.title,
                   url: urlOf(i.number),
                   body: i.body,
-                  parent: i.parent === undefined ? null : { url: urlOf(i.parent) },
-                  labels: namesOf(i.labels),
+                  author: { __typename: "User", login: i.author ?? state.login },
+                  parent:
+                    i.parent === undefined
+                      ? null
+                      : {
+                          url: urlOf(i.parent),
+                          repository: { nameWithOwner: "o/r" },
+                          labels: namesOf(labelsIn(byNo(i.parent))),
+                        },
+                  labels: namesOf(labelsIn(i)),
                   assignees: { nodes: i.assignees.map((login) => ({ login })) },
                   blockedBy: {
                     nodes: i.blockedBy.map((n) => ({ number: n, state: byNo(n).state })),

@@ -16,6 +16,7 @@ export type Judgement = {
 export type GraphIssue = {
   readonly number: number;
   readonly inSet: boolean;
+  readonly orderable: boolean;
   readonly hold: boolean;
   readonly record: DepsRecord | null;
   readonly designed: readonly FileTouch[] | null;
@@ -164,6 +165,7 @@ const addNeeds = (needs: readonly Need[], more: readonly Need[]): readonly Need[
 export const mergeJudgement = (
   records: ReadonlyMap<number, DepsRecord>,
   judgement: Judgement,
+  unseen: ReadonlySet<number>,
 ): ReadonlyMap<number, DepsRecord> => {
   const judged = new Set(judgement.issues.map((entry) => entry.number));
   const edited = new Set(
@@ -171,8 +173,11 @@ export const mergeJudgement = (
       .filter((entry) => entry.fingerprint !== records.get(entry.number)?.fingerprint)
       .map((entry) => entry.number),
   );
+  const pairUnseen = (n: number, m: number): boolean => unseen.has(n) || unseen.has(m);
   const stillKeptOff = (n: number): readonly number[] =>
-    edited.has(n) ? [] : (records.get(n)?.keptOff ?? []).filter((m) => !edited.has(m));
+    (records.get(n)?.keptOff ?? []).filter(
+      (m) => pairUnseen(n, m) || !(edited.has(n) || edited.has(m)),
+    );
   const neededBy = (y: number): readonly Need[] =>
     judgement.issues.flatMap((x) =>
       x.number === y
@@ -187,7 +192,7 @@ export const mergeJudgement = (
       out.set(n, {
         ...record,
         needs: addNeeds(
-          record.needs.filter((need) => !judged.has(need.number)),
+          record.needs.filter((need) => pairUnseen(n, need.number) || !judged.has(need.number)),
           neededBy(n),
         ),
         keptOff: stillKeptOff(n),
@@ -199,7 +204,10 @@ export const mergeJudgement = (
       fingerprint: entry.fingerprint,
       files: entry.files,
       needs: addNeeds(
-        entry.needs.filter((need) => need.number !== entry.number),
+        [
+          ...entry.needs.filter((need) => need.number !== entry.number),
+          ...(records.get(entry.number)?.needs ?? []).filter((need) => unseen.has(need.number)),
+        ],
         neededBy(entry.number),
       ),
       owned: records.get(entry.number)?.owned ?? [],
@@ -233,7 +241,7 @@ export const conflictsOf = (
 export const derive = (issues: readonly GraphIssue[], github: readonly Edge[]): Plan => {
   const byNo = new Map(issues.map((issue) => [issue.number, issue]));
   const open = (n: number): boolean => byNo.has(n);
-  const inSet = (n: number): boolean => byNo.get(n)?.inSet === true;
+  const orderable = (n: number): boolean => byNo.get(n)?.orderable === true;
   const holds = new Set(issues.filter((issue) => issue.hold).map((issue) => issue.number));
   const onGithub = new Set(github.map(keyOf));
   const owned = new Set(
@@ -252,11 +260,11 @@ export const derive = (issues: readonly GraphIssue[], github: readonly Edge[]): 
     ),
     ...newlyKeptOff.map(keyOf),
   ]);
-  const setIssues = issues.filter((issue) => issue.inSet).toSorted((a, b) => a.number - b.number);
-  const needs: readonly Change[] = setIssues
+  const needs: readonly Change[] = issues
+    .filter((issue) => issue.orderable)
     .flatMap((issue) =>
       (issue.record?.needs ?? [])
-        .filter((need) => need.number !== issue.number && inSet(need.number))
+        .filter((need) => need.number !== issue.number && orderable(need.number))
         .map((need): Change => ({ blocked: issue.number, by: need.number, why: need.why })),
     )
     .filter((need) => !keptOff.has(keyOf(need)))
@@ -291,7 +299,7 @@ export const derive = (issues: readonly GraphIssue[], github: readonly Edge[]): 
       }
       removed.push({
         ...edge,
-        why: inSet(issue.number) && inSet(by) ? "no longer needed" : "out of the set",
+        why: orderable(issue.number) && orderable(by) ? "no longer needed" : "out of the set",
       });
     }
   }
@@ -300,6 +308,7 @@ export const derive = (issues: readonly GraphIssue[], github: readonly Edge[]): 
     ...added,
   ];
   const after = blockersOf(finalEdges);
+  const setIssues = issues.filter((issue) => issue.inSet).toSorted((a, b) => a.number - b.number);
   const waitsOnYou = setIssues.flatMap((issue) => {
     const found = holdsOf(after, holds, issue.number);
     return found.length === 0 ? [] : [{ number: issue.number, holds: found }];

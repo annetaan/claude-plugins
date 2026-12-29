@@ -42,8 +42,8 @@ waits on. Issues in the same stage need nothing from each other and can go in an
 Dependencies live in GitHub's own blocked-by relationships, which the issue page shows and a command can read.
 **Never also list them in a body.** Two copies drift apart. `plan-issues` writes the edges between the planned issues of one
 request with `issue.sh planned --blocked-by`, each to one filed before it. When a run cuts its issue, `issue.sh cut` writes them,
-and files each part as a blocking sub-issue of the one that was cut. `deps` keeps the edges between all open issues
-true.
+and files each part as a blocking sub-issue of the one that was cut. `deps` keeps the edges between the open
+issues a drive may start true.
 
 ## The roadmap file
 

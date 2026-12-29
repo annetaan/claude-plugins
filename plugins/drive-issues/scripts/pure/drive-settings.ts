@@ -1,3 +1,4 @@
+import { MARK_LABEL } from "./issue-set.ts";
 import { countOf, splitLines } from "./text.ts";
 
 export const SETTINGS_PATH = ".claude/drive-issues-settings.md";
@@ -46,6 +47,7 @@ export const usableOf = ({
       };
 
 export const RESERVED_LABELS: readonly string[] = [
+  MARK_LABEL,
   "doing",
   "driving",
   "ask",
@@ -311,8 +313,17 @@ const skillsOf = (all: Entries, excluded: readonly string[]): Read<readonly Skil
     : { lines, value: items.map(skillEntryOf) };
 };
 
+const excludeLabelsOf = (all: Entries): Read<readonly string[]> => {
+  const read = listOf(all, EXCLUDE_LABELS);
+  return "value" in read && sameLabel(MARK_LABEL, read.value)
+    ? problemsAt(read.lines, [
+        `${EXCLUDE_LABELS.key} names ${MARK_LABEL}, the label that lets a drive start an issue`,
+      ])
+    : read;
+};
+
 const settingsOf = (entries: Entries): DriveSettings => {
-  const excludeLabels = listOf(entries, EXCLUDE_LABELS);
+  const excludeLabels = excludeLabelsOf(entries);
   return {
     runs: runsOf(entries),
     excludeLabels,

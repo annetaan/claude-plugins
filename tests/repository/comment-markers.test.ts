@@ -11,7 +11,7 @@ import {
   DEPS_DASHBOARD_LABEL,
   DRIVE_DASHBOARD_LABEL,
   QUEUE_DASHBOARD_LABEL,
-} from "../../plugins/drive-issues/scripts/open-issues.ts";
+} from "../../plugins/drive-issues/scripts/pure/issue-set.ts";
 import { LABELS } from "../../plugins/drive-issues/scripts/pure/labels.ts";
 import * as drive from "../../plugins/drive-issues/scripts/pure/drive-comments.ts";
 

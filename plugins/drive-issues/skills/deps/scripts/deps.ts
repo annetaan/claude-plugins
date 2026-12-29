@@ -19,12 +19,10 @@ import { LABELS } from "../../../scripts/pure/labels.ts";
 import {
   DEPS_DASHBOARD_LABEL,
   DRIVE_DASHBOARD_LABEL,
+  MARK_LABEL,
   QUEUE_DASHBOARD_LABEL,
-  type Issue,
-  originDefault,
-  readGithub,
-  repo,
-} from "../../../scripts/open-issues.ts";
+} from "../../../scripts/pure/issue-set.ts";
+import { type Issue, originDefault, readGithub, repo } from "../../../scripts/open-issues.ts";
 import { settingsAt } from "../../../scripts/drive-settings.ts";
 import { ownVersion } from "../../../scripts/plugin-copy.ts";
 import { DEPS_MARKER } from "../../../scripts/pure/drive-comments.ts";
@@ -96,7 +94,7 @@ const DEPS_DASHBOARD: DashboardSpec = {
   body: renderDepsDashboard(null),
 };
 
-const USAGE = `usage: deps.sh run    judge the open issues whose text changed or that need a label, and write the blocked-by edges, the
+const USAGE = `usage: deps.sh run    judge the issues of the set whose text changed or that need a label, and write the blocked-by edges, the
                       records, the labels and the dashboard
 
 Run it from inside a clone. It prints one JSON object and exits 0 on ok and on stop. Exit 1 is a usage error or an
@@ -111,7 +109,9 @@ Stops: {"status":"stop","reason","message"}, each with no edge, no record and no
   lost      the run's lock lapsed, or another run holds it now
   cycle     the needs close a cycle with the edges on GitHub
 
-The set: the open issues, except those labelled decision, ask, ${DEPS_DASHBOARD_LABEL}, ${DRIVE_DASHBOARD_LABEL}
+The set: the open issues that are marked and whose author has write access to the repository, which only an account with
+write access can read. An issue is marked when it carries ${MARK_LABEL}, or is labelled planned and its parent in the same
+repository carries ${MARK_LABEL}. Left out are those labelled decision, ask, ${DEPS_DASHBOARD_LABEL}, ${DRIVE_DASHBOARD_LABEL}
 or ${QUEUE_DASHBOARD_LABEL}, and those with a label exclude-labels names in ${SETTINGS_PATH} on origin's
 default branch. A hold is an open issue labelled ask or decision, or with an excluded label, and never a dashboard
 issue: an issue it blocks, directly or through open blockers, waits on the user. The label ask is created when the
@@ -131,7 +131,9 @@ entry is for. A run writes it after the edges and the records, creates the label
 leaves an issue that was edited or got such a label meanwhile. It takes no label off. With one entry it labels nothing.
 
 The edges: one for each need, and none for a conflict. An edge an earlier run drew that no need wants comes off, and one
-a person or another skill drew stays. One a person removed stays off until the title or body of either issue changes.
+a person or another skill drew stays. The need and its edge also stay while an issue of the
+pair is out of the set only for its mark or its author, because the judge does not see that issue. One a person removed stays off until either issue
+is judged for a changed title or body while the other one is not out of the set only for its mark or its author.
 
 Likely conflicts: the pairs of the set whose changes to a file are likely to conflict: both change the same section of
 it, or one changes it widely. A directory covers every path under it. Two changes that only add to a file, an addition
@@ -264,7 +266,7 @@ const issuesRead = (
   dashboard: number,
 ): Read => {
   const github = readGithub(full, excludeLabels);
-  if (!github.askExists) {
+  if (!github.labelsThere.ask) {
     labelEnsured("ask", ...LABELS.ask);
   }
   const set = github.issues.filter((issue) => issue.inSet);
@@ -371,10 +373,17 @@ const planned = (
       issue.record === null ? [] : [[issue.number, issue.record] as const],
     ),
   );
-  const merged = mergeJudgement(records, { issues: fresh });
+  const orderable = (issue: Issue): boolean => !issue.hold && !issue.dashboard;
+  const unseen = new Set(
+    issues
+      .filter((issue) => orderable(issue) && !before.has(issue.number))
+      .map((issue) => issue.number),
+  );
+  const merged = mergeJudgement(records, { issues: fresh }, unseen);
   const graph: readonly GraphIssue[] = issues.map((issue) => ({
     number: issue.number,
     inSet: issue.inSet,
+    orderable: orderable(issue),
     hold: issue.hold,
     record: merged.get(issue.number) ?? null,
     designed: issue.designed,

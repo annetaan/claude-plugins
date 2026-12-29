@@ -1,17 +1,18 @@
 ---
 name: drive
-description: Keeps runs going on the repository's open issues, in Herdr.app tabs, alone or with a team. Use it only when the user names this skill or invokes /drive-issues:drive, or when spare-run starts it, because it starts sessions that merge pull requests, write to GitHub and delete branches.
+description: Keeps runs going on the open issues a person marked with the label auto, in Herdr.app tabs, alone or with a team. Use it only when the user names this skill or invokes /drive-issues:drive, or when spare-run starts it, because it starts sessions that merge pull requests, write to GitHub and delete branches.
 ---
 
 # drive
 
 Keeps runs going in tabs of a Herdr.app space, and reads GitHub and its tabs again at each tick, every 2 minutes, until
 it is stopped or its tab closes. The drive is a program, no Claude Code session, in a tab of its own, `drive-issues`. It
-prints its reports there. It starts `/drive-issues:deps` when an issue changed since deps last judged it, at most 2
+prints its reports there. It starts only an issue that a person marked with the label `auto` and whose author has write
+access to the repository, and the planned issues a run cut such an issue into. It starts `/drive-issues:deps` when such an issue changed since deps last judged it, at most 2
 times for one text, also when deps runs another plugin version and the drive reads the text as not judged after it. It
 does so too when `skills` in `.claude/drive-issues-settings.md` names two or more skills and an issue carries none of
 their labels. Then it starts up to `runs` runs, each in a tab of its own: the skill that `skills` maps the issue's label
-to, with the issue, also for one labelled `planned`. A list with one entry starts that skill on every issue. The drive
+to, with the issue, also for one labelled `planned`. A list with one entry starts that skill on every such issue. The drive
 needs the list: without the file or the list on the default branch it does not start, and says so. An issue with the
 labels of two or more entries comes back with `ask`, and one whose skill is not installed on this machine stays for a
 machine that has it. When a run cut its issue into planned issues, the drive ends that run and starts the planned issues
@@ -99,5 +100,7 @@ its runs through and then ends by itself.
   run started and that close the issue, deletes each one's branch while its tip is the pull request's, and removes the
   worktree that has it checked out, with the work report in it. It only names every other worktree that changed after
   the run started, because it may belong to another run. When a person took the issue, all of these stay.
+- Only a person adds `auto` to an issue. The drive creates the label when the repository lacks it and never puts it on an
+  issue. Never add it yourself, also when the report says that issues lack it. Taking it off ends no run that goes.
 - Each run starts with the user's own settings and permissions, and its command line adds only Remote Control and the
   session's id, no setting or permission.

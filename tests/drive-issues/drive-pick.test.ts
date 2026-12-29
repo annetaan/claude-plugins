@@ -256,6 +256,7 @@ const UNMOVED = {
   moved: null,
   holding: [],
   missingSkills: [],
+  marks: null,
 } as const;
 
 const idleReport = (since: string, merged: readonly number[]): GoodReport => ({
@@ -2110,7 +2111,11 @@ test("holdingOf names each issue in the way that no drive runs, whatever its lab
     [{ labels: ["doing"] }, "finish", []],
     [{ assignees: ["bob"] }, "finish", ["bob"]],
     [{ ...out, labels: ["decision", "driving"], assignees: ["bob"] }, "unlabel", ["bob"]],
-    [{ ...out, hold: false, labels: ["later", "driving"], assignees: [ME] }, "unlabel", []],
+    [{ ...out, labels: ["later", "driving"], assignees: [ME] }, "unlabel", []],
+    [{ inSet: false, labels: ["driving"], assignees: [ME] }, "mark", []],
+    [{ inSet: false, labels: ["driving"], assignees: ["bob"] }, "mark", ["bob"]],
+    [{ inSet: false, labels: ["driving", "doing"], assignees: ["bob"] }, "finish", ["bob"]],
+    [{ inSet: false, assignees: ["bob"] }, "finish", ["bob"]],
   ] as const) {
     const [held, ...others] = holdingIn(state({ issues: beside(more) }));
     assert.deepEqual(others, []);
@@ -2148,6 +2153,26 @@ test("holdingOf names each issue in the way that no drive runs, whatever its lab
       [],
       JSON.stringify(more),
     );
+  }
+});
+
+test("an unmarked issue keeps a likely conflict from starting while it is assigned, with driving or without, and never starts", () => {
+  const beside = (more: Partial<OpenIssue>): TickState =>
+    state({ issues: [files(1, ["a"], { inSet: false, ...more }), files(5, ["a"])] });
+  for (const more of [
+    { assignees: ["bob"] },
+    { assignees: [ME] },
+    { assignees: ["bob"], labels: ["driving"] },
+    { assignees: [ME], labels: ["driving"] },
+  ]) {
+    assert.deepEqual(startedNumbers(beside(more)), [], JSON.stringify(more));
+  }
+  for (const more of [
+    {},
+    { labels: ["driving"] },
+    { assignees: ["bob"], labels: ["decision"], hold: true },
+  ]) {
+    assert.deepEqual(startedNumbers(beside(more)), [5], JSON.stringify(more));
   }
 });
 

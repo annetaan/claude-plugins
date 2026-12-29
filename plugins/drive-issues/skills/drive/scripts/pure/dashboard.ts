@@ -1,3 +1,4 @@
+import { MARK_LABEL } from "../../../../scripts/pure/issue-set.ts";
 import type { SkillEntry } from "../../../../scripts/pure/drive-settings.ts";
 import { DRIVE_HEARTBEAT_PREFIX } from "../../../../scripts/pure/drive-comments.ts";
 import {
@@ -14,6 +15,7 @@ import {
 import { sameLogin } from "./claim.ts";
 import { spareOf, type Member, type Weekly } from "./deal.ts";
 import type { Kind } from "./herdr.ts";
+import type { KeptOut, MarkWaits } from "./marks.ts";
 import { whyOf } from "./move.ts";
 import { resolveSkill } from "./skills.ts";
 import type { Holding, HoldWait, OpenIssue, RunWait, StartWait } from "./pick.ts";
@@ -384,6 +386,7 @@ export type DashboardSnapshot = {
     readonly detail: string;
   }[];
   readonly merged: readonly MergedPr[];
+  readonly marks: MarkWaits;
   readonly queue: { readonly count: number; readonly number: number } | null;
   readonly machines: readonly Machine[];
 };
@@ -395,6 +398,7 @@ export const snapshotOf = (
   holding: readonly Holding[],
   holds: readonly HoldWait[],
   merged: readonly MergedPr[],
+  marks: MarkWaits,
   queue: DashboardSnapshot["queue"],
   machines: readonly Machine[],
 ): DashboardSnapshot => {
@@ -423,6 +427,7 @@ export const snapshotOf = (
         .map((issue) => ({ label: "ask", url: issue.url, detail: issue.title })),
     ],
     merged,
+    marks,
     queue,
     machines,
   };
@@ -467,6 +472,18 @@ const skillWaitLine = ({ skill, issues, lackedBy }: SkillWait): string =>
       : `${AND.format(lackedBy.map((login) => `\`${login}\``))} ${lackedBy.length === 1 ? "lacks" : "lack"}. Only the other drives start ${issues.length === 1 ? "it" : "them"}`
   }.`;
 
+const keptOutLine = ({ number, author }: KeptOut): string =>
+  `- #${number} carries \`${MARK_LABEL}\`, but ${author === null ? "its author's account is gone" : `its author \`${author}\` has no write access`}, so no drive starts it. A member who wants it done files an issue of their own.`;
+
+const markLines = ({ unmarked, keptOut }: MarkWaits): readonly string[] => [
+  ...(unmarked === 0
+    ? []
+    : [
+        `- ${unmarked} open ${unmarked === 1 ? "issue carries" : "issues carry"} no \`${MARK_LABEL}\`, so no drive starts ${unmarked === 1 ? "it" : "them"}.`,
+      ]),
+  ...keptOut.map(keptOutLine),
+];
+
 const holdingLine = ({ number, title, labels, assignees, blocks }: Holding): string =>
   `- #${number} ${title} (labels: ${codesOr("none", labels)}; assigned to: ${codesOr("nobody", assignees)}) holds back ${blocks.length}: ${blocks.map((block) => `#${block.number}`).join(", ")}`;
 
@@ -495,6 +512,7 @@ export const renderDashboardBody = (snapshot: DashboardSnapshot): string =>
       ),
     ),
     ...section("Waiting to start", [
+      ...markLines(snapshot.marks),
       ...startWaitLines(snapshot.startWait),
       ...snapshot.skillWaits.map(skillWaitLine),
     ]),

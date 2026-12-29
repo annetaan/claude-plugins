@@ -34,7 +34,9 @@ export type FakeIssue = {
   comments: string[];
   prs: { url: string; isDraft: boolean; state: string }[];
   readonly parent?: number;
-  readonly author?: string;
+  readonly unmarked?: boolean;
+  readonly author?: string | null;
+  readonly byBot?: boolean;
   readonly createdAt?: string;
 };
 
@@ -131,6 +133,8 @@ export type FakeState = {
   lsErrors: AppError | null | readonly (AppError | null)[];
   relabels: readonly Relabel[];
   readonly pageSize: number;
+  autoLabel: boolean;
+  readonly permissions: Readonly<Record<string, string>>;
 };
 
 type Opened = {
@@ -371,6 +375,36 @@ const issueIn = (state: FakeState, n: number): FakeIssue => {
 const notesOn = (state: FakeState, n: number): readonly Note[] =>
   state.notes.filter((note) => note.issue === n);
 
+const labelsIn = ({ labels, unmarked }: FakeIssue): readonly string[] =>
+  unmarked === true || labels.some((label) => label.endsWith("-dashboard"))
+    ? labels
+    : [...labels, "auto"];
+
+const authorOf = (state: FakeState, { author, byBot }: FakeIssue): unknown =>
+  author === null
+    ? null
+    : { __typename: byBot === true ? "Bot" : "User", login: author ?? state.login };
+
+const parentOf = (state: FakeState, n: number): unknown => ({
+  url: urlOf(n),
+  repository: { nameWithOwner: "o/r" },
+  labels: namesOf(state.issues.filter((i) => i.number === n).flatMap(labelsIn)),
+});
+
+const collaborators = (state: FakeState, args: readonly string[]): unknown =>
+  Object.fromEntries(
+    [...fieldOf(args, "query").matchAll(/(a[0-9]+): collaborators\(login:\$(l[0-9]+)/gu)].map(
+      ([, alias = "", variable = ""]) => {
+        const login = fieldOf(args, variable);
+        const permission = state.permissions[login] ?? (login === state.login ? "ADMIN" : null);
+        return [
+          alias,
+          { edges: permission === null ? [] : [{ permission, node: { login } }] },
+        ] as const;
+      },
+    ),
+  );
+
 const openIssues = (state: FakeState, after: string): unknown => {
   const open = state.issues.filter((i) => i.state === "OPEN");
   const start = Number(after);
@@ -378,7 +412,8 @@ const openIssues = (state: FakeState, after: string): unknown => {
   return {
     data: {
       repository: {
-        label: { name: "ask" },
+        ask: { name: "ask" },
+        auto: state.autoLabel ? { name: "auto" } : null,
         refs: { nodes: [] },
         issues: {
           pageInfo: { hasNextPage: end < open.length, endCursor: String(end) },
@@ -387,8 +422,9 @@ const openIssues = (state: FakeState, after: string): unknown => {
             title: i.title,
             url: urlOf(i.number),
             body: i.body,
-            parent: i.parent === undefined ? null : { url: urlOf(i.parent) },
-            labels: namesOf(i.labels),
+            author: authorOf(state, i),
+            parent: i.parent === undefined ? null : parentOf(state, i.parent),
+            labels: namesOf(labelsIn(i)),
             assignees: loginsOf(i.assignees),
             blockedBy: {
               nodes: i.blockedBy.map((n) => ({ number: n, state: issueIn(state, n).state })),
@@ -510,6 +546,10 @@ const ghAnswer = (call: FakeCall): FakeAnswer => {
   }
   if (command === "api" && query.includes("issues(states:OPEN")) {
     out(openIssues(state, fieldOf(args, "after")));
+    return done();
+  }
+  if (command === "api" && query.includes(": collaborators(")) {
+    out({ data: { repository: collaborators(state, args) } });
     return done();
   }
   if (command === "api" && query.includes("closedByPullRequestsReferences")) {
@@ -681,6 +721,10 @@ const ghAnswer = (call: FakeCall): FakeAnswer => {
     return done();
   }
   if (command === "label" && verb === "create") {
+    if (third === "auto" && !state.autoLabel) {
+      state.autoLabel = true;
+      return done();
+    }
     return done(1, "label already exists\n");
   }
   if (command === "pr" && verb === "list") {

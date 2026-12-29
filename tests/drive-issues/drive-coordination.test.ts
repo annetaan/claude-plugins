@@ -1,3 +1,7 @@
+import {
+  markWaitsOf,
+  type MarkWaits,
+} from "../../plugins/drive-issues/skills/drive/scripts/pure/marks.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -72,6 +76,8 @@ import {
 } from "../../plugins/drive-issues/skills/drive/scripts/pure/return-comment.ts";
 
 const VERSION: PluginVersion = { version: "0.162.0", released: true };
+
+const NO_MARKS = { unmarked: 0, keptOut: [] } as const;
 
 const NOW = Date.parse("2026-12-17T12:00:00Z");
 
@@ -731,7 +737,7 @@ test("the Drives section shows a stop after the version, and a stopped machine i
     missingSkills: [],
   } as const;
   const body = renderDashboardBody(
-    snapshotOf([], null, [], [], [], [], null, machinesOf(heartbeats, own)),
+    snapshotOf([], null, [], [], [], [], NO_MARKS, null, machinesOf(heartbeats, own)),
   );
   assert.equal(
     body.slice(body.indexOf("## Drives")),
@@ -763,7 +769,9 @@ test("two drives render the same Drives section from the same comments, with wha
       stop: null,
       missingSkills: [],
     });
-    const body = renderDashboardBody(snapshotOf([], null, [], [], [], [], null, machines));
+    const body = renderDashboardBody(
+      snapshotOf([], null, [], [], [], [], NO_MARKS, null, machines),
+    );
     return body.slice(body.indexOf("## Drives"));
   };
   assert.equal(
@@ -1057,6 +1065,7 @@ test("renderDashboardBody holds no time and no @ mention", () => {
     [],
     [{ why: "hold", url: `${URL}/10`, blocks: [`${URL}/11`] }],
     [{ number: 40, title: "Done", url: "https://github.com/o/r/pull/40" }],
+    NO_MARKS,
     { count: 3, number: 61 },
     [beat(1, "bob", false)],
   );
@@ -1085,6 +1094,7 @@ test("renderDashboardBody holds no time and no @ mention", () => {
     holding: [],
     waits: [],
     merged: [],
+    marks: NO_MARKS,
     queue: null,
     machines: [],
   });
@@ -1111,7 +1121,7 @@ test("the Drives section has one line per heartbeat by comment id, the own one f
       missingSkills: [],
     };
     const body = renderDashboardBody(
-      snapshotOf([], null, [], [], [], [], null, machinesOf(seen, own)),
+      snapshotOf([], null, [], [], [], [], NO_MARKS, null, machinesOf(seen, own)),
     );
     return body.slice(body.indexOf("## Drives"));
   };
@@ -1155,7 +1165,7 @@ test("the dashboard lists what holds back others, the most first, with how many 
     }),
     holder(3),
   ];
-  const body = renderDashboardBody(snapshotOf([], null, [], holding, [], [], null, []));
+  const body = renderDashboardBody(snapshotOf([], null, [], holding, [], [], NO_MARKS, null, []));
   assert.ok(
     body.includes(
       [
@@ -1266,7 +1276,9 @@ test("two drives render one dashboard body for the same issues, with an own orph
     );
     return {
       standings: [2, 3].map((n) => survey.standings.get(n)),
-      body: renderDashboardBody(snapshotOf(issues, null, [], holding, [], [], null, heartbeats)),
+      body: renderDashboardBody(
+        snapshotOf(issues, null, [], holding, [], [], NO_MARKS, null, heartbeats),
+      ),
     };
   };
   const ann = seenBy("ann", [runOn(3)]);
@@ -1287,7 +1299,7 @@ test("the dashboard says what waits to start, apart from what holds back others"
   const links = (...numbers: readonly number[]) =>
     numbers.map((number) => ({ number, url: `${URL}/${number}` }));
   const bodyWith = (startWait: StartWait | null): string =>
-    renderDashboardBody(snapshotOf([], startWait, [], [holder(3)], [], [], null, []));
+    renderDashboardBody(snapshotOf([], startWait, [], [holder(3)], [], [], NO_MARKS, null, []));
   for (const [startWait, lines] of [
     [null, ["None."]],
     [{ on: "deps" }, ["- deps is running. The drives pick issues once it has ended."]],
@@ -1368,6 +1380,7 @@ test("two drives render one dashboard body while an issue waits for a run of one
         holdingOf(state, survey, candidates, elsewhere),
         [],
         [],
+        NO_MARKS,
         null,
         heartbeats,
       ),
@@ -1459,6 +1472,7 @@ test("the queue body and the dashboard body stay within BODY_LIMIT and say how m
     holding: numbers.map((number) => holder(number, { title: LONG_TITLE })),
     waits: numbers.map(() => ({ label: "ask", url: URL, detail: LONG_TITLE })),
     merged: numbers.map(() => line),
+    marks: NO_MARKS,
     queue: { count: 1000, number: 61 },
     machines: numbers.map((n) => ({ ...beat(n, "m".repeat(39), true), version: null })),
   });
@@ -1630,4 +1644,69 @@ test("unchangedSince takes an open issue with the same assignees, and with drivi
   for (const labels of [[], ["driving", "ask"], ["driving", "doing"]]) {
     assert.equal(unchangedSince({ ...claim, labels }, ["me"]), false, labels.join(" "));
   }
+});
+
+test("the dashboard says first under Waiting to start what waits for a mark, also with nothing else there", () => {
+  const linesOf = (marks: MarkWaits, startWait: StartWait | null = null): readonly string[] =>
+    waitingSection(renderDashboardBody(snapshotOf([], startWait, [], [], [], [], marks, null, [])))
+      .split("\n")
+      .slice(2, -2);
+  const url = `${URL}/5`;
+  assert.deepEqual(
+    linesOf(
+      {
+        unmarked: 12,
+        keptOut: [
+          { number: 5, url, author: "mallory" },
+          { number: 6, url, author: null },
+        ],
+      },
+      { on: "deps" },
+    ),
+    [
+      "- 12 open issues carry no `auto`, so no drive starts them.",
+      "- #5 carries `auto`, but its author `mallory` has no write access, so no drive starts it. A member who wants it done files an issue of their own.",
+      "- #6 carries `auto`, but its author's account is gone, so no drive starts it. A member who wants it done files an issue of their own.",
+      "- deps is running. The drives pick issues once it has ended.",
+    ],
+  );
+  assert.deepEqual(linesOf({ unmarked: 1, keptOut: [] }), [
+    "- 1 open issue carries no `auto`, so no drive starts it.",
+  ]);
+  assert.deepEqual(linesOf(NO_MARKS), ["None."]);
+});
+
+test("markWaitsOf counts the unmarked issues nothing else holds, and names the marked ones their author keeps out", () => {
+  const at = (number: number, more: Partial<Parameters<typeof markWaitsOf>[0][number]> = {}) => ({
+    number,
+    url: `${URL}/${number}`,
+    labels: [],
+    author: "ann",
+    marked: false,
+    inSet: false,
+    hold: false,
+    dashboard: false,
+    ...more,
+  });
+  const outsider = { marked: true, author: "mallory" };
+  assert.deepEqual(
+    markWaitsOf([
+      at(1),
+      at(2, { labels: ["doing"] }),
+      at(3, { hold: true }),
+      at(4, { dashboard: true }),
+      at(9, outsider),
+      at(5, { marked: true, author: null }),
+      at(6, { marked: true, inSet: true }),
+      at(7, { ...outsider, hold: true }),
+      at(8, { ...outsider, dashboard: true }),
+    ]),
+    {
+      unmarked: 1,
+      keptOut: [
+        { number: 5, url: `${URL}/5`, author: null },
+        { number: 9, url: `${URL}/9`, author: "mallory" },
+      ],
+    },
+  );
 });
