@@ -2,18 +2,17 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { ROLES, sectionText } from "../../tools/role-words-model.ts";
-import { splitLines } from "../../tools/skill-roots.ts";
+import { sectionText, splitLines } from "../../tools/skill-roots.ts";
 
 const ROOT = join(import.meta.dirname, "../..");
 const JUDGEMENT = "plugins/annetaan/shared/judgement.md";
 const PREAMBLE = "Reading this file";
 
 const JUDGEMENT_LISTS: ReadonlyMap<string, string> = new Map([
-  ["design", "For design"],
-  ["implementation", "For implementation"],
-  ["seat", "For review"],
-  ["issue planner", "For design"],
+  ["plugins/annetaan/skills/workflow/roles/design.md", "For design"],
+  ["plugins/annetaan/skills/workflow/roles/work.md", "For implementation"],
+  ["plugins/annetaan/skills/workflow/roles/review.md", "For review"],
+  ["plugins/annetaan/skills/plan-issues/roles/plan.md", "For design"],
 ]);
 
 const repeated = (values: readonly string[]): readonly string[] => [
@@ -77,12 +76,6 @@ const judgementFindings = (
   ];
 };
 
-const entryOf = (role: string): string => {
-  const spec = ROLES.find(({ name }) => name === role);
-  assert.ok(spec !== undefined, role);
-  return spec.entry;
-};
-
 const textOf = (path: string): string => readFileSync(join(ROOT, path), "utf8");
 
 const PLANTED = [
@@ -125,7 +118,7 @@ test("the lists of judgement.md, its sections and the role files agree", () => {
   const roleTexts = new Map(
     [...new Set(JUDGEMENT_LISTS.values())].map((list) => [
       list,
-      [...JUDGEMENT_LISTS].filter(([, of]) => of === list).map(([role]) => textOf(entryOf(role))),
+      [...JUDGEMENT_LISTS].filter(([, of]) => of === list).map(([entry]) => textOf(entry)),
     ]),
   );
   assert.deepEqual(judgementFindings(textOf(JUDGEMENT), roleTexts), []);
@@ -175,20 +168,8 @@ test("an entry that points at a section its list leaves out is a finding", () =>
   ]);
 });
 
-test("each role with a list in judgement.md always reads only that list and the sections it names", () => {
-  for (const [role, list] of JUDGEMENT_LISTS) {
-    const spec = ROLES.find(({ name }) => name === role);
-    assert.deepEqual(
-      spec?.always.filter(({ path }) => path === JUDGEMENT).map(({ sections }) => sections),
-      [[PREAMBLE, list, ...listed(textOf(JUDGEMENT), list)]],
-      role,
-    );
-  }
-});
-
 test("each role with a list in judgement.md names that list in its role file", () => {
-  for (const [role, list] of JUDGEMENT_LISTS) {
-    const entry = entryOf(role);
+  for (const [entry, list] of JUDGEMENT_LISTS) {
     assert.match(
       textOf(entry).replace(/\s+/g, " "),
       new RegExp(

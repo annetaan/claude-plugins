@@ -3,8 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { sectionText } from "../../tools/role-words-model.ts";
-import { splitLines } from "../../tools/skill-roots.ts";
+import { sectionText, splitLines } from "../../tools/skill-roots.ts";
 
 const ROOT = join(import.meta.dirname, "../..");
 const MARKETPLACE = ".claude-plugin/marketplace.json";

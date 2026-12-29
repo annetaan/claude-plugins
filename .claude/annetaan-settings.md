@@ -13,7 +13,7 @@ This repository stays at standard. Standard puts the design session, the planner
 
 ## Design tidiness
 
-The code layer is tidier than at the last evaluation. The scripts under `plugins/annetaan/scripts/` are now TypeScript, type-checked with `strict`, `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`. `tests/` holds 120 files, and `.github/workflows/test.yml` runs them in a ci tier and a full tier, with a timeout on every job. `flow.sh lint` now catches doc drift and missed siblings, and the role-words check fails when a role's always words exceed their ceiling.
+The code layer is tidier than at the last evaluation. The scripts under `plugins/annetaan/scripts/` are now TypeScript, type-checked with `strict`, `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`. `tests/` holds 120 files, and `.github/workflows/test.yml` runs them in a ci tier and a full tier, with a timeout on every job. `flow.sh lint` now catches doc drift and missed siblings.
 
 Most changes still land in prose. Over the last 50 commits the files changed most often are `plugins/annetaan/README.md` (31, 712 lines), `skills/workflow/README.md` (23), and `skills/workflow/SKILL.md`, `skills/pj-auto/SKILL.md` and `shared/between-skills.md` (18 each). The largest scripts have also grown: `flow.ts` has 1316 lines, `issue.ts` 1224 and `project.ts` 1145.
 

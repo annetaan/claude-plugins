@@ -25,7 +25,6 @@ export const COMMANDS: readonly Command[] = [
   },
   { name: "oxfmt", tier: "quick", script: "node_modules/.bin/oxfmt", args: ["--check"] },
   { name: "plugin-version", tier: "quick", script: "tools/plugin-version.sh", args: [] },
-  { name: "role-words", tier: "quick", script: "tools/role-words.sh", args: ["--check"] },
   {
     name: "comments",
     tier: "quick",

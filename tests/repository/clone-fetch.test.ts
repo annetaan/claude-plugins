@@ -20,13 +20,14 @@ const filesIn = (dir: string): readonly string[] =>
         .map((name) => join(dir, name))
     : [];
 
+const directoriesIn = (dir: string): readonly string[] =>
+  readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map(({ name }) => join(dir, name));
+
 const sources = (): readonly string[] =>
-  readdirSync(plugins)
-    .map((name) => join(plugins, name))
-    .flatMap((plugin) => [
-      plugin,
-      ...readdirSync(join(plugin, "skills")).map((skill) => join(plugin, "skills", skill)),
-    ])
+  directoriesIn(plugins)
+    .flatMap((plugin) => [plugin, ...directoriesIn(join(plugin, "skills"))])
     .flatMap((owner) => [join(owner, "scripts"), join(owner, "scripts/pure")])
     .flatMap(filesIn)
     .toSorted();
