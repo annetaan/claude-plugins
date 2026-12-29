@@ -42,7 +42,7 @@ writes no label and no assignee, and merges nothing once the drive no longer hol
 issue is yours, and labels it `doing`. The run's pull request is assigned to you.
 
 The design is drawn as if the request had always been required and moves existing code, contracts included, where
-that gives the better shape, and what moves is in the start message the run shows you.
+that gives the better shape, and the design on the issue says what moves.
 
 The settled design is posted on the issue as one `**[workflow]** Design` comment, rewritten in place whenever the design
 changes later in the run.
@@ -52,7 +52,7 @@ saying what only you know, a design that says the request cannot be done as aske
 in five review rounds. A question about how something looks or feels can carry the option `Try it before deciding`,
 which has [try-it](../../README.md#try-it) build each option for you to try, and your pick is the answer. With no
 open question, it asks nothing and runs to the pull request. Before any code it shows
-a start message with the design summary and the model decisions, and goes on without waiting. Say "stop" to end the
+a start message with the tasks, the model decisions and the new branch, and goes on without waiting. Say "stop" to end the
 run, and ask again to overturn a decision.
 
 **A run is an ordered plan of tasks.** The design splits the request only where a reviewer can judge each task
@@ -131,8 +131,8 @@ out, the tasks before it committed and its changes uncommitted in the run's work
 
 The implementation session and the review seats **live for the whole run**. A new session starts only when a live one
 runs short of context or is lost, and it starts from the design and the evidence files of the review. When the
-implementation session's context runs out, the run notes it in `<WORKDIR>/restarts.md`, and the work report and the
-final message say so.
+implementation session's context runs out, the run notes it in `<WORKDIR>/restarts.md`, and the work report
+says so.
 
 **A run outlives its session.** When Claude Code closes, or you come back in a new session, ask to resume the
 workflow run ("resume the workflow run", "ワークフローを再開して"). The run's worktree holds where it stands:
@@ -215,7 +215,8 @@ request that conflicts later) runs it first, before any merge task:
   that order. It does not run when `.claude/annetaan-settings.md` is itself among them.
 - It may change and `git add` any tracked file. It must not commit, abort or reset.
 - It succeeds when it exits 0 and no conflicted file is left. Then `git commit --no-edit` records the merge, through
-  the repository's commit hooks, and no merge task runs. The report names the files it settled.
+  the repository's commit hooks, and no merge task runs. The finish step prints how many files it settled, and the report of a
+  pull request that conflicted later names them.
 - Anything else, a non-zero exit, a conflict left, or the commit or a hook failing, puts the worktree back exactly as
   `git merge` left it, whatever the resolver wrote, and the merge task resolves every conflict under review as above.
   So a resolver settles all of a merge's conflicts or none of them.

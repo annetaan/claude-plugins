@@ -17,9 +17,8 @@ Besides your `Scratch:` directory, you write only the run's files under the `Wor
 
 Parts 2 to 6 and the file list of part 7 go into `<WORKDIR>/design.md`, the plan of part 7 into
 `<WORKDIR>/plan.md`, and the detail of task 1 into `<WORKDIR>/detail/task-1.md` (**Detailing a task**), a plan of one
-task included. The report to the main session carries part 1, a summary of the design in three lines at most, the open
-questions of part 5 in full, the model decisions of part 6 one line each, the names of the tasks with their `Reason:`
-lines, and a `Refused: <command>` line for each command Claude Code's worktree check refused that no plain command
+task included. The report to the main session carries part 1, the open questions of part 5 in full, the model
+decisions of part 6 one line each, the names of the tasks, and a `Refused: <command>` line for each command Claude Code's worktree check refused that no plain command
 replaced. The design itself goes only into the files.
 
 When the issue that holds the request is labelled `planned`, read it as **A planned issue as the request** below says

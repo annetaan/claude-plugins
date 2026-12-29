@@ -123,10 +123,9 @@ session repeats arguments that were already settled. The design session is kept 
 `conversationId`, and reached through **Sending to the design session**. `Agent` starts the other two on their first
 turn of the run, and every later scope reaches them with `SendMessage`. A new one starts with `Agent` only when a live
 session's context runs short, it drops out or cannot go on, you lost its handle in a context summary, or the run is
-resumed in a new session (`from-run.md`). It then reads
-the run's files in `<WORKDIR>` (**The run's files**) and the evidence files under `<WORKDIR>/review/`. A new
-implementation session whose predecessor ran out of context is noted in `<WORKDIR>/restarts.md` (**Implement** in
-`loop.md`).
+resumed in a new session. It then reads the run's files (**The run's files**) and the evidence files under
+`<WORKDIR>/review/`. **Implement** in `loop.md` notes in `<WORKDIR>/restarts.md` that the implementation session's
+context ran out.
 
 **Every task and the merge task run on the same agents**:
 `annetaan:workflow-worker` for implementation, and one `annetaan:workflow-reviewer` session per key of `seats`, the
@@ -139,8 +138,8 @@ They ship with this plugin, as does `annetaan:workflow-design` for the design se
 design session's (**Sending to the design session**) and the planner's (**The planner** in `cut.md`), and each of those
 steps names the entry its call takes.
 
-**A seat that returns no report is a dropout**: the round goes on with the seats that reported, and the `Seats:` line
-of the round file says so. When no seat reported, step 1 of **Review** in `loop.md` starts them again.
+**A seat that returns no report is a dropout**: the round goes on without it, and the `Seats:` line of the round file
+says so. When none reports, **When no seat reports** under **Review** in `loop.md` runs.
 
 ## The prompts
 
@@ -199,8 +198,7 @@ Every turn after the first reaches the design session this one way, in every ent
 `flow.sh design-session` printed, or, after a context summary, the one `flow.sh status <WT>` prints.
 
 - When `designSession.runner` is `claude`, send the message with `SendMessage` to the live design session. When none
-  is left, because a context summary lost its handle or the run was resumed in a new session (`from-run.md`),
-  start a fresh one with `Agent(subagent_type: "annetaan:workflow-design", ...)` and its `fallback`, as **The
+  is left, start a fresh one with `Agent(subagent_type: "annetaan:workflow-design", ...)` and its `fallback`, as **The
   prompts** above says. The turn is Written to `<WORKDIR>/prompts/design-reply-<n>.md`,
   numbered as below, opening with `Read <the absolute path of $FLOW>/roles/design.md first and follow the role it
   describes.` and naming `<WORKDIR>/design.md`, `<WORKDIR>/plan.md`, the issue that holds
@@ -235,7 +233,6 @@ hands on to `run.json` there. A worktree holds one run.
   holds (**The settings**), so `run.json` and the agents' model and effort come from one read.
 - **`ok`**: `start`, `workdir` and every field written to `run.json`. Keep `start` as `<START>` and `workdir` as
   `<WORKDIR>`, written out in full in every command, the way `$FLOW` is. **`<START>` runs through the whole flow.**
-  The report and the final message start from `<START>`.
 - **`stop`** with `not-ignored`: nothing was written under `work-reports/`. Stop as the entry's file says.
 - **`stop`** with `begun`: a work directory under `<WT>/work-reports/` already holds a `run.json`, and nothing was
   written. Quote it and stop, as for any other stop.

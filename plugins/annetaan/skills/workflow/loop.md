@@ -32,9 +32,8 @@ plan and the detail (`merge-task.md`).
 
 Check that the tests pass before you send anything to review. `flow.sh seats` in **Review** checks the rest of the handover.
 
-**When the implementation session's context runs out** and a new session takes over (**Agents** in `SKILL.md`), append
-one line to `<WORKDIR>/restarts.md`: the scope, the
-round, and that the context ran out. The work report says so, and so does the report to the user.
+**When the implementation session's context runs out** and a new one takes over, append one line to
+`<WORKDIR>/restarts.md`: the scope, the round, and that the context ran out. The work report says so.
 
 ## Review
 
@@ -52,7 +51,7 @@ The same steps run for a task and for the merge task. `<scope>` is `task-<k>` or
 
 **Every round after that goes to each seat with `SendMessage`**, all in one message: run `<plugin>/scripts/flow.sh prompt <WT> again <scope>` once and send its line to every seat.
 
-**When no seat reports**, in round `<r>`, run `flow.sh seats` again, once, and start each seat it names with its `Agent` call, as in round 1. A seat whose seat file of round `<r>` is already under `<WORKDIR>/review/` gets no prompt. Every later round goes to them by `SendMessage`. When none reports again, stop as the entry's file says for the round cap.
+**When no seat reports**, run `flow.sh seats` again, once, and start each seat it names with its `Agent` call. It names none whose seat file of round `<r>` is there. When none reports again, stop as the entry's file says for the round cap.
 
 2. **When every seat has reported**, run `<plugin>/scripts/flow.sh verify <WT> <scope>`, with `--fallback b` when seat b runs on its fallback, and the Bash tool's `timeout` set to 600000, because it runs every probe in turn. It runs again the command of each finding the last round left open and of each finding in the seat files of round `<r>`, sorts them by the probe's exit, and writes the draft `<WORKDIR>/drafts/<scope>-round-<r>.md` (see `$FLOW/review-files.md`, **A draft**). Its JSON carries the last 40 lines of each run as `output`, and `dropouts` the seats of the run with no seat file. A call the timeout cut off is run again with `run_in_background`, and you wait for its exit. **When the round holds nothing to judge**, no new finding, every earlier one `resolved`, no dropout and `## Not run` `None.` in every seat file, `verify` writes the judgement file itself and runs `flow.sh round` on it: `judged` holds what `round` printed, and you act on it as on step 4's. Otherwise `judged` is null.
 3. **Keep, drop, merge, from the draft.** The draft already sorts by the exit: an earlier finding is `resolved`, `stands` or `stands again`, a new finding that exited non-zero is under `## New findings`, and the rest is under `## Dropped`. What is left is judgement. Keep a new finding when its `output` shows a failure that breaks the intent: the design, its criteria, the plan and the task's detail, read from `<WORKDIR>/design.md`, `<WORKDIR>/plan.md` and `<WORKDIR>/detail/task-<k>.md`, or from `<WORKDIR>/merge.md` in a merge. **Drop the rest with the reason.** Findings with one root cause become one entry that names every seat. Write `Breaks:` for each finding kept, and the `Seats:` line, a dropout said there. An earlier finding marked `reply: disagree` is judged against the intent: a `disagree` whose reason shows the failure does not break the intent is `resolved`, with the reason quoted. Anything under `## Not run` that no seat could run goes to `## Not run`. You write this judgement into the judgement file of step 4, not into the round file: `flow.sh round` writes the round file from it, with every finding of every seat that you kept. In mode `ask` (`mode` of `flow.sh status <WT>`), the user judges each new finding titled `Decision:`: read `$FLOW/approve-decisions.md` and take its steps.
@@ -82,7 +81,7 @@ Check it yourself with `<plugin>/scripts/flow.sh status <WT>`: `progress` holds 
 
 **Give the user a one-line progress report**: `task <k>/<N> done: <short SHA> <commit subject>`, `<N>` the length of `tasks`. A long context can be summarised away.
 
-The implementation session and the seats stay alive for the next task, and the seats' worktrees stay beside `<WT>`, re-pointed by the next `flow.sh run`. The next task starts at **Implement**. After the last task's commit, the entry's file says what comes next.
+The next task starts at **Implement**. After the last task's commit, the entry's file says what comes next.
 
 ## When the plan breaks
 
@@ -92,6 +91,5 @@ When the implementation session reports a before-run that does not match its lab
 
 ## The round cap
 
-**Five round files of one scope without `approve`, counted by `cap`, per task and for `merge` alike.** When `cap`, as `flow.sh round` prints it, is true after a round that is not `approve`, stop as the entry's file says.
-
-**If the user says stop at any point, stop** as the entry's file says.
+**Five round files of one scope without `approve`, a task or `merge` alike, make `cap` true.** Stop then, and whenever the
+user says stop, as the entry's file says.

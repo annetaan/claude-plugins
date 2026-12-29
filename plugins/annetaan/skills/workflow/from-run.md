@@ -2,20 +2,16 @@
 
 > This file is read by the main session that loaded the workflow skill. The paths it uses are the ones **Paths: `$FLOW`** in SKILL.md gives.
 
-The user asks to resume or finish a workflow run whose session ended: Claude Code was closed, the session was lost, or
-the user starts again in a new one. The run's worktree holds everything the run needs: `run.json`, the design, the
-review files, the commits since the start, and the change in flight, uncommitted in the working tree. **No sub-agent
-of the earlier session is alive.** A design session on `agy` is the one exception, because its conversation outlives
-Claude Code.
+The user asks to resume or finish a workflow run whose session ended. The run's worktree holds everything the run needs,
+the change in flight among it, uncommitted. **No sub-agent of the earlier session is alive**, except a design session on
+`agy`, whose conversation outlives Claude Code.
 
 ## What it runs of the shared steps
 
-- It makes no worktree and runs no **Begin** in `SKILL.md`: the worktree is the earlier run's, and it already holds
-  a run.
-- It asks one question, at **The check-in** below, and asks nothing else beyond what the entry's own flow asks.
-- Once the check-in is answered, the run is its entry's again: read `from-issue.md` or `from-pr.md`, and go on at the
-  step `next` names, as **The step** in `recover.md` says. After a context summary, `recover.md` brings the run back
-  as for any run.
+- It makes no worktree and runs no **Begin** in `SKILL.md`: both are the earlier run's.
+- It asks which run, when several are there, and **The check-in** below, and nothing beyond what the entry's own flow asks.
+- Once the check-in is answered, the run is its entry's again: read `from-issue.md` or `from-pr.md`, and go on at **The
+  step** in `recover.md`.
 
 ## Which run
 

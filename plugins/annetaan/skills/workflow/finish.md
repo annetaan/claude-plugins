@@ -82,7 +82,7 @@ gh pr create --base <base> --title "..." --body-file log.md --assignee @me \
 - Videos attach the same way and render as a player, without alt text. Use one to show a sequence of interactions.
 - Fifty files per command. A failed upload still creates the pull request and only sets a non-zero exit code. **Check the exit code and read the body back.** Reattach what fell out with `gh pr edit <number> --attach`.
 - **Give every portrait shot, taller than it is wide, a width of 300px**, because at full width a phone screen fills the page. After the upload, since gh replaces no `src` of an `<img>`, write the body that `gh pr view <number> --json body --jq .body` prints to `<WORKDIR>/body.md`, with each portrait `![<alt>](<uploaded URL>)` turned into `<img width="300" alt="<alt>" src="<uploaded URL>">` and nothing else changed, and run `gh pr edit <number> --body-file <WORKDIR>/body.md`.
-- A screenshot still missing from the body after `gh pr edit <number> --attach` goes into the final message, with its path and the pull request URL.
+- A screenshot still missing from the body after `gh pr edit <number> --attach` goes into **Report to the user** in `from-issue.md`, with its path.
 
 When the push fails, quote the error and go to the entry's ending, as the entry's file says. The branch and its commits stay in `<WT>`.
 
