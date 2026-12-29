@@ -1,10 +1,10 @@
 import { join } from "node:path";
-import { git, run } from "./command.ts";
-import { splitLines } from "./pure/text.ts";
-import { Failure } from "./status.ts";
+import { git, run } from "../../../scripts/command.ts";
+import { splitLines } from "../../../scripts/pure/text.ts";
+import { Failure } from "../../../scripts/status.ts";
 import { newestProposal, type OpenPull, proposalBranch } from "./pure/proposal.ts";
-import { worktreePrefix } from "./pure/worktree-kind.ts";
-import { listedNames, WORKTREES } from "./worktrees.ts";
+import { worktreePrefix } from "../../../scripts/pure/worktree-kind.ts";
+import { listedNames, WORKTREES } from "../../../scripts/worktrees.ts";
 
 export type ProposeText = {
   readonly prefix: string;

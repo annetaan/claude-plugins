@@ -459,46 +459,11 @@ test("prompt: the report prompt names the earlier pull request and its commit on
   holds(second, "`gh pr view 7 --json state`");
 });
 
-test("prompt design-review on a run from an issue names its role, the request's issue to read before the design, the design and the work directory, for workflow-design-reviewer at the run's level", () => {
-  setup();
-  const W = begun(...FROM_ISSUE, "--level", "high", "--source", "default");
-  const shown = JSON.parse(
-    printed(
-      spawnSync("bash", [settingsSh, "show", wt, "high"], { cwd: main, env, encoding: "utf8" }),
-    ),
-  );
-  const reviewer = shown.agents["workflow-design-reviewer"];
-  write(join(wt, "b"), "new\n");
-  const { json, path, text } = prompted("design-review");
-  assert.deepEqual(json.tree, ["?? b"]);
-  assert.ok(!isDir(join(W, "scratch")), "prompt design-review made a scratch directory");
-  assert.equal(path, `${W}/prompts/design-review.md`);
-  assert.deepEqual(
-    [json.agent, json.model, json.effort, json.fallback],
-    ["workflow-design-reviewer", reviewer.model, reviewer.effort, reviewer.fallback],
-  );
-  holds(
-    text,
-    `Read \`${skills}/workflow/roles/design-review.md\` first and follow the role it describes.\n`,
-  );
-  holds(
-    text,
-    "The request is issue #5. Read it with `gh issue view 5 --json title,body,comments` before you open the design.",
-  );
-  holds(
-    text,
-    `Design: ${W}/design.md\nPlan: ${W}/plan.md\nDetail of the first task: ${W}/detail/task-1.md\n`,
-  );
-  holds(text, `Work directory: ${W}\n`);
-  lacks(text, "Scratch:");
-});
-
-test("a run from an issue records design, then design-review from its prompt to the work prompt, in run.json", () => {
+test("a run from an issue records design, then the task of its first work prompt, and nothing between them, in run.json", () => {
   setup();
   const W = begun(...FROM_ISSUE, "--level", "standard", "--source", "default");
   prompted("design");
   printed(flow("design-session", wt, "claude"));
-  prompted("design-review");
   prompted("work", "task-1");
   const { phases } = JSON.parse(read(join(W, "run.json"))) as {
     readonly phases: readonly { phase: string; start: string; end: string | null }[];
@@ -507,29 +472,12 @@ test("a run from an issue records design, then design-review from its prompt to 
     phases.map(({ phase, end }) => [phase, end === null ? "open" : "closed"]),
     [
       ["design", "closed"],
-      ["design-review", "closed"],
       ["task-1", "open"],
     ],
   );
-  const [design, review, work] = phases;
-  assert.ok(design !== undefined && review !== undefined && work !== undefined);
-  assert.ok((design.end ?? "") <= review.start, JSON.stringify(phases));
-  assert.equal(review.end, work.start);
-});
-
-test("prompt design-review exits 1 with nothing written on a run from a pull request", () => {
-  setup();
-  begun(...PR_RUN, "--level", "standard", "--source", "default");
-  const result = flow("prompt", wt, "design-review");
-  assert.equal(result.status, 1);
-  assert.equal(
-    lines(result.stderr).at(-1),
-    "flow: design-review needs a run begun with --entry issue",
-  );
-  assert.ok(!existsSync(join(flowJson("status", wt).workdir, "prompts")));
-  setup();
-  printed(flow("begin", wt, ...FROM_ISSUE, "--level", "standard", "--source", "default"));
-  refused("prompt", wt, "design-review", "task-1");
+  const [design, work] = phases;
+  assert.ok(design !== undefined && work !== undefined);
+  assert.ok((design.end ?? "") <= work.start, JSON.stringify(phases));
 });
 
 test("seats gives a seat the round 1 wording in round 1 and the restart wording from round 2 on", () => {

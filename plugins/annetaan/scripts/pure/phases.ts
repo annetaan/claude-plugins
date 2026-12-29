@@ -17,7 +17,7 @@ export type ClosedPhase = {
 export type PhaseBucket = "design" | "implement" | "review" | "merge" | "finish";
 
 export type PhaseStep = {
-  readonly close: "all" | "others" | { readonly phase: string } | null;
+  readonly close: "all" | { readonly phase: string } | null;
   readonly open: string | null;
 };
 
@@ -73,18 +73,13 @@ export const closeOpenPhases = (
 
 const closeFor = (
   phases: readonly PhaseEntry[],
-  { close, open }: PhaseStep,
+  close: PhaseStep["close"],
   now: string,
 ): readonly PhaseEntry[] => {
   if (close === null) {
     return phases;
   }
-  if (typeof close === "object") {
-    return closePhase(phases, close.phase, now);
-  }
-  return close === "others" && phases.some((entry) => open !== null && isOpen(entry, open))
-    ? phases
-    : closeOpenPhases(phases, now);
+  return close === "all" ? closeOpenPhases(phases, now) : closePhase(phases, close.phase, now);
 };
 
 const takeStep = (
@@ -92,7 +87,7 @@ const takeStep = (
   step: PhaseStep,
   now: string,
 ): readonly PhaseEntry[] => {
-  const closed = closeFor(phases, step, now);
+  const closed = closeFor(phases, step.close, now);
   return step.open === null ? closed : openPhase(closed, step.open, now);
 };
 
@@ -136,7 +131,7 @@ export const parsePhaseLine = (line: string): ClosedPhase | null => {
 };
 
 const BUCKET_OF: readonly (readonly [RegExp, PhaseBucket])[] = [
-  [/^design(?:-review)?$/u, "design"],
+  [/^design$/u, "design"],
   [/^task-[1-9][0-9]*(?:-respond-[1-9][0-9]*)?$/u, "implement"],
   [/^task-[1-9][0-9]*-round-[1-9][0-9]*$/u, "review"],
   [/^merge(?:-(?:round|respond)-[1-9][0-9]*)?$/u, "merge"],

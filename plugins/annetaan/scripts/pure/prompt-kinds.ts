@@ -3,7 +3,7 @@ import type { Read } from "./arguments.ts";
 import type { PhaseStep } from "./phases.ts";
 import { taskNumber, type Scope, type TaskScope } from "./review-file.ts";
 
-type PlainCall = { readonly kind: "design" | "design-review" | "report" | "decisions" };
+type PlainCall = { readonly kind: "design" | "report" | "decisions" };
 
 type ScopeCall = {
   readonly kind: "work" | "again" | "respond" | "commit";
@@ -50,14 +50,6 @@ export const PROMPT_KINDS: PromptKinds = {
     scratch: "design",
     tree: true,
     phase: { close: null, open: "design" },
-  },
-  "design-review": {
-    takes: "nothing",
-    needs: "issue run",
-    agent: "workflow-design-reviewer",
-    scratch: null,
-    tree: true,
-    phase: { close: "others", open: "design-review" },
   },
   detail: {
     takes: "later task",

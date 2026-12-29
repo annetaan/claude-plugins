@@ -67,7 +67,7 @@ By what either command prints:
   they stop, removing them from its Assignees lets a new run take it. `self` true means the user is assigned too, from
   two runs started at once, and a human decides who stays. Then take **Ending with nothing changed** as for any stop.
 - any other `stop`, such as `closed`, or exit 1: quote the message and take **Ending with nothing changed** in
-  `worktree.md`. No run began, so nothing goes to `IMPOSSIBLE.md`.
+  `worktree.md`.
 
 A run leaves the issue's label and assignee whatever its end, also after **Ending with nothing changed** in
 `worktree.md`. When a drive's run stops or cuts its issue, or the user closes its tab, the drive takes `driving` and the
@@ -102,13 +102,13 @@ A non-zero exit or a `stop` of `flow.sh design-session` is quoted and takes **En
 
 When the design comes back:
 
-- **A report that starts with `Cut:`** goes to `cut.md`: read it now. One that starts with `Nothing left:` goes to **Nothing left** below. The rest of this list, **Design review** and `issue.sh design` do not run for either.
+- **A report that starts with `Cut:`** goes to `cut.md`: read it now. One that starts with `Nothing left:` goes to **Nothing left** below. The rest of this list, the open questions and `issue.sh design` do not run for either.
 - **If feasibility is "no" or "conditional"**, hand that to the user, as **A question to the user** in `SKILL.md` says, and wait. Do not walk past it.
 - **An open question with no `Only you know:` line goes back.** Ask the design session through **Sending to the design session** in `SKILL.md` to decide it and record it under Model decisions. It rewrites `<WORKDIR>/design.md`.
 - **The design is `<WORKDIR>/design.md`, the plan `<WORKDIR>/plan.md` and the first task's detail `<WORKDIR>/detail/task-1.md`.** When `next` of `<plugin>/scripts/flow.sh status <WT>` is `design-file` or `plan-file`, one of them is missing or the plan does not pass `flow.sh lint`: make the design session write it through **Sending to the design session** in `SKILL.md`.
 
 Once those files are there, and the report is not a feasibility of "no" or
-"conditional", run **Design review** below before the open questions.
+"conditional", go on to **The open questions and the start message** below.
 
 ### Nothing left
 
@@ -121,35 +121,12 @@ Once those files are there, and the report is not a feasibility of "no" or
 
 Add `--driven` when `mode` of `flow.sh status <WT>` is `driven`.
 
-- **`ok`**: the issue is closed. Take **Ending with nothing changed** in `worktree.md`, with no **Recording a stop**, and
-  say why nothing was left, with the issue URL.
+- **`ok`**: the issue is closed. Take **Ending with nothing changed** in `worktree.md`, which posts no
+  reason here, and say why nothing was left, with the issue URL.
 - **A `closed` stop after a context summary**, on an issue that carries the `**[workflow]** Nothing left` comment: the
   command had run already. Take `ok`.
-- **Any other `stop` or a non-zero exit**: quote it, take **Recording a stop** with `design-failed` and the message as
-  `--check`, then **Report to the user**. `<WT>` stays, with the evidence in it.
-
-### Design review
-
-One reviewer reads the issue, then the design, and the design session answers it once. No second round runs: a
-finding the design session rejects stays a disagreement, which the start message and the issue show the user.
-
-1. Write the prompt, and keep its `tree`:
-
-   ```bash
-   <plugin>/scripts/flow.sh prompt <WT> design-review
-   ```
-
-2. `runners.workflow-design-reviewer` of the kept `settings.sh show` JSON picks how the reviewer starts:
-   - **`claude`**: the `Agent` call is the line of `flow.sh prompt`, for `annetaan:workflow-design-reviewer`
-     (**The prompts** in `SKILL.md`).
-   - **`agy`**: start it as `<plugin>/scripts/agy-agent.sh --help` says, with `--cwd <WT>` and the prompt file.
-     A changed tree or a non-zero exit takes **Ending with nothing changed** in `worktree.md`.
-3. Write the review the reviewer returned, as it is, to `<WORKDIR>/design-review.md`.
-4. When its `## Findings` is not `None.`, send the design session one line naming `<WORKDIR>/design-review.md`
-   through **Sending to the design session** in `SKILL.md`. It answers each finding in `<WORKDIR>/design.md` and
-   reports one `Rejected:` line per finding it rejects; keep those lines for the start message. Its report is read as
-   the first one is, under **When the design comes back** above: a feasibility of "no" or
-   "conditional", and an open question with no `Only you know:` line are handled the same way.
+- **Any other `stop` or a non-zero exit**: quote it, take **Saying why the run stopped** with the message,
+  then **Report to the user**. `<WT>` stays, with the evidence in it.
 
 ### The open questions and the start message
 
@@ -174,24 +151,15 @@ With no open question, ask nothing.
 
 It posts the issue's one design comment, `**[workflow]** Design` and the design, or rewrites it in place. On a
 `malformed` stop, send its `message` and `lines` to the design session through **Sending to the design session** in
-`SKILL.md` to rewrite that section of `<WORKDIR>/design.md`, `## Files` or `## Design review`, then run `issue.sh design` once more. Any other `stop`, a second `malformed` or exit 1 is quoted, and the run goes on.
+`SKILL.md` to rewrite `## Files` of `<WORKDIR>/design.md`, then run `issue.sh design` once more. Any other `stop`, a second `malformed` or exit 1 is quoted, and the run goes on.
 
-Then present the design summary, the three lines of it in the design session's report, in one **start message**, and
-go on to **The branch** in the same turn, without waiting for an answer. The start message states:
+Then give one **start message**, and go on to **The branch** in the same turn, without waiting for an answer. It states
+four things and nothing else:
 
+- the tasks of `<WORKDIR>/plan.md`, one line each
 - the Model decisions, one line each
-- each design review finding the design session rejected, as `DR<k> <title>: <reason>`, when it rejected any, and that the design and how it answered the review are posted on the issue
-- in an express run, each answer the run took, as `<question>: <option> (by model)`, and that each one becomes a `decision` issue linked from the pull request, or with `decisions` `pr` an entry of the pull request body's `## Run decisions`
-- in mode `ask`, that each decision in technology, infrastructure, database or delivery that the design does not settle comes to the user during review, to approve or reject, except one that applies once and has no lasting effect, and that no `decision` issue is filed
-- the tasks of `<WORKDIR>/plan.md`, one line each with its `Reason:` line, and that each task becomes one commit on the branch, reviewed on its own
-- the name of the new branch, and `base: <base>`
-- the worktree `<WT>`, and that `<MAIN>` is not touched, except for the lines the answers added to `.worktreeinclude`. When **Sharing `.worktreeinclude`** in `worktree.md` opened or updated a pull request, its URL, and that it is the user's to merge
-- that `<WT>` holds the ignored files `.worktreeinclude` names, the ones `worktree.sh create` copied and the ones the Copy answers copied, and that the implementation session prepares the rest the tests need, such as dependencies, and records the steps in its evidence file
-- `level <level> (<source>)`, the model and effort it gives the design session, the implementation session and the review seats, how many seats the level runs, and that `level=<level>` on a new run changes it. When `designSession.runner` is `agy`, also that the design session runs on the Antigravity CLI, and when the design reviewer ran on `agy`, that it did, and that the level's model and effort do not apply to either on `agy`
-- the issue's URL, that it carries `doing` (`driving` under a drive) and is assigned to you, and that `Closes #<n>`
-  heads the pull request body, which closes it when the pull request merges into the default branch
-- the round cap: five rounds per task, fixed, and that a cap ends the run at that task
-- that everything after this runs on its own: the implementation and the review rounds, the push and the pull request, and that saying stop ends the run
+- the new branch, and `base: <base>`
+- that everything after this runs on its own, and that saying stop ends the run
 
 **You pick the branch name yourself.** Match the naming the repository already uses (`git branch -a`), choose one that `git branch -a` does not list yet, and write it into the start message. Do not spend a question on it.
 
@@ -201,31 +169,34 @@ go on to **The branch** in the same turn, without waiting for an answer. The sta
 git checkout -b <branch name>
 ```
 
-The name is the one you put in the start message. When git refuses because the name exists, pick another and say so in one line.
+When git refuses because the name exists, pick another and say so in one line.
 
 ## The shared steps in a run from an issue
 
 The shared steps run as written, with these settled here.
 
-- **The branch** runs right after the start message. **Begin** in `SKILL.md` already ran before **Design**.
-- **After each commit** (**Commit** in `loop.md`), the next task of `<WORKDIR>/plan.md` starts at **Implement** in `loop.md`. After the last task's commit, go to **Bringing the base in**. The implementation session and the seats go on alive.
-- **The round cap** of any scope, and **When no seat reports** under **Review** in `loop.md` when none reports again, go to **The round cap** below.
+- **After each commit** (**Commit** in `loop.md`), the next task of `<WORKDIR>/plan.md` starts at **Implement** in `loop.md`. After the last task's commit, go to **Bringing the base in**.
+- **The round cap** in `loop.md`, of any scope, goes to **The round cap** below.
 - **A change to the design itself** under **When the plan breaks** in `loop.md` goes back to the user the same way a "no" or "conditional" in **Design** does.
 - **When the user says stop** at any point, stop and report.
 
 ## The round cap
 
-It runs when `cap` of `<plugin>/scripts/flow.sh status <WT>` is true, or when no seat reports again, in any round.
+It runs when `cap` of `<plugin>/scripts/flow.sh status <WT>` is true, or when no seat reports again.
 
-**In mode `ask` or `normal`**, stop and report to the user. Lay out what is still open and what each side said, and ask for a decision, as **A question to the user** in `SKILL.md` says. **The changes are sitting uncommitted in `<WT>`.** Say that, say that the worktree stays as it is, and say that `/annetaan:cleanup` removes it, discarding the work, once the user decides. If the user says keep going after the cap, run `<plugin>/scripts/flow.sh prompt <WT> respond <scope>` and go to **Respond** in `loop.md`: `cap` stays true from then on, and no longer stops the run.
+**In mode `ask` or `normal`**, stop and ask the user, as **A question to the user** in `SKILL.md` says. Say what is still
+open and what each side said, that the changes sit uncommitted in `<WT>`, which stays as it is, and that
+`/annetaan:cleanup` removes it and discards them. When the user says keep going, run
+`<plugin>/scripts/flow.sh prompt <WT> respond <scope>` and go to **Respond** in `loop.md`: `cap` stays true from then on,
+and no longer stops the run.
 
 **In an express run, in scope `merge`**, take **Stopping** in `merge-task.md`: half a merge cannot be committed.
 
-**In an express run, in a scope `task-<k>`**, ask nothing. The cap ends the plan at that task: the tasks after it do not run.
+**In an express run, in a scope `task-<k>`**, ask nothing. The plan ends at that task, and the tasks after it do not run.
 
-1. Write `<WORKDIR>/not-approved.md`: one line `- <id>: <title>` per finding in `open` of `flow.sh status <WT>`, its title from the round file that raised it, or `- No seat reported in round <r>.` when no seat reported, then one line `- Not started: task <j>, <name>` per task of `<WORKDIR>/plan.md` after task `<k>`, and nothing else. Post it: `<plugin>/scripts/issue.sh stopped <issue> <WORKDIR>/not-approved.md`.
-2. Run `<plugin>/scripts/flow.sh prompt <WT> commit task-<k>` and go to **Commit** in `loop.md` with it, asking for no detail. `next` of `flow.sh status <WT>` goes to the finish once that commit is in.
-3. **Bringing the base in** below, **The work report**, **The pull request** and **The decisions** in `finish.md` run as for an approved change. `gh pr create` gets `--draft`, and the work report opens with `## Not approved`. `ex-workflow` merges no draft.
+1. Write `<WORKDIR>/not-approved.md`, these lines and nothing else: `- <id>: <title>` per finding in `open` of `flow.sh status <WT>`, its title from the round file that raised it, or `- No seat reported in round <r>.` when none did, then `- Not started: task <j>, <name>` per task of `<WORKDIR>/plan.md` after task `<k>`. Post it: `<plugin>/scripts/issue.sh stopped <issue> <WORKDIR>/not-approved.md`.
+2. Run `<plugin>/scripts/flow.sh prompt <WT> commit task-<k>` and go to **Commit** in `loop.md` with it, asking for no next detail.
+3. Go on from **Bringing the base in** below, as for an approved change, but `gh pr create` gets `--draft` and the work report opens with `## Not approved`. `ex-workflow` merges no draft.
 
 ## Bringing the base in
 
@@ -241,8 +212,8 @@ by the repository's merge-resolver or under review, before anything is pushed.
   branch gets no merge commit it does not need. Go on.
 - **`merged`**: the merge of `origin/<base>` stopped on conflicts in `settled`, the repository's
   `merge-resolver` settled every one of them, and the merge commit `sha` passed the repository's commit
-  hooks. Nothing was pushed. Print `<base> merged into <branch>, <n> file(s) settled by merge-resolver`,
-  keep `settled` for **Report to the user**, and go on.
+  hooks. Nothing was pushed. Print `<base> merged into <branch>, <n> file(s) settled by merge-resolver`
+  and go on.
 - **`conflict`**: the merge of `origin/<base>` stopped on conflicts in `files`, and stays in progress in `<WT>`.
   Print `<base> conflicts with <branch> in <n> file(s)`, then read `merge-task.md` and run **The merge task** with `<incoming>` as
   `origin/<base>`, `<into>` as `<branch>`, `<M>` as `start`, and as `<intent>`: "the design in
@@ -254,79 +225,37 @@ by the repository's merge-resolver or under review, before anything is pushed.
 - **`stop`** with `fetch-failed`, `dirty` or `unfinished`: quote `message` and go to **Report to the user**. The
   run's commits are on the branch, and nothing was pushed.
 
-## Recording a stop
+## Saying why the run stopped
 
-**A run that `flow.sh begin` began and that ends with no pull request leaves one entry in `<MAIN>/IMPOSSIBLE.md`**, so
-that `/annetaan:settings` can offer it again once the level, the runner or the models change. Take this step before
-**Ending with nothing changed** in `worktree.md` or **Report to the user**, while `<WORKDIR>/run.json` is still there.
-A stop before `flow.sh begin` printed `ok` records nothing: no run exists yet. A run that cut its issue, or closed it
-because nothing was left, records nothing either: neither is a stop.
+**An express run that ends with no pull request posts why on the issue**, once `flow.sh begin` printed `ok`. A run that
+cut its issue, or closed it because nothing was left, did not stop and posts nothing. Take this step before **Ending
+with nothing changed** in `worktree.md` or **Report to the user**, while `<WT>` is still there.
 
-1. **Ask what was missing**, unless the user already said it in this conversation. An express run never asks it, and
-   passes no `--missing`. Ask as **A question to the user** in
-   `SKILL.md` says. One `AskUserQuestion`:
+Write why it stopped to `<WORKDIR>/stopped.md`: the open findings at the round cap in scope `merge`, and the message or
+the reason at hand at every other stop. Write it in the repository's language, with no local path and no name of a
+non-public repository. Then post it:
 
-   ```
-   AskUserQuestion: The run stopped without a pull request. What was missing?
-     - The goal was vague
-     - A check was missing
-     - The model could not do it
-     - Skip
-   ```
+```bash
+<plugin>/scripts/issue.sh stopped <issue> <WORKDIR>/stopped.md
+```
 
-   The answers give `--missing vague`, `--missing check` and `--missing model`. `Skip` gives no `--missing`. An answer
-   under Other goes as `--missing "<the answer>"`, and what the user already said goes the same way.
-2. **Record it**, with the reason of the stop, and `--check` in the repository's language, because an express run
-   posts it on the issue:
-
-   ```bash
-   <plugin>/scripts/flow.sh impossible <WT> --reason <reason> [--check "<what stopped it>"] [--missing <answer>]
-   ```
-
-   | The stop | `<reason>` | `--check` |
-   | --- | --- | --- |
-   | a feasibility of "no" or "conditional" the user does not pursue, an open question whose answer ends the flow, an exit 1 of `flow.sh prompt <WT> design`, a `stop` of `flow.sh design-session` or `issue.sh nothing-left`, a change to the design itself (**When the plan breaks** in `loop.md`) the user does not go on with | `design-failed` | the feasibility's condition, the answer, the message, or what broke the design |
-   | the cut ended `halfway` (**How it ends** in `cut.md`) | `cut-failed` | the `message` of `issue.sh cut` |
-   | a design session or a design reviewer on `agy` that failed or changed the tree (**Design** and **Design review** above, **Sending to the design session** in `SKILL.md`) | `agy-failed` | the reason or the paths it quoted |
-   | the round cap, or no seat reporting again, and the user does not go on | `round-cap` | left out: the open findings of `review/` stand in |
-   | the user saying stop | `user-stop` | left out |
-   | **Bringing the base in** stopped (`stopped` from the merge task, or a `stop` of `worktree.sh sync`) | `merge-failed` | the message |
-   | a failed step of the finish before any pull request exists (`flow.sh record`, the push, `gh pr create`) | `finish-failed` | the error |
-
-3. `ok`: print `IMPOSSIBLE.md <action>: <path>` once and keep it for the report. `action` is `updated` when this run
-   stopped before and its entry is replaced. A `stop` or a non-zero exit is quoted, and the ending goes on: the record
-   never holds it back.
-4. **In an express run, post it** before the run ends. Write `reason` and `check` of the `entry` step 2 printed to
-   `<WORKDIR>/stopped.md`, reworded where `check` holds a local path or the name of a non-public repository:
-
-   ```bash
-   <plugin>/scripts/issue.sh stopped <issue> <WORKDIR>/stopped.md
-   ```
-
-`<MAIN>/IMPOSSIBLE.md` sits at the root of your clone, beside `work-reports/`, and `flow.sh impossible` adds
-`/IMPOSSIBLE.md` to the clone's `.git/info/exclude`, so it is never committed and no cleanup removes it.
+Quote a non-zero exit, and go on with the ending.
 
 ## Report to the user
 
-**First leave the worktree**: `ExitWorktree(action: "keep")`, or `cd <MAIN>` where that tool is not available. A run
-that stopped with no pull request takes **Recording a stop** before it leaves.
+**First leave the worktree**: `ExitWorktree(action: "keep")`, or `cd <MAIN>` where that tool is not available. An
+express run that stopped with no pull request takes **Saying why the run stopped** before it leaves.
 
-Every run from an issue that got past the start message ends here, finished or stopped (round cap, user stop, a failed finish), and so does one whose cut (`cut.md`) or whose `Nothing left:` failed, which has no commit and no design to name. Close with: `START`, the commits stacked on it, the design summary, and what the review changed. Then:
+Every run from an issue that got past the start message ends here, finished or stopped, and so does one whose cut
+(`cut.md`) or whose `Nothing left:` failed. State four things, each only where it applies, and nothing else:
 
-- **that the implementation session's context ran out**, and in which round a new one took over, when `<WORKDIR>/restarts.md` exists
-
-- **how the base came in**: already in, merging cleanly, merged after `merge-resolver` settled the files `settled` names, or merged after the merge task resolved the files it names, or why it did not
-
-- **the pull request URL**, when one was opened, and that it is assigned to you. When commits followed an earlier finish and the run opened a second pull request, the URL of both, and that the first was merged or closed before the later commits. After a resume, the first line of `log.md` below `Closes #<n>` names the first one
-- **the issue URL**
-- **the `.worktreeinclude` pull request URL**, when **Sharing `.worktreeinclude`** opened or updated one, and that `/annetaan:cleanup <its number>` removes its worktree once it is merged or closed
-- **the decisions**, when **The decisions** in `finish.md` ran: under `issue` the URL of each issue in `filed`, under `pr` the `title` of each entry in `reported`, which the pull request body holds under `## Run decisions`, each on a line of its own, with the `figure` and `why` of each entry of its `missing`, or that the run made no decision to report, or the stop message it kept. When seat a took entries of an earlier finish out, also the title of each, that a later commit took its decision back, and under `issue` that its issue is still open and yours to close
-- **the approved decisions**, in mode `ask`: each `approved by the user: ` reason of the round files under `<WORKDIR>/review/` and each `<WORKDIR>/merges/<n>/review/`, one line each, or that none came up. The pull request body carries them under `## Approved decisions`
-- **the worktree `<WT>`**, and that the work report lives under it until cleanup, and the review seat worktrees beside it, `seat-<name of WT>-<seat>`, which the same cleanup removes. The probes of the seats are under `<WORKDIR>/seats/`
-- **the path of the work report** (`<WORKDIR>/log.md`), which opens in an editor with the screenshots inline
-- the review files, under `<WORKDIR>/review/`
-- the screenshot paths, when the change shows on screen
-- **the cleanup**: once the pull request is merged or closed, `/annetaan:cleanup <PR number>` moves the work report into `<MAIN>/work-reports/`, removes `<WT>` and the branch, fast-forwards the local `<base>` after a merge, and deletes the old reports in `<MAIN>/work-reports/`. A run that stopped with no pull request is cleaned up with `/annetaan:cleanup` and no number
-- for a stopped run, what is still uncommitted in `<WT>`, and the `IMPOSSIBLE.md` line of **Recording a stop**: the
-  path of `<MAIN>/IMPOSSIBLE.md`, that the entry was appended or updated, and that `/annetaan:settings` can list it
-  when it researches the level
+- **the pull request URL**. When commits followed an earlier finish and the run opened a second pull request, both URLs, and that the first was merged or closed before the later commits. After a resume, the first line of `log.md` below `Closes #<n>` names the first one
+- **what the review changed**
+- **what is left for the user**:
+  - why the run stopped or a step failed, and what is uncommitted in `<WT>`
+  - for a draft, that the review did not approve the change
+  - each decision **The decisions** in `finish.md` delivered, on a line of its own: under `issue` the URL of each issue in `filed`, under `pr` the `title` of each entry in `reported`, with the `figure` and `why` of each entry of its `missing`, or the stop message it kept
+  - under `issue`, the title of each entry seat a took out because a later commit took its decision back, and that its issue is still open and yours to close
+  - the `later` reports of a merge
+  - each screenshot missing from the pull request body, with its path
+- **the cleanup command**, for once the pull request is merged or closed: `/annetaan:cleanup <PR number>`, or `/annetaan:cleanup` alone when there is no pull request

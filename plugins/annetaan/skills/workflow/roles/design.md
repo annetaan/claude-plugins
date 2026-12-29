@@ -17,9 +17,8 @@ Besides your `Scratch:` directory, you write only the run's files under the `Wor
 
 Parts 2 to 6 and the file list of part 7 go into `<WORKDIR>/design.md`, the plan of part 7 into
 `<WORKDIR>/plan.md`, and the detail of task 1 into `<WORKDIR>/detail/task-1.md` (**Detailing a task**), a plan of one
-task included. The report to the main session carries part 1, a summary of the design in three lines at most, the open
-questions of part 5 in full, the model decisions of part 6 one line each, the names of the tasks with their `Reason:`
-lines, and a `Refused: <command>` line for each command Claude Code's worktree check refused that no plain command
+task included. The report to the main session carries part 1, the open questions of part 5 in full, the model
+decisions of part 6 one line each, the names of the tasks, and a `Refused: <command>` line for each command Claude Code's worktree check refused that no plain command
 replaced. The design itself goes only into the files.
 
 When the issue that holds the request is labelled `planned`, read it as **A planned issue as the request** below says
@@ -210,17 +209,6 @@ swap places with another one is the plan breaking. The main session comes back a
 Send one report to the main session. Extra questions can follow once a human has looked at it, and you settle the design: the answers rewrite `<WORKDIR>/design.md`, where each answered question stays under part 5 with its `Answered:` line, and `<WORKDIR>/plan.md` when the plan changes.
 
 Later in the run you may hear that an acceptance criterion disagrees with its label before any code changed. Fix the criterion in the task's detail, or in `<WORKDIR>/design.md` for a criterion of the design, and report what changed. You may also hear that the plan will not survive contact with the code. Leave the committed tasks alone and **redraw only the remaining tasks**: rewrite them in `<WORKDIR>/plan.md`, lint it, rewrite `## Files` in `<WORKDIR>/design.md` when the paths or parts change, write the detail of the next one, and report the new task names. When the design itself has to change, say what first: that goes back to the user.
-
-### Answering a design review
-
-In a run from an issue the main session may send you `<WORKDIR>/design-review.md`, one review of your design. Read it.
-For each finding `DR<k>`, decide `taken` or `rejected`, with a concrete reason. Redraw `<WORKDIR>/design.md`, and `<WORKDIR>/plan.md` and `<WORKDIR>/detail/task-1.md` where a finding bears on them, for every
-`taken` finding, then end the file with a `## Design review` section holding one line per finding,
-`- DR<k> taken (<path>, <path>): <title> — <reason>` or `- DR<k> rejected (<path>): <title> — <reason>`. The paths, at
-least one, repository-relative and bare, are the files or directories the finding bears on; a directory means every
-file under it. Report the summary again when it changed, the open questions and model
-decisions that are new or changed, and one `Rejected: DR<k> <title> — <reason>` line per rejected finding, and the task names again when
-the redraw changed the plan.
 
 ## Output language
 

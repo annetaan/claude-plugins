@@ -8,7 +8,6 @@ const file = (level: string, evaluated: string, reviewBy: string, runners = ""):
 
 const DEFAULTS = {
   "workflow-design": "claude",
-  "workflow-design-reviewer": "agy",
   "issue-planner": "agy",
 };
 
@@ -136,7 +135,7 @@ test("showFields warns of an unknown runner role and a passed review-by together
   };
   assert.equal(
     showFields(read, null, "2026-05-01")["warning"],
-    "origin/main:.claude/annetaan-settings.md: unknown runner role: workflow-worker; use workflow-design, workflow-design-reviewer or issue-planner; review-by 2026-04-01 has passed; /annetaan:settings re-evaluates it",
+    "origin/main:.claude/annetaan-settings.md: unknown runner role: workflow-worker; use workflow-design or issue-planner; review-by 2026-04-01 has passed; /annetaan:settings re-evaluates it",
   );
 });
 

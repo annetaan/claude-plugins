@@ -89,8 +89,7 @@ A comment whose first line starts with another bold `**[<name>]**` marker is fro
 drive-issues. **One with no marker is from a human**, and a skill reads it as one.
 
 `issue.sh design` takes a file whose last `## Files` section holds one line per part of a file the change touches,
-``- `<path>`: append``, ``- `<path>`: section <name>`` or ``- `<path>`: wide``, and whose last `## Design review` section
-holds `None.` alone or one `- DR<k> taken|rejected (<path>, <path>): <title> — <reason>` line per finding. Only
+``- `<path>`: append``, ``- `<path>`: section <name>`` or ``- `<path>`: wide``. Only
 `issue.sh design` writes the design comment. It puts `Issue text: ` and the fingerprint of the issue on line 3, so that a
 drive can compare the files with those of other issues while the issue's text stays as it was. The README of drive-issues
 has the recipe
@@ -173,8 +172,7 @@ command by the path it starts with, so a user can allow `planned-issue.sh` witho
 **What a stop asks of the model.** A stop prints `status` `stop` with a `reason`; exit 1 is handled as a command that
 failed.
 
-- `malformed` of `design`: the section its `lines` belong to, `## Files` or `## Design review`, goes back to the design session, and
-  the call runs again.
+- `malformed` of `design`: the `## Files` section its `lines` belong to goes back to the design session, and the call runs again.
 - `malformed` of `cut`: the plan goes back to the planner with the problems in `lines`, and the call runs again.
 - `lint`: the body goes back to the planner, and the call runs again with the body that
   comes back.

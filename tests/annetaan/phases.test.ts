@@ -114,30 +114,16 @@ test("a plan of two tasks walks task-1 and its round, then task-2 and task-2-rou
   );
 });
 
-test("a run from an issue with a design review opens design-review on its prompt and closes it on the work prompt", () => {
+test("a run from an issue records design, then the task of its first work prompt, and nothing between them", () => {
   const phases = walk(
     [
       prompt({ kind: "design" }),
       { kind: "design-session" },
-      prompt({ kind: "design-review" }),
-      prompt({ kind: "design-review" }),
       prompt({ kind: "work", scope: "task-1" }),
     ],
     transitionPhase([], { kind: "begin", entry: "issue" }, at(0)),
   );
-  assert.deepEqual(shape(phases), [
-    `design ${at(0)}..${at(2)}`,
-    `design-review ${at(3)}..${at(5)}`,
-    `task-1 ${at(5)}..`,
-  ]);
-});
-
-test("prompt design-review closes any phase still open before it opens", () => {
-  const given: readonly PhaseEntry[] = [{ phase: "design", start: at(0), end: null }];
-  assert.deepEqual(shape(transitionPhase(given, prompt({ kind: "design-review" }), at(1))), [
-    `design ${at(0)}..${at(1)}`,
-    `design-review ${at(1)}..`,
-  ]);
+  assert.deepEqual(shape(phases), [`design ${at(0)}..${at(2)}`, `task-1 ${at(3)}..`]);
 });
 
 test("a run from an issue opens design only on its design prompt", () => {
@@ -210,7 +196,6 @@ test("phaseLine and parsePhaseLine read each other back, and parsePhaseLine refu
 test("phaseBucket sorts each phase name into its bucket, and an unknown name into none", () => {
   const cases: readonly (readonly [string, string | null])[] = [
     ["design", "design"],
-    ["design-review", "design"],
     ["task-1", "implement"],
     ["task-1-respond-3", "implement"],
     ["task-1-round-1", "review"],
@@ -232,8 +217,7 @@ test("phaseBucket sorts each phase name into its bucket, and an unknown name int
     ["task-1-round", null],
     ["task-1-round-0", null],
     ["designs", null],
-    ["design-reviews", null],
-    ["design-review-1", null],
+    ["design-1", null],
     ["other", null],
   ];
   for (const [phase, bucket] of cases) {

@@ -20,7 +20,7 @@ import {
 import { fingerprintOf } from "../../plugins/drive-issues/scripts/pure/file-list.ts";
 import { DESIGN_COMMENT } from "../../plugins/annetaan/scripts/pure/comment-markers.ts";
 import { cutComment } from "../../plugins/annetaan/scripts/pure/cut.ts";
-import { designComment } from "../../plugins/annetaan/scripts/pure/design-review.ts";
+import { designComment } from "../../plugins/annetaan/scripts/pure/design-comment.ts";
 import {
   childRun,
   DRIVE_AGENT,

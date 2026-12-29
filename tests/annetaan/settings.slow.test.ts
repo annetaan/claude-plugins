@@ -49,13 +49,7 @@ mkdirSync(bin);
 writeFileSync(
   join(bin, "gh"),
   `#!/usr/bin/env bash
-if [ "$1" = "api" ]; then
-  printf '%s\\n' "$*" >> "$FX_GH_ARGS"
-  if [ -n "\${FX_GH_COMMENTS_FAIL:-}" ]; then echo "gh: comments unreachable" >&2; exit 1; fi
-  printf '%s' "\${FX_GH_COMMENTS:-}"
-  exit 0
-fi
-printf '%s\\n' "$*" > "$FX_GH_ARGS"
+printf '%s\\n' "$*" >> "$FX_GH_ARGS"
 if [ -n "\${FX_GH_FAIL:-}" ]; then echo "gh: not logged in" >&2; exit 1; fi
 printf '%s\\n' "$FX_GH_JSON"
 `,
@@ -75,7 +69,6 @@ const levelFile = (level: string, evaluated: string, reviewBy: string, runners =
 
 const DEFAULT_RUNNERS = {
   "workflow-design": "claude",
-  "workflow-design-reviewer": "agy",
   "issue-planner": "agy",
 };
 
@@ -123,13 +116,12 @@ const exitsOne = (...args: readonly string[]): void => {
 type Fixture = {
   json: string;
   fail?: boolean;
-  comments?: string;
-  commentsFail?: boolean;
   args?: readonly string[];
 };
 
-const history = (dir: string, fx: Fixture) =>
-  spawnSync("bash", [script, "history", dir, ...(fx.args ?? [])], {
+const history = (dir: string, fx: Fixture) => {
+  rmSync(ghArgs, { force: true });
+  return spawnSync("bash", [script, "history", dir, ...(fx.args ?? [])], {
     cwd: tmp,
     env: {
       ...env,
@@ -137,11 +129,10 @@ const history = (dir: string, fx: Fixture) =>
       FX_GH_ARGS: ghArgs,
       FX_GH_JSON: fx.json,
       ...(fx.fail === true ? { FX_GH_FAIL: "1" } : {}),
-      ...(fx.comments === undefined ? {} : { FX_GH_COMMENTS: fx.comments }),
-      ...(fx.commentsFail === true ? { FX_GH_COMMENTS_FAIL: "1" } : {}),
     },
     encoding: "utf8",
   });
+};
 
 const PR_FIELDS = "number,url,title,body,mergedAt,mergeCommit,headRefName,labels";
 
@@ -248,12 +239,11 @@ test("show: runners come per role from the file, the rest from the defaults, and
       "high",
       "2026-11-20",
       "2099-02-18",
-      "runners:\n  workflow-design: agy\n  workflow-design-reviewer: claude\n  issue-planner: claude\n",
+      "runners:\n  workflow-design: agy\n  issue-planner: claude\n",
     ),
   );
   const full = {
     "workflow-design": "agy",
-    "workflow-design-reviewer": "claude",
     "issue-planner": "claude",
   };
   assert.deepEqual(show().runners, full);
@@ -305,7 +295,7 @@ test("show: an unknown runner role keeps the rest of the file", () => {
   oneLineWarning(d);
   assert.equal(
     d.warning,
-    `origin/trunk:${FILE}: unknown runner role: workflow-worker; use workflow-design, workflow-design-reviewer or issue-planner`,
+    `origin/trunk:${FILE}: unknown runner role: workflow-worker; use workflow-design or issue-planner`,
   );
 });
 
@@ -358,13 +348,11 @@ test("show: agents holds the levelled agents with the table's values at standard
   const want = {
     standard: {
       "workflow-design": ["opus", "medium"],
-      "workflow-design-reviewer": ["opus", "medium"],
       "issue-planner": ["opus", "medium"],
       "workflow-worker": ["opus", "medium"],
     },
     high: {
       "workflow-design": ["fable", "medium"],
-      "workflow-design-reviewer": ["fable", "medium"],
       "issue-planner": ["fable", "medium"],
       "workflow-worker": ["opus", "high"],
     },
@@ -469,8 +457,6 @@ test("history: runs and groups split by level and source, standard before high, 
     reverted: false,
     fixWithin14d: false,
     phases: [],
-    issue: null,
-    designReview: null,
   });
   const quiet = { reverted: 0, revertRate: 0, fixWithin14d: 0, fixRate: 0 };
   const note = (n: number): string =>
@@ -518,6 +504,20 @@ test("history: runs and groups split by level and source, standard before high, 
   ]);
   assert.deepEqual(d.reverts, { prs: 6, ...quiet, sampleNote: note(6) });
   assert.deepEqual(d.phases, []);
+});
+
+test("history: the JSON holds the pull requests and their figures alone", () => {
+  assert.deepEqual(Object.keys(listHistory({ json: prs })), [
+    "status",
+    "since",
+    "prs",
+    "runs",
+    "groups",
+    "designRunners",
+    "reverts",
+    "phases",
+    "unread",
+  ]);
 });
 
 test("history: a numeric Level: line is in unread and in no run", () => {
@@ -659,78 +659,35 @@ test("history: one run reports phases, reverts and 14-day same-line fixes with s
   );
 });
 
-test("history: design runners, and a rejected design review finding a fix pull request changed within 14 days", () => {
-  mkdirSync(join(clone, "lib"), { recursive: true });
-  const base = commitFile("lib/core.txt", "1\n2\n3\n", "Add the core");
-  const fix = commitFile("lib/other.txt", "x\n", "Fix the other part");
+test("history: a run that closes an issue has its design runner counted, and gh pr list is the one call to gh", () => {
   const json = JSON.stringify([
     pull(
       30,
       "2026-11-20T00:00:00Z",
       "Add the core",
-      base,
+      null,
       `Closes #40\n\nbody\n\n${line("standard", "file", 2, 3, "agy")}`,
     ),
-    pull(31, "2026-11-22T00:00:00Z", "Fix the other part", fix, "fix"),
+    pull(31, "2026-11-22T00:00:00Z", "Fix the other part", null, "fix"),
     pull(32, "2026-11-23T00:00:00Z", "Something", null, line("standard", "file", 1, 0, "claude")),
   ]);
-  const comment = [
-    "**[workflow]** Design",
-    "",
-    "# Design",
-    "",
-    "## Design review",
-    "",
-    "- DR1 taken (lib/core.txt): t — r",
-    "- DR2 rejected (lib/): t — r",
-    "",
-  ].join("\n");
-  const d = listHistory({
-    json,
-    comments: `${JSON.stringify({ body: comment })}\n`,
-    args: ["--since", "2026-11-01"],
-  });
+  const d = listHistory({ json, args: ["--since", "2026-11-01"] });
   assert.equal(d.status, "ok", JSON.stringify(d));
   assert.deepEqual(
-    d.runs.map(
-      (r: { pr: number; designRunner: string; issue: number | null; designReview: unknown }) => [
-        r.pr,
-        r.designRunner,
-        r.issue,
-        r.designReview,
-      ],
-    ),
+    d.runs.map((r: { pr: number; designRunner: string }) => [r.pr, r.designRunner]),
     [
-      [30, "agy", 40, { taken: 1, rejected: 1, missed: [{ finding: 2, fixedBy: 31 }], unread: [] }],
-      [32, "claude", null, null],
+      [30, "agy"],
+      [32, "claude"],
     ],
   );
-  assert.deepEqual(
-    d.designRunners.map(
-      (g: {
-        designRunner: string;
-        runs: number;
-        reviewed: number;
-        taken: number;
-        rejected: number;
-        missed: number;
-        sampleNote: string;
-      }) => [g.designRunner, g.runs, g.reviewed, g.taken, g.rejected, g.missed, g.sampleNote],
-    ),
-    [
-      ["agy", 1, 1, 1, 1, 1, ran(1)],
-      ["claude", 1, 0, 0, 0, 0, ran(1)],
-    ],
-  );
-  assert.ok(
-    lines(readFileSync(ghArgs, "utf8")).includes(
-      'api repos/{owner}/{repo}/issues/40/comments --paginate --jq .[] | select(.body | startswith("**[workflow]** Design")) | {body}',
-    ),
-    readFileSync(ghArgs, "utf8"),
-  );
-  const failing = listHistory({ json, commentsFail: true, args: ["--since", "2026-11-01"] });
-  assert.equal(`${failing.status} ${failing.reason}`, "stop gh");
-  assert.ok(String(failing.message).includes("gh: comments unreachable"), JSON.stringify(failing));
+  const quiet = { reverted: 0, revertRate: 0, fixWithin14d: 0, fixRate: 0, sampleNote: ran(1) };
+  assert.deepEqual(d.designRunners, [
+    { designRunner: "agy", runs: 1, ...quiet },
+    { designRunner: "claude", runs: 1, ...quiet },
+  ]);
+  assert.deepEqual(lines(readFileSync(ghArgs, "utf8")), [
+    `pr list --state merged --limit 1000 --json ${PR_FIELDS} --search merged:>2026-11-01`,
+  ]);
 });
 
 test("history: no <dir>, a directory outside a clone or a missing one exits 1 without running gh", () => {

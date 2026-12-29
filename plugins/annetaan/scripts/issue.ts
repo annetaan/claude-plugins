@@ -41,15 +41,10 @@ import {
   readFileList,
   type Fingerprinted,
 } from "./pure/file-list.ts";
+import { designComment } from "./pure/design-comment.ts";
 import { createdIssue, type LabelName } from "./pure/github-issue.ts";
 import { heldAlone } from "./pure/held-alone.ts";
 import { lint } from "./pure/issue-body.ts";
-import {
-  ANSWER_SHAPE,
-  DESIGN_REVIEW_HEADING,
-  designComment,
-  readDesignReview,
-} from "./pure/design-review.ts";
 
 const textOf = (path: string): string => readFileSync(path, "utf8");
 
@@ -241,24 +236,9 @@ const commentRewritten = (id: number, body: string): void => {
 
 const designWrite = (n: number, design: string): StatusObject => {
   const written = textOf(design);
-  const review = readDesignReview(written);
-  const failed = [
-    {
-      heading: FILES_HEADING,
-      shape: FILE_SHAPE,
-      lines: readFileList(written).malformed,
-    },
-    {
-      heading: DESIGN_REVIEW_HEADING,
-      shape: ANSWER_SHAPE,
-      lines: review.section ? review.malformed : [],
-    },
-  ].filter(({ lines }) => lines.length > 0);
-  if (failed.length > 0) {
-    const shapes = failed.map(({ heading, shape }) => `each line under ${heading} is ${shape}`);
-    stop("malformed", `${design}: ${shapes.join("; ")}`, {
-      lines: failed.flatMap(({ lines }) => lines),
-    });
+  const lines = readFileList(written).malformed;
+  if (lines.length > 0) {
+    stop("malformed", `${design}: each line under ${FILES_HEADING} is ${FILE_SHAPE}`, { lines });
   }
   const comment = designComment(written, fingerprintOf(openIssueText(n)));
   const [found] = markedComments(n, DESIGN_COMMENT);
@@ -591,15 +571,12 @@ labelled planned in one write`,
     }),
     design: command({
       about: `Post the design comment of #<n>: **[workflow]** Design, an empty line, Issue text: <the fingerprint of the
-title and body of #<n>>, an empty line and <file> as it is, then an empty line, ## Design review, an
-empty line and None. when <file> holds no such section; or rewrite the one already there in place;
+title and body of #<n>>, an empty line and <file>, or rewrite the one already there in place;
 action is created or updated. Its last ## Files section holds one line per part of a file the change
 touches, - \`<path>\`: append, - \`<path>\`: section <name> or - \`<path>\`: wide, and a drive of the
 drive-issues plugin compares those with the lists of other issues until its title or body changes or a
-later comment holds such a list. Its last
-## Design review section holds None. alone or lines
-- DR<k> taken|rejected (<path>, <path>): <title> — <reason>; otherwise stop malformed with "lines", the
-lines that are none of these, and write nothing`,
+later comment holds such a list. With no such section, or another line in it, stop malformed with
+"lines" and write nothing`,
       takes: { n: required(number) },
       flags: { "--design": required(existingFile("file")) },
       run: (given) => statusLine(designWrite(given.n, given["--design"])),
@@ -641,9 +618,8 @@ no doing`,
 A stop prints {"status":"stop","reason","message"} and changes nothing on GitHub, except assigned after the first
 write of take, where only the assignment stays, and halfway. Each reason, with what it adds:
   closed        the issue written to is closed
-  malformed     "lines": design found these lines in the ## Files section that name no file with its part, or in the
-                ## Design review section that are neither an answer line nor None. alone. A ## Files or ## Design review
-                heading among them is a section that is empty, or, for ## Files, missing.
+  malformed     "lines": design found these lines in the ## Files section that name no file with its part. The ## Files
+                heading among them is a section that is empty or missing.
                 "lines": cut found these problems in the plan: another shape, an id twice, an empty title, an id in
                 waitsOn that is not in the plan, or parts that wait on each other
   lint          "reasons":[{"code","fix"}...] from planned-issue.sh: planned refused the body, or cut the body of

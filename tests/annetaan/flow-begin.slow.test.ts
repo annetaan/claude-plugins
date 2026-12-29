@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { spawnSync } from "node:child_process";
 import {
   begun,
@@ -39,6 +39,7 @@ import {
   write,
   wt,
 } from "./flow-fixtures.ts";
+import { stampOf } from "../../plugins/annetaan/scripts/pure/reports.ts";
 
 const approve = (workdir: string, scope: string): void => {
   roundFile(join(workdir, "review", `${scope}-round-1.md`), "None.", "None.", "approve");
@@ -403,6 +404,24 @@ test("a second begin in the same worktree stops with begun and writes nothing", 
   assert.equal(flowJson("status", wt).workdir, first);
 });
 
+test("begin: a name another worktree's or the main worktree's work-reports/ holds gets the next free suffix", () => {
+  setup();
+  const level = ["--level", "standard", "--source", "file"] as const;
+  const other = join(main, ".claude/worktrees/run-two");
+  git(main, "worktree", "add", "-q", "--detach", ".claude/worktrees/run-two", "HEAD");
+  const start = captured(git(wt, "rev-parse", "--short=7", "HEAD"));
+  const now = new Date();
+  const names = [now, new Date(now.getTime() + 60_000)].map((at) => `${stampOf(at)}-${start}`);
+  for (const name of names) {
+    mkdirSync(join(main, "work-reports", name), { recursive: true });
+    mkdirSync(join(other, "work-reports", `${name}-2`), { recursive: true });
+  }
+  const workdir = begun(...FROM_ISSUE, ...level);
+  assert.ok(names.map((name) => `${name}-3`).includes(basename(workdir)), workdir);
+  const otherWorkdir = flowJson("begin", other, ...FROM_ISSUE, ...level).workdir;
+  assert.notEqual(basename(otherWorkdir), basename(workdir));
+});
+
 test("status reads the worktree's one run.json past directories with no run.json, and exits 1 on two", () => {
   setup();
   const workdir = begun(...FROM_ISSUE, "--level", "high", "--source", "default");
@@ -602,21 +621,13 @@ test("status prints branch, agents, seats, progress and files from git, the leve
     details: [],
     merge: null,
     notApproved: null,
-    designReview: null,
     log: null,
     decisions: null,
   });
   write(join(wt, "a"), "the first commit\n");
   git(wt, "commit", "-q", "-am", "the first commit");
   git(wt, "switch", "-q", "-c", "b");
-  const names = [
-    "design.md",
-    "merge.md",
-    "not-approved.md",
-    "design-review.md",
-    "log.md",
-    "decisions.md",
-  ];
+  const names = ["design.md", "merge.md", "not-approved.md", "log.md", "decisions.md"];
   for (const name of names) {
     write(join(workdir, name), "# File\n");
   }
@@ -634,7 +645,6 @@ test("status prints branch, agents, seats, progress and files from git, the leve
     details: [join(workdir, "detail/task-2.md"), join(workdir, "detail/task-10.md")],
     merge: join(workdir, "merge.md"),
     notApproved: join(workdir, "not-approved.md"),
-    designReview: join(workdir, "design-review.md"),
     log: join(workdir, "log.md"),
     decisions: join(workdir, "decisions.md"),
   });
@@ -673,8 +683,6 @@ test("status names each step of a run from an issue and its scope: the design, t
   write(join(workdir, "plan.md"), planText("Fix the cache"));
   assert.deepEqual(stepOf(), ["plan-file", null], "no detail/task-1.md");
   write(join(workdir, "detail/task-1.md"), "# Task 1\n");
-  assert.deepEqual(stepOf(), ["design-review", null]);
-  write(join(workdir, "design-review.md"), "# Design review\n");
   assert.deepEqual(stepOf(), ["open-questions", null]);
   git(wt, "switch", "-q", "-c", "feat");
   assert.deepEqual(stepOf(), ["implement", "task-1"]);
@@ -740,7 +748,6 @@ const pushedRun = (mode: string): string => {
   assert.equal(flowJson("design-session", wt, "claude").status, "ok");
   write(join(workdir, "design.md"), "# Design\n");
   planned(workdir, "Fix the cache");
-  write(join(workdir, "design-review.md"), "# Design review\n");
   git(wt, "switch", "-q", "-c", "feat");
   write(join(wt, "a"), "the change\n");
   approve(workdir, "task-1");
@@ -863,7 +870,6 @@ test("status walks the plan: plan-file, each task's steps in task-<k>, detail be
   assert.deepEqual(stepOf(), ["plan-file", null], "a plan.md with no Reason: lines");
   write(join(workdir, "plan.md"), planText("the first", "the second", "the third"));
   assert.deepEqual(flowJson("status", wt).tasks, ["the first", "the second", "the third"]);
-  write(join(workdir, "design-review.md"), "# Design review\n");
   git(wt, "switch", "-q", "-c", "feat");
   assert.deepEqual(stepOf(), ["implement", "task-1"]);
   write(join(wt, "a"), "task 1\n");
@@ -896,7 +902,6 @@ test("status: a capped task ends the plan: commit in the capped task, then the b
   write(join(workdir, "design.md"), "# Design\n");
   planned(workdir, "the first", "the second", "the third");
   write(join(workdir, "detail/task-2.md"), "# Task 2\n");
-  write(join(workdir, "design-review.md"), "# Design review\n");
   git(wt, "switch", "-q", "-c", "feat");
   write(join(wt, "a"), "task 1\n");
   approve(workdir, "task-1");

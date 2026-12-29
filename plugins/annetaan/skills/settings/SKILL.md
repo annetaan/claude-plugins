@@ -17,9 +17,7 @@ research a recommendation. Without a valid file, the research comes first.
 **The research** has two parts. Every workflow run ends its pull request body with a `Level:` line that records the
 level it ran at and how its review went, after `Phase:` lines that record when each phase started and ended. This skill
 reads those lines from the pull requests merged since the last evaluation, with which of those pull requests were
-reverted or fixed on the same lines within 14 days, and has an evaluator read the code. It also lists the runs
-`<MAIN>/IMPOSSIBLE.md` holds, the ones that stopped with no pull request, that ran on other models than the chosen
-level and runners give, so the user can try them again.
+reverted or fixed on the same lines within 14 days, and has an evaluator read the code.
 
 The choice lands as a pull request that the user merges.
 
@@ -40,7 +38,6 @@ This skill uses these files:
 - the script `<plugin>/scripts/start.sh`, for `check`
 - the script `<plugin>/scripts/worktree.sh`, written `worktree.sh` below, for `create`
 - the script `$SETTINGS/scripts/proposal.sh`, written `proposal.sh` below, for `find`, `open` and `remove`
-- the script `<plugin>/scripts/include.sh`, for `remember` and `share` through steps 3 and 4 of **The worktree**
 - the script `<plugin>/scripts/cleanup.sh`, for `run` in **Ending with nothing changed**
 - `<skills>/workflow/worktree.md`, which you read when **The worktree** below starts and not before, for steps 3 and 4 of
   its **The worktree** and for **Ending with nothing changed**
@@ -79,10 +76,7 @@ Run these two in parallel, in one turn:
 <plugin>/scripts/settings.sh show .
 ```
 
-`start.sh check` prints `main`, which is `<MAIN>`, and `defaultBranch`, which **Sharing `.worktreeinclude`** needs.
-
-- A `stop`: quote `message` and end.
-- A null `defaultBranch`: say that origin's default branch cannot be read, and end.
+`start.sh check` prints `main`, which is `<MAIN>`. On a `stop`, quote `message` and end.
 
 `show` prints **the `show` JSON**. Keep it. It is read from origin's default branch and from nowhere else, so this skill
 takes no branch argument.
@@ -122,7 +116,6 @@ AskUserQuestion:
      - high
   2. Which agents should run on agy? Now on agy: <the roles on agy, or none>. Every agent left out runs on Claude. (multiSelect)
      - workflow-design - the design session of workflow
-     - workflow-design-reviewer - the design review of a workflow run from an issue
      - issue-planner - the planner of plan-issues
   3. Run express mode in this repository?
      - On
@@ -170,8 +163,8 @@ Then go on by the case:
 
 ## The worktree
 
-Read `<skills>/workflow/worktree.md` now. Run steps 3 and 4 of **The worktree** in it with `<base>`: `worktree.sh create <base> --kind propose`
-with the question of **Files `.worktreeinclude` does not name** when it reports `unlisted` and **Sharing `.worktreeinclude`**, then enter `<WT>`. Print `worktree <WT> base <base>` once.
+Read `<skills>/workflow/worktree.md` now. Run steps 3 and 4 of **The worktree** in it with `<base>`: `worktree.sh create <base> --kind propose`,
+then enter `<WT>`. Print `worktree <WT> base <base>` once.
 
 ## The history
 
@@ -219,18 +212,11 @@ Show:
 - one line for `reverts`: the pull requests, `reverted` with `revertRate`, `fixWithin14d` with `fixRate`, and its
   `sampleNote` when it is not null
 - one line per entry of `designRunners`: the runner, the runs, `reverted` with `revertRate`, `fixWithin14d` with
-  `fixRate`, `reviewed`, `taken`, `rejected` and `missed`, and its `sampleNote` when it is not null. Nothing when the
-  list is empty
-- one line per run whose `designReview` is not null: `#<pr>`, its `taken` and `rejected`, and each `missed` entry as
-  `DR<finding> fixed by #<fixedBy>`
+  `fixRate`, and its `sampleNote` when it is not null. Nothing when the list is empty
 - one line per entry of `phases`: the phase, the runs, the median and the mean in minutes, and its `sampleNote` when it
   is not null. Nothing when the list is empty
 - the proposal and its three reasons
 - the `unread` entries of `history`, one line each as `#<pr>: <line>`, saying that no level reads them. Nothing when the list is empty
-- the entries of `impossible.entries` whose `model` differs from `impossible.signatures.<proposed level>.<runner of
-  workflow-design>`, one line each with `date`, `request`, `reason`, `check`, `missing` and `report`, under a line saying that
-  these runs stopped on other models than the proposal gives. The runner is the answered one in the `file` case and the
-  current one in the `default` case. Nothing when there is none
 - the file `.claude/annetaan-settings.md` as **Write** gives it after research, with the proposed level. `runners`,
   `express` and `decisions` hold the answers in the `file` case and the current values in the `default` case, where
   nothing is asked yet
@@ -258,7 +244,6 @@ take its new `Body:`.
 level: <level>
 runners:
   workflow-design: <agy or claude>
-  workflow-design-reviewer: <agy or claude>
   issue-planner: <agy or claude>
 express: <true or false>
 decisions: <issue, pr or ask>
@@ -274,7 +259,7 @@ They are the keys this skill does not set, such as `merge-resolver`, and the fil
 
 **With the level kept**, edit the file in place. Change only what makes `runners`, `express` and `decisions` hold the
 answers, and add a line that is missing only where its default is not the answer. The defaults are `claude` for
-`workflow-design`, `agy` for the other two roles, `express: false` and `decisions: issue`. Every other front matter line
+`workflow-design`, `agy` for `issue-planner`, `express: false` and `decisions: issue`. Every other front matter line
 stays as it is and where it is, `level`, `evaluated` and `review-by` among them. Hold the answers against the lines of
 the file, not against the `show` JSON: a file with `express: true` and `decisions: ask` shows `express` `false`, so
 moving `decisions` to `issue` with express `Off` also has to write `express: false`.
@@ -296,7 +281,7 @@ Run `mktemp -d` once. Its directory is `$TMP`. Write the body to `$TMP/pr.md`, i
 
 - **After research**: the chosen level and the proposed one, the chosen runners and the current ones when they differ,
   the chosen `express` and `decisions` and the current ones when they differ, the three reasons,
-  the groups of `history` as a table with the columns **The proposal** shows, its lines for `reverts`, `designRunners`, the runs' design reviews and `phases`, each `sampleNote` that is not null, and `since`.
+  the groups of `history` as a table with the columns **The proposal** shows, its lines for `reverts`, `designRunners` and `phases`, each `sampleNote` that is not null, and `since`.
 - **With the level kept**: one line per changed setting, one per role for the runners, with its old and its
   new value, and a line saying that the level was not evaluated and stays at `<level>`, with `evaluated` and
   `review-by` unchanged.
@@ -359,20 +344,12 @@ On `Keep it`, name `<WT>` and its branch, and say that `/annetaan:cleanup` remov
 - with the level kept, each changed setting, with its old and its new value, as the pull request body gives them, and that the level was not evaluated
 - the next step: merge the pull request, after which the next run of `workflow` or `plan-issues` reads the new settings
   from the default branch
-- the `.worktreeinclude` pull request URL, when **Sharing `.worktreeinclude`** opened or updated one. It is a second
-  pull request for the user to merge, and `/annetaan:cleanup <its number>` removes its worktree
-- after research, the entries of `impossible.entries` whose `model` differs from `impossible.signatures.<chosen level>.<chosen
-  runners.workflow-design>`, one line each with `date`, `request`, `reason`, `missing` and `report`, and that after the merge the user
-  can pick any of them to run again with `/annetaan:workflow`. Nothing when there is none. Nothing reruns on its own,
-  and no entry leaves `IMPOSSIBLE.md`
 
 ## Rules
 
-- **The worktree** has three writes of its own: the lines `create` adds to `.git/info/exclude`, the lines its answers add
-  to `<MAIN>/.worktreeinclude`, as **Files `.worktreeinclude` does not name** in `<skills>/workflow/worktree.md` says, and
-  the pull request **Sharing `.worktreeinclude`** opens or updates. In the `file` case they wait for the answers of **The
-  questions**. In the `default` case they come before them, as **The order** has it. The rules below are about
-  everything else.
+- **The worktree** has one write of its own, the lines `create` adds to `.git/info/exclude`. In the `file` case it waits
+  for the answers of **The questions**. In the `default` case it comes before them, as **The order** has it. The rules
+  below are about everything else.
 - Write the settings file only, and never in `<MAIN>`.
 - Write nothing before the answers: those of **The questions** and, after research in the `file` case, that of the level
   question in **The proposal**.

@@ -60,7 +60,8 @@ with `level=<level>` among them when the user gives one.
 
    Never pass `--discard`: after a merge nothing should be lost, and anything `loses` names is yours to judge. A
    `stop` ends with its message and a pointer to `/annetaan:cleanup`.
-5. **Report**: the merged pull request URL, the issue URL, closed by the `Closes #<n>` line the pull request carries,
+5. **Report**: the merged pull request URL, the issue URL, from workflow's `issue #<number> taken <url> mode <mode>` line,
+   closed by the `Closes #<n>` line the pull request carries,
    the URL of each decision issue workflow filed, or with `decisions` `pr` the title of each entry the pull request
    body reports under `## Run decisions`, each on a line of its own, with each figure it is missing and why, and the
    cleanup in the shape

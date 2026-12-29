@@ -14,7 +14,7 @@ import {
   type FileTouch,
 } from "../../plugins/drive-issues/scripts/pure/deps-record.ts";
 import { fingerprintOf } from "../../plugins/drive-issues/scripts/pure/file-list.ts";
-import { designComment } from "../../plugins/annetaan/scripts/pure/design-review.ts";
+import { designComment } from "../../plugins/annetaan/scripts/pure/design-comment.ts";
 import {
   callsPath,
   DASHBOARD,

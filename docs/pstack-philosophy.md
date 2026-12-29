@@ -478,7 +478,7 @@ with them. The guide advises the user to keep a suspected cause to themselves un
 
 - In pstack: `poteto-mode` (`Non-negotiables`), `in-your-own-words`, `sharpen`, `reframe`,
   `docs/guide/10-recipes-and-pitfalls.md`
-- Here: Partly. A run from an issue presents the design summary and the model decisions in its start message and goes on
+- Here: Partly. A run from an issue lists its tasks and its model decisions in its start message and goes on
   without waiting
   ([`from-issue.md`](../plugins/annetaan/skills/workflow/from-issue.md#the-open-questions-and-the-start-message)). No
   skill rewrites a prompt or teaches vocabulary.
@@ -490,8 +490,8 @@ waiting on them with a pick, the evidence and the risk, so each can be decided f
 does the same as a short subtitled video. `bro` restates the last message without jargon.
 
 - In pstack: `ketchup`, `ketchup-video`, `bro`
-- Here: Not adopted. A run from an issue ends with a report that lists its commits, the design summary, what
-  the review changed and the links to the pull request and issues
+- Here: Not adopted. A run from an issue ends with a report of the pull request, what the review changed, what is
+  left for the user and the cleanup command
   ([`from-issue.md`](../plugins/annetaan/skills/workflow/from-issue.md#report-to-the-user)). No skill writes a
   catch-up on request.
 
@@ -570,12 +570,8 @@ could enforce goes to a backlog rather than into prose.
 
 - In pstack: `reflect`, `automate-me`
 - Here: Partly. Within a run, the design session writes each task's detail against the code the tasks before it
-  left ([`roles/design.md`](../plugins/annetaan/skills/workflow/roles/design.md#detailing-a-task)). A run that stops with no
-  pull request leaves an entry in the clone's `IMPOSSIBLE.md`, kept out of git through `/IMPOSSIBLE.md` in
-  `.git/info/exclude`, with what was missing and the models it ran on, and `/annetaan:settings` lists the entries again
-  when it researches the level and the level, the runner or the models have changed
-  ([`from-issue.md`](../plugins/annetaan/skills/workflow/from-issue.md#recording-a-stop)). No skill edits another
-  skill from what a session learned.
+  left ([`roles/design.md`](../plugins/annetaan/skills/workflow/roles/design.md#detailing-a-task)). No skill
+  edits another skill from what a session learned.
 
 ### Leave a decision trail
 

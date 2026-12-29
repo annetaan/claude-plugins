@@ -1,7 +1,6 @@
 import { sampleNote } from "./samples.ts";
 import { parsePhaseLine, summarizePhases, type ClosedPhase, type PhaseSummary } from "./phases.ts";
-import type { LaterFix, PrSignal } from "./reverts.ts";
-import { readDesignReview } from "./design-review.ts";
+import type { PrSignal } from "./reverts.ts";
 import {
   DESIGN_RUNNERS,
   LEVELS,
@@ -40,15 +39,6 @@ export type MergedPr = {
   readonly labels: readonly { readonly name: string }[];
 };
 
-export type Missed = { readonly finding: number; readonly fixedBy: number };
-
-export type DesignReviewCounts = {
-  readonly taken: number;
-  readonly rejected: number;
-  readonly missed: readonly Missed[];
-  readonly unread: readonly string[];
-};
-
 export type Run = RecordFields & {
   readonly pr: number;
   readonly url: string;
@@ -56,8 +46,6 @@ export type Run = RecordFields & {
   readonly reverted: boolean;
   readonly fixWithin14d: boolean;
   readonly phases: readonly ClosedPhase[];
-  readonly issue: number | null;
-  readonly designReview: DesignReviewCounts | null;
 };
 
 export type DesignRunnerGroup = {
@@ -67,10 +55,6 @@ export type DesignRunnerGroup = {
   readonly revertRate: number | null;
   readonly fixWithin14d: number;
   readonly fixRate: number | null;
-  readonly reviewed: number;
-  readonly taken: number;
-  readonly rejected: number;
-  readonly missed: number;
   readonly sampleNote: string | null;
 };
 
@@ -124,65 +108,12 @@ type Totals = Omit<
 const bodyLines = (body: string): readonly string[] =>
   body.split("\n").map((raw) => raw.replace(/\r+$/u, ""));
 
-const CLOSES = /^Closes #([1-9][0-9]*)$/u;
-
-const closesIssue = (body: string): number | null => {
-  for (const line of bodyLines(body)) {
-    const found = CLOSES.exec(line);
-    if (found !== null) {
-      return Number(found[1]);
-    }
-  }
-  return null;
-};
-
-export const runIssues = (prs: readonly MergedPr[]): readonly number[] => [
-  ...new Set(
-    prs.flatMap((pr) => {
-      const issue = closesIssue(pr.body);
-      return issue !== null && bodyLines(pr.body).some((line) => parseRecordLine(line) !== null)
-        ? [issue]
-        : [];
-    }),
-  ),
-];
-
-const underPath = (file: string, path: string): boolean =>
-  file === path || file.startsWith(`${path.replace(/\/+$/u, "")}/`);
-
-const countDesignReview = (
-  comment: string | undefined,
-  laterFixes: readonly LaterFix[],
-): DesignReviewCounts | null => {
-  if (comment === undefined) {
-    return null;
-  }
-  const read = readDesignReview(comment);
-  if (!read.section) {
-    return null;
-  }
-  const rejected = read.answers.filter((answer) => answer.verdict === "rejected");
-  const missed = rejected.flatMap((answer) => {
-    const fix = laterFixes.find((one) =>
-      one.files.some((file) => answer.paths.some((path) => underPath(file, path))),
-    );
-    return fix === undefined ? [] : [{ finding: answer.finding, fixedBy: fix.pr }];
-  });
-  return {
-    taken: read.answers.length - rejected.length,
-    rejected: rejected.length,
-    missed,
-    unread: read.malformed,
-  };
-};
-
 const byDesignRunner = (runs: readonly Run[]): readonly DesignRunnerGroup[] =>
   DESIGN_RUNNERS.flatMap((designRunner) => {
     const mine = runs.filter((run) => run.designRunner === designRunner);
     if (mine.length === 0) {
       return [];
     }
-    const reviews = mine.flatMap((run) => (run.designReview === null ? [] : [run.designReview]));
     const reverted = mine.filter((run) => run.reverted).length;
     const fixWithin14d = mine.filter((run) => run.fixWithin14d).length;
     return [
@@ -193,10 +124,6 @@ const byDesignRunner = (runs: readonly Run[]): readonly DesignRunnerGroup[] =>
         revertRate: perRun(reverted, mine.length),
         fixWithin14d,
         fixRate: perRun(fixWithin14d, mine.length),
-        reviewed: reviews.length,
-        taken: reviews.reduce((sum, one) => sum + one.taken, 0),
-        rejected: reviews.reduce((sum, one) => sum + one.rejected, 0),
-        missed: reviews.reduce((sum, one) => sum + one.missed.length, 0),
         sampleNote: sampleNote(mine.length, "run"),
       },
     ];
@@ -205,7 +132,6 @@ const byDesignRunner = (runs: readonly Run[]): readonly DesignRunnerGroup[] =>
 export const historyGroups = (
   prs: readonly MergedPr[],
   signals: ReadonlyMap<number, PrSignal> = new Map(),
-  designComments: ReadonlyMap<number, string> = new Map(),
 ): History => {
   const runs: Run[] = [];
   const unread: Unread[] = [];
@@ -229,7 +155,6 @@ export const historyGroups = (
     }
     if (last !== null) {
       const signal = signals.get(pr.number);
-      const issue = closesIssue(pr.body);
       runs.push({
         pr: pr.number,
         url: pr.url,
@@ -238,11 +163,6 @@ export const historyGroups = (
         reverted: signal?.reverted ?? false,
         fixWithin14d: signal?.fixWithin14d ?? false,
         phases,
-        issue,
-        designReview:
-          issue === null
-            ? null
-            : countDesignReview(designComments.get(issue), signal?.laterFixes ?? []),
       });
     }
   }

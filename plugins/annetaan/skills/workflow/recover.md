@@ -2,8 +2,8 @@
 
 > This file is read by the main session that loaded the workflow skill after a context summary and on every resume (`from-run.md`). The paths it uses are the ones **Paths: `$FLOW`** in SKILL.md gives.
 
-A context summary keeps none of the run's values, and a resumed session starts with none. `flow.sh status` reads
-them back from the run's files and from git, and names the one step to run next.
+A context summary keeps none of the run's values, and a resumed session starts with none. `flow.sh status` reads them
+back and names the step to run next.
 
 ## The values
 
@@ -12,13 +12,12 @@ them back from the run's files and from git, and names the one step to run next.
    in `worktree.md`). A resume has entered it already.
 2. Run `<plugin>/scripts/flow.sh status <WT>`, and read the entry's file again: `from-issue.md` or
    `from-pr.md`.
-   - `base` and `mode` come from it, with `issue`, `decisions` and `pullRequest`, the `number` of the run's pull request and the
-     `commit` it was recorded at, or null until it is recorded, in a run from an issue, and `pr` and `head` in a run from a pull request. So do `start` and `workdir`, written out in full as `<START>` and `<WORKDIR>`.
-   - Each agent's model and effort come from `agents` and `seats`, the design, the plan and the details from `files`, the task names from `tasks`, and the progress from
-     `progress`.
-   - In a run from an issue, `designSession` comes from it. While it is null, and whenever **Design review** in
-     `from-issue.md` starts, `runners` come from `<plugin>/scripts/settings.sh show <WT>` run again, its `level` and `source` left unused,
-     because `run.json` holds them.
+   - From it come `base`, `mode`, `start` as `<START>`, `workdir` as `<WORKDIR>`, both written out in full, `agents` and
+     `seats` for each agent's model and effort, `files`, `tasks` and `progress`. A run from an issue adds `issue`,
+     `decisions` and `pullRequest`, the `number` of its pull request and the `commit` it was recorded at, null until
+     then. A run from a pull request adds `pr` and `head`.
+   - In a run from an issue, `designSession` comes from it. While it is null, `runners` come from
+     `<plugin>/scripts/settings.sh show <WT>` run again, its `level` and `source` left unused, because `run.json` holds them.
    - `next` is the step to run, and `scope` the scope it runs in, `task-<k>` or `merge`, null outside the loop. In a
      scope, `round`, `cap`, `verdict`, `open`, `seatFiles` and `evidence` are the scope's state.
 3. **Which sessions are alive**: after a context summary, each session whose handle the conversation still shows; on
@@ -26,12 +25,11 @@ them back from the run's files and from git, and names the one step to run next.
    with the line of `flow.sh prompt` (**Agents** and **The prompts** in `SKILL.md`). A turn to the design session goes
    through **Sending to the design session** in `SKILL.md`, which starts a fresh one when none is alive.
 
-A `stop` with `no-run` means the summary came before **Begin** in `SKILL.md`. Go on at **Begin**, with `level` and
-`source` from the last `level <level> (<source>)` line, `--issue` and `--mode` from the last `issue #<n> taken <url> mode <mode>` line, and
-`--decisions`, in every mode but `ask`, from `decisions` of `<plugin>/scripts/settings.sh show <WT>` run again; **The
-issue** in `from-issue.md` does not run again. From a pull request, `--mode` is `express` when the args held
-`mode=express`, and `normal` otherwise. In a run from an issue with no such line, the summary came before **The issue** finished: run
-it, then **Begin**.
+A `stop` with `no-run` means the summary came before **Begin** in `SKILL.md`. In a run from an issue with no
+`issue #<n> taken <url> mode <mode>` line, run **The issue** in `from-issue.md` first. Go on at **Begin**, with `level` and
+`source` from the last `level <level> (<source>)` line, `--issue` and `--mode` from that `issue` line, and `--decisions`, in
+every mode but `ask`, from `<plugin>/scripts/settings.sh show <WT>` run again. From a pull request, `--mode` is `express`
+when the args held `mode=express`, and `normal` otherwise.
 
 ## The step
 
@@ -43,7 +41,6 @@ entry that prints the code.
   `from-issue.md`. When `<WORKDIR>/prompts/design.md` holds `Cut: allowed`, **Whether it was cut** in `cut.md`.
   Otherwise ask the design session for `<WORKDIR>/design.md` through **Sending to the design session** in `SKILL.md`.
 - `plan-file`: ask the design session through **Sending to the design session** in `SKILL.md` for `<WORKDIR>/plan.md`, or for a plan that passes `flow.sh lint`, and for `<WORKDIR>/detail/task-1.md`, whichever `files` shows missing; then `flow.sh status <WT>` again.
-- `design-review`: **Design review** in `from-issue.md`.
 - `open-questions`: the open questions of `<WORKDIR>/design.md` that carry no `Answered:` line, then the rest of **The
   open questions and the start message** and **The branch** in `from-issue.md`.
 - `merge-task`: **The merge task** in `merge-task.md` from **The design**, with the values its caller gives:

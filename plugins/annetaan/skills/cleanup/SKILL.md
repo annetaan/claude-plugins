@@ -1,16 +1,14 @@
 ---
 name: cleanup
-description: Cleans up after a workflow run, or a settings or .worktreeinclude proposal. Takes an optional number, /annetaan:cleanup [<n>], where <n> is a pull request number. Moves the work reports into the main working tree, removes the worktree, deletes the branch locally and on origin, fast-forwards the branch that was merged into, and keeps the 100 newest work reports. Asks which target only when several are ready or one has no pull request, and asks before it discards work that nothing else holds. Use it only when the user names this skill or invokes /annetaan:cleanup, because it deletes branches and removes worktrees.
+description: Cleans up after a workflow run or a settings proposal. Takes an optional number, /annetaan:cleanup [<n>], where <n> is a pull request number. Moves the work reports into the main working tree, removes the worktree, deletes the branch locally and on origin, fast-forwards the branch that was merged into, and keeps the 100 newest work reports. Asks which target only when several are ready or one has no pull request, and asks before it discards work that nothing else holds. Use it only when the user names this skill or invokes /annetaan:cleanup, because it deletes branches and removes worktrees.
 ---
 
 # cleanup
 
 `cleanup` is no step of the workflow. It runs after the user has merged or closed the pull request that `workflow`
 opened, or after a run that stopped midway, and tidies up what the run left behind: the worktree
-`.claude/worktrees/run-<stamp>`, the review seat worktrees beside it, the run's branch, and a local base branch that is now behind origin. It also runs after
-the user has merged or closed the `.worktreeinclude` pull request that `include.sh share` opens for `workflow` or
-`settings`, and for a settings proposal whose worktree the user kept when `settings` asked. Each of the two comes from a
-`propose-<stamp>` worktree.
+`.claude/worktrees/run-<stamp>`, the review seat worktrees beside it, the run's branch, and a local base branch that is now behind origin. It also runs for
+a settings proposal, in a `propose-<stamp>` worktree, that the user kept when `settings` asked.
 
 The script `cleanup.sh` does the git work. **You write nothing to GitHub.** The merge closes the issue its pull request
 names, and the only change on origin is the branch `cleanup.sh run` deletes.

@@ -1,9 +1,9 @@
 import { hasBranch, revParse } from "../../../scripts/clone.ts";
 import { git, run } from "../../../scripts/command.ts";
 import { start } from "../../../scripts/command-line.ts";
-import { openPulls, proposalAt, proposeIn, type ProposeText } from "../../../scripts/proposals.ts";
+import { openPulls, proposalAt, proposeIn, type ProposeText } from "./proposals.ts";
 import { command, present, required, text, type Form } from "../../../scripts/pure/arguments.ts";
-import { newestProposal } from "../../../scripts/pure/proposal.ts";
+import { newestProposal } from "./pure/proposal.ts";
 import { SETTINGS_PATH } from "../../../scripts/pure/settings-file.ts";
 import { splitLines } from "../../../scripts/pure/text.ts";
 import { statusLine, stop, type Output } from "../../../scripts/status.ts";

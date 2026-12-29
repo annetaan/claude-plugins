@@ -262,7 +262,6 @@ const PUSHED: RunState = {
     details: ["/w/detail/task-1.md"],
     merge: null,
     notApproved: null,
-    designReview: "/w/design-review.md",
     log: "/w/log.md",
     decisions: null,
   },
@@ -271,6 +270,16 @@ const PUSHED: RunState = {
 
 const finishOf = (record: RunRecord, state: Partial<RunState> = {}) =>
   nextStep(record, { ...PUSHED, ...state });
+
+test("nextStep of a run with no branch asks the open questions once the design, the plan and task 1's detail are there", () => {
+  const unbranched = { branch: null, progress: [], pushed: false, review: {} };
+  const files = { ...PUSHED.files, log: null };
+  assert.equal(finishOf(DESIGNED, { ...unbranched, files }).next, "open-questions");
+  assert.equal(
+    finishOf(DESIGNED, { ...unbranched, files: { ...files, details: [] } }).next,
+    "plan-file",
+  );
+});
 
 test("nextStep of a pushed run from an issue is done only with its pull request and every decision at HEAD", () => {
   assert.deepEqual(

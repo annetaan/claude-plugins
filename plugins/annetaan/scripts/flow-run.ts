@@ -10,20 +10,11 @@ import {
 import { basename, dirname, join, normalize } from "node:path";
 import { git, run } from "./command.ts";
 import { worktreeList } from "./clone.ts";
-import { excludePaths } from "./exclude.ts";
 import { withCloneLock } from "./fetch.ts";
 import { isDirectory, isFile } from "./fs.ts";
 import { realPath } from "./worktree-paths.ts";
-import {
-  IMPOSSIBLE_FILE,
-  expandMissing,
-  modelSignature,
-  upsertImpossibleEntry,
-  type ImpossibleEntry,
-  type ImpossibleReason,
-} from "./pure/impossible.ts";
 import { firstFree, stampOf } from "./pure/reports.ts";
-import { splitLines, squeeze } from "./pure/text.ts";
+import { splitLines } from "./pure/text.ts";
 import { Failure, stop, type StatusObject } from "./status.ts";
 import { requireLiveWorktree } from "./seats.ts";
 import { stampedIn } from "./work-reports.ts";
@@ -45,13 +36,7 @@ import {
   type ClosedPhase,
   type PhaseEvent,
 } from "./pure/phases.ts";
-import {
-  openSummary,
-  planTasks,
-  recordCounts,
-  scopeState,
-  type ReviewDir,
-} from "./pure/review-file.ts";
+import { planTasks, recordCounts, scopeState, type ReviewDir } from "./pure/review-file.ts";
 import {
   nextStep,
   parseRecord,
@@ -202,7 +187,6 @@ export const runFiles = (workdir: string): RunFiles => {
     details,
     merge: present("merge.md"),
     notApproved: present("not-approved.md"),
-    designReview: present("design-review.md"),
     log: present("log.md"),
     decisions: present(DECISIONS),
   };
@@ -380,46 +364,4 @@ export const record = (wt: string): StatusObject => {
   const tail = [...phases, line].join("\n");
   writeFileSync(log, `${lines.join("\n").replace(/[\r\n]+$/u, "")}\n\n${tail}\n`);
   return { status: "ok", line, phases, diff };
-};
-
-const firstHeading = (path: string | null): string | null => {
-  const line =
-    path === null
-      ? undefined
-      : splitLines(readFileSync(path, "utf8")).find((one) => one.startsWith("# "));
-  return line === undefined ? null : squeeze(line.slice(2)) || null;
-};
-
-type Impossible = {
-  readonly reason: ImpossibleReason;
-  readonly check: string | null;
-  readonly missing: string | null;
-};
-
-export const impossible = (wt: string, given: Impossible): StatusObject => {
-  requireLiveWorktree(wt);
-  const { workdir, record: begunRecord } = currentRun(wt);
-  const runRecord = requireIssueRun(begunRecord, "impossible");
-  const main = worktreeList(wt)[0]?.path ?? wt;
-  const heading = firstHeading(runFiles(workdir).design);
-  const runner = runRecord.designSession?.runner ?? "none";
-  const entry: ImpossibleEntry = {
-    date: stampOf(new Date()).slice(0, 10),
-    request: squeeze(`#${runRecord.issue} ${heading ?? ""}`),
-    level: runRecord.level,
-    source: runRecord.source,
-    runner,
-    model: modelSignature(runRecord.level, runner),
-    reason: given.reason,
-    check: squeeze(given.check ?? "") || openSummary(workdirReview(workdir)),
-    missing: expandMissing(given.missing),
-    report: `work-reports/${basename(workdir)}`,
-  };
-  return withCloneLock(main, (): StatusObject => {
-    excludePaths(main, [`/${IMPOSSIBLE_FILE}`]);
-    const path = join(main, IMPOSSIBLE_FILE);
-    const upserted = upsertImpossibleEntry(isFile(path) ? readFileSync(path, "utf8") : "", entry);
-    writeFileSync(path, upserted.text);
-    return { status: "ok", path, action: upserted.action, entry };
-  });
 };
