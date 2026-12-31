@@ -255,6 +255,17 @@ read the issue.
 The two conditions cover who filed the issue and who marked it, not its comments. A run also reads the comments on its
 issue, whoever wrote them, so read them before you add `auto`.
 
+**Where anybody can comment, as in a public repository, lock the issue too.** Read the comments,
+[lock the conversation](https://docs.github.com/en/communities/moderating-comments-and-conversations/locking-conversations),
+look once more for a comment that came in before the lock, then add `auto`. Strangers can no longer comment on a locked
+issue. An account with write access still can, which a drive, deps and the runs need.
+
+Lock the `drive-dashboard`, `queue-dashboard` and `deps-dashboard` issues as well, once they exist: drive and deps read
+the comments there whoever wrote them.
+
+A lock covers one issue. The planned issues a run files when it cuts its issue are not locked with it, so anybody can
+comment on those until you lock them.
+
 ### deps
 
 `/drive-issues:deps` ([details](skills/deps/SKILL.md)) keeps the blocked-by relationships between the open issues

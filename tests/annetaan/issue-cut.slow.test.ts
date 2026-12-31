@@ -141,6 +141,7 @@ type Part = {
   readonly title: string;
   readonly body: string;
   readonly waitsOn: readonly string[];
+  readonly files: readonly string[];
 };
 
 const part = (id: string, ...waitsOn: readonly string[]): Part => ({
@@ -148,6 +149,7 @@ const part = (id: string, ...waitsOn: readonly string[]): Part => ({
   title: `Part ${id}`,
   body: file(`${id}.md`, good(id)),
   waitsOn,
+  files: [`- \`src/${id}.ts\`: wide`],
 });
 
 const planJson = (parts: readonly Part[]): string => JSON.stringify({ parts });
@@ -244,6 +246,40 @@ test("cut stops not-parallel on one part and on a chain, and writes nothing", ()
   assert.deepEqual(ghLog(), []);
 });
 
+test("cut stops conflicting on parts that change the same section and writes nothing, then goes on once they are joined", () => {
+  const changing = (id: string, ...files: readonly string[]): Part => ({ ...part(id), files });
+  const first = changing("PI1", "- `src/a.ts`: section readA", "- `src/b.ts`: append");
+  const second = changing("PI2", "- `src/a.ts`: section readA");
+  const third = changing("PI3", "- `src/a.ts`: section readC");
+  const joined = changing("PI1", ...first.files, ...second.files);
+  for (const parts of [
+    [first, second, third],
+    [first, second],
+  ]) {
+    setup();
+    const out = cutIssue("cut", "5", "--plan", planOf(...parts));
+    assert.deepEqual(out, {
+      status: "stop",
+      reason: "conflicting",
+      message: "parts of the plan are likely to conflict: PI1 and PI2 in src/a.ts",
+      pairs: [{ parts: ["PI1", "PI2"], files: ["src/a.ts"] }],
+    });
+    assert.deepEqual(ghLog(), []);
+  }
+  assert.equal(cutIssue("cut", "5", "--plan", planOf(joined))["reason"], "not-parallel");
+  assert.deepEqual(ghLog(), []);
+  original({
+    blockedBy: [
+      [7, "OPEN"],
+      [8, "OPEN"],
+    ],
+  });
+  assert.deepEqual(cutIssue("cut", "5", "--plan", planOf(joined, third)), {
+    status: "ok",
+    issues: [filed("PI1", 7), filed("PI3", 8)],
+  });
+});
+
 test("cut stops malformed on a plan with a cycle, an unknown id or an id twice, and lint on a bad body, and writes nothing", () => {
   setup();
   const cases: readonly (readonly [string, readonly string[]])[] = [
@@ -254,6 +290,7 @@ test("cut stops malformed on a plan with a cycle, an unknown id or an id twice, 
     [planJson([part("PI1", "PI4"), part("PI2")]), ["PI1 waits on PI4, which is not in the plan"]],
     [planJson([part("PI1"), part("PI1")]), ["PI1 is there twice"]],
     [planJson([{ ...part("PI1"), title: " " }, part("PI2")]), ["PI1 has no title"]],
+    [planJson([{ ...part("PI1"), files: [] }, part("PI2")]), ["PI1 names no file"]],
   ];
   for (const [text, lines] of cases) {
     const out = cutIssue("cut", "5", "--plan", file("plan.json", text));
@@ -263,7 +300,7 @@ test("cut stops malformed on a plan with a cycle, an unknown id or an id twice, 
     "not JSON",
     "{}",
     '{"parts":[{"id":"PI1"}]}',
-    '{"parts":[{"id":"A","title":"t","body":"b","waitsOn":[]}]}',
+    '{"parts":[{"id":"A","title":"t","body":"b","waitsOn":[],"files":["- `a.ts`: wide"]}]}',
   ]) {
     const out = cutIssue("cut", "5", "--plan", file("plan.json", text));
     assert.equal(out["reason"], "malformed", text);

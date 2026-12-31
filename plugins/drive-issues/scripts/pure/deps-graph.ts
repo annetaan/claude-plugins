@@ -1,5 +1,6 @@
 import type { DepsRecord, FileTouch, Need } from "./deps-record.ts";
-import { escapeRegExp, squeeze } from "./text.ts";
+import { touchesConflict } from "./file-list.ts";
+import { escapeRegExp } from "./text.ts";
 
 export type Edge = { readonly blocked: number; readonly by: number };
 
@@ -58,8 +59,6 @@ const byNumber = (a: number, b: number): number => a - b;
 const unique = (numbers: readonly number[]): readonly number[] =>
   [...new Set(numbers)].toSorted(byNumber);
 
-const covers = (dir: string, path: string): boolean => dir.endsWith("/") && path.startsWith(dir);
-
 const matches = (pattern: string, path: string): boolean =>
   new RegExp(`^${pattern.split("*").map(escapeRegExp).join("[^/]*")}$`, "u").test(path);
 
@@ -70,12 +69,6 @@ const unsettled = (
   files.filter(
     ({ path }) => path.endsWith("/") || !settledFiles.some((pattern) => matches(pattern, path)),
   );
-
-const touchesConflict = (x: FileTouch, y: FileTouch): boolean =>
-  (x.path === y.path || covers(x.path, y.path) || covers(y.path, x.path)) &&
-  (x.kind === "wide" ||
-    y.kind === "wide" ||
-    (x.kind === "section" && y.kind === "section" && squeeze(x.section) === squeeze(y.section)));
 
 export const conflictingFiles = (
   a: readonly FileTouch[],

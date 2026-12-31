@@ -308,7 +308,7 @@ ends without a question when the push is refused.
 
 A run that a drive of the [drive-issues](../../../drive-issues/README.md) plugin started may also hand its issue over.
 When the design session finds
-parts that can run in parallel, the planner of [plan-issues](../plan-issues/SKILL.md) cuts them into planned issues, the run files these without an approval,
+parts that can run in parallel and are unlikely to conflict, the planner of [plan-issues](../plan-issues/SKILL.md) cuts them into planned issues, the run files these without an approval,
 the issue waits for them, and the run ends with nothing to merge. The next run on the issue, once they are merged,
 builds what is left, or closes the issue with the evidence when nothing is. A run you start with
 `/annetaan:workflow` never cuts its issue.

@@ -711,6 +711,7 @@ test("issue.sh --help exits 0 and gives the output of each write, each stop and 
       "not-driven    ",
       "ask           ",
       "not-parallel  ",
+      '\n  conflicting   "pairs":[{"parts":["PI<j>","PI<k>"],"files":["<path>"...]}...]',
       "planned       ",
       'cut-before    "issues"',
       'halfway       "filed":[{"id","number","url"}...],"error"',

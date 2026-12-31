@@ -269,7 +269,14 @@ Getting it wrong: a task adds `docs/decisions/0007-cache-keys.md` to record why 
 - `risk`: the parts carry different risk, and one should reach users first.
 - `parallel`: the parts can run in parallel, each in a run of its own. Parts that each wait on the one before them cannot.
 
-**A run a drive started may have its own issue cut for `parallel` alone**: two or more parts that do not wait on each other, each of which can be merged alone.
+**A run a drive started may have its own issue cut for `parallel` alone**: two or more parts that do not wait on each other, each of which can be merged alone, and no two of the parts that do not wait on each other are likely to conflict.
+
+- **Two parts are likely to conflict** when both change the same section or function of a file, or when one changes widely a file the other one changes. Adding to the end of the same file, or changing different sections of it, is no likely conflict. A file whose conflicts the repository settles without a person, by the `merge-resolver` of `.claude/annetaan-settings.md`, does not count.
+- **Parts likely to conflict are joined into one.** They are never made to wait on each other to get past the rule. When no two parts are left that can run side by side, the issue is not cut.
+- **When it is not clear, the issue is not cut.**
+- **A wide change, such as a rewrite or a restructuring, is worth cutting out** of an issue that also holds changes that do not depend on it and stay out of its files, because it then holds back other issues for a shorter time. The reason is still `parallel`.
+
+A cut: an issue restructures the module that reads the settings, and also corrects a label in a report that neither uses that module nor shares a file with it. No cut: a rename and its callers, however many files they reach.
 
 Everything else stays one planned issue, however large. Every part carries its reason: `whole` when nothing was cut, or the reason and why. A part with no such reason is not a part.
 

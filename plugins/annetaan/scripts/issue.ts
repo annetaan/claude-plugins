@@ -22,6 +22,7 @@ import {
   STOP_COMMENT,
 } from "./pure/comment-markers.ts";
 import {
+  conflictingParts,
   cutComment,
   filedSince,
   filingOrder,
@@ -308,6 +309,11 @@ const lintedParts = (planFile: string): readonly LintedPart[] => {
   if (!runsInParallel(read.plan)) {
     stop("not-parallel", "no two parts of the plan can run in parallel");
   }
+  const pairs = conflictingParts(read.plan);
+  if (pairs.length > 0) {
+    const named = pairs.map((pair) => `${pair.parts.join(" and ")} in ${pair.files.join(", ")}`);
+    stop("conflicting", `parts of the plan are likely to conflict: ${named.join("; ")}`, { pairs });
+  }
   return parts;
 };
 
@@ -587,7 +593,8 @@ planned issues, each labelled planned and ask, a sub-issue of #<n> and blocking 
 id, and take ask off them once #<n> has all of them as sub-issues and is blocked by all of them. One
 comment on #<n>, ${CUT_COMMENT}: filing <k> of <total>, then ${CUT_COMMENT}: complete, lists them, and an
 issue that carries it is never cut again.
-<file> is {"parts":[{"id":"PI<k>","title","body":"<absolute path>","waitsOn":["PI<j>"...]}...]}`,
+<file> is {"parts":[{"id":"PI<k>","title","body":"<absolute path>","waitsOn":["PI<j>"...],
+"files":["${FILE_SHAPE}"...]}...]}, files one line per part of a file the part changes`,
       takes: { n: required(number) },
       flags: { "--plan": required(existingFile("file")) },
       run: (given) => statusLine(cutWrite(given.n, given["--plan"])),
@@ -621,7 +628,8 @@ write of take, where only the assignment stays, and halfway. Each reason, with w
   malformed     "lines": design found these lines in the ## Files section that name no file with its part. The ## Files
                 heading among them is a section that is empty or missing.
                 "lines": cut found these problems in the plan: another shape, an id twice, an empty title, an id in
-                waitsOn that is not in the plan, or parts that wait on each other
+                waitsOn that is not in the plan, a part that names no file, a line of files of another shape, or
+                parts that wait on each other
   lint          "reasons":[{"code","fix"}...] from planned-issue.sh: planned refused the body, or cut the body of
                 "part", its id
   other-repo    take was given the URL of an issue of another repository than gh repo view reads here
@@ -633,6 +641,8 @@ write of take, where only the assignment stays, and halfway. Each reason, with w
   ask           take found #<n> labelled ask and assigned to nobody, before its write, or labelled ask after it, and
                 then took the user's own assignment back off
   not-parallel  no two parts of the plan of cut can run in parallel
+  conflicting   "pairs":[{"parts":["PI<j>","PI<k>"],"files":["<path>"...]}...]: these parts of the plan of cut do not
+                wait on each other, and both change the same section of a file or one changes it widely
   planned       cut was given an issue labelled planned
   cut-before    "issues": #<n> was cut before, into these numbers
   halfway       "filed":[{"id","number","url"}...],"error": cut failed after its first write to #<n>. What was filed
@@ -642,9 +652,8 @@ write of take, where only the assignment stays, and halfway. Each reason, with w
   blocked       "issues": these open issues still block the issue nothing-left was given
 Checks, all before the first write: usage, malformed, lint, closed. take checks usage, other-repo, not-an-issue,
 closed, ask and assigned before its first write, the assignment, and assigned and ask again between that and its
-second, doing. cut checks usage, malformed, lint,
-not-parallel, not-driven, closed, planned and cut-before. nothing-left checks usage, closed, not-cut, blocked and,
-with --driven, not-driven. stopped checks usage alone and has no stop.`,
+second, doing. cut checks usage, malformed, lint, not-parallel, conflicting, not-driven, closed, planned and
+cut-before. nothing-left checks usage, closed, not-cut, blocked and, with --driven, not-driven. stopped checks usage alone and has no stop.`,
 };
 
 start(import.meta.url, FORM);
