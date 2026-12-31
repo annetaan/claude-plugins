@@ -86,9 +86,10 @@ its runs through and then ends by itself.
 
 - Never run `sudo` yourself. The user runs it in their own terminal.
 - One drive per clone and per GitHub account. `start` keeps the one that runs, in any space.
-- The drive never types into a run's session. It closes a run's tab when the run merged, when the run cut its
-  issue into planned issues, when it handed the stopped run back on its issue, or when another machine or
-  person holds the issue now or is taking it over.
+- The drive never types into a run's session. It closes a run's tab when the run's turn has ended and its issue is
+  closed, whether the run merged or a person closed the issue first, when the run cut its issue into planned issues,
+  when it handed the stopped run back on its issue, or when another machine or person holds the issue now or is taking
+  it over.
 - On GitHub the drive writes only its claims, the `drive-dashboard` issue's body and its own machine comment there, the
   `queue-dashboard` issue's body and the `**[drive]** Ready:` comments there, a stopped run's return comment and
   labels, and on an issue with two or more labels of `skills` one `**[drive]** Labels:` comment and `ask`. It writes

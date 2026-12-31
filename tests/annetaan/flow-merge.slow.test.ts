@@ -46,6 +46,10 @@ case "$1 $2" in
       cat '${fake}/pr-view-again'
       exit "$(cat '${fake}/pr-view-again-exit')"
     fi
+    if [ "$5" = state ]; then
+      cat '${fake}/pr-state'
+      exit "$(cat '${fake}/pr-state-exit')"
+    fi
     cat '${fake}/pr-view' ;;
   "pr checks")
     checks="$(cat '${fake}/checks')"
@@ -95,6 +99,11 @@ const prView = (fields: Readonly<Record<string, unknown>>): void => {
   );
 };
 
+const prStateNow = (state: string, exit = 0): void => {
+  writeFileSync(join(fake, "pr-state"), `${JSON.stringify({ state })}\n`);
+  writeFileSync(join(fake, "pr-state-exit"), String(exit));
+};
+
 const ON_PR = "on:\n  pull_request:\n  push:\n    branches: [main]\n";
 const ON_DEVELOP = "on:\n  pull_request:\n    branches: [develop]\n";
 const REQUIRED = '[{"type":"required_status_checks"}]';
@@ -109,6 +118,7 @@ const readyIn = (repo: Repo, checks: string, ...flags: readonly string[]): void 
   writeFileSync(join(fake, "ruleset"), `${repo.ruleset}\n`);
   writeFileSync(join(fake, "checks"), `${checks}\n`);
   prView({});
+  prStateNow("OPEN");
   setup();
   git(tmp, "init", "-q", "--bare", origin);
   git(main, "remote", "add", "origin", origin);
@@ -136,10 +146,15 @@ const mergingWith = (more: Readonly<Record<string, string>>, ...extra: readonly 
 
 const merging = (...extra: readonly string[]) => mergingWith({}, ...extra);
 
-const issueIs = (assignees: readonly string[], labels: readonly string[]): void => {
+const issueIs = (
+  assignees: readonly string[],
+  labels: readonly string[],
+  state: "open" | "closed" = "open",
+): void => {
   writeFileSync(
     join(fake, "issue"),
     `${JSON.stringify({
+      state,
       assignees: assignees.map((login) => ({ login })),
       labels: labels.map((name) => ({ name })),
     })}\n`,
@@ -376,6 +391,56 @@ test("merge: a run in mode driven whose issue moved stops not-driven before gh p
 test("merge: a run in mode driven whose drive still holds the issue merges", () => {
   ready("pass", ...driven);
   issueIs(["Me"], ["driving"]);
+  assert.deepEqual(merged(), { status: "ok", pr: 3, method: "merge" });
+});
+
+const ISSUE_CLOSED = {
+  status: "stop",
+  reason: "closed",
+  message: "#5 is closed, so this run merges nothing; #3 stays as it is",
+  pr: 3,
+};
+
+test("merge: a run in mode driven whose issue is closed stops closed before gh pr merge", () => {
+  for (const [assignees, labels] of [
+    [["me"], ["driving"]],
+    [["rival"], ["driving"]],
+    [[], []],
+  ] as const) {
+    ready("later", ...driven);
+    issueIs(assignees, labels, "closed");
+    assert.deepEqual(merged(), ISSUE_CLOSED, JSON.stringify([assignees, labels]));
+    assert.ok(!wrote("pr merge"), calls().join("\n"));
+    assert.ok(
+      calls().indexOf("pr checks 3 --json name,bucket,link") < calls().indexOf("api user"),
+      calls().join("\n"),
+    );
+  }
+});
+
+test("merge: a closed issue stops closed when the pull request cannot be read again", () => {
+  ready("pass", ...driven);
+  issueIs(["me"], ["driving"], "closed");
+  prStateNow("MERGED", 1);
+  assert.deepEqual(merged(), ISSUE_CLOSED);
+  assert.ok(!wrote("pr merge"), calls().join("\n"));
+});
+
+test("merge: an issue closed after a conflict stops the second try closed", () => {
+  ready("pass", ...driven);
+  issueIs(["me"], ["driving"]);
+  mergeRefused('{"mergeStateStatus":"DIRTY"}\n');
+  assert.equal(merged().reason, "conflict");
+  rmSync(join(fake, "merge-refused"));
+  issueIs(["me"], ["driving"], "closed");
+  assert.deepEqual(merged(), ISSUE_CLOSED);
+  assert.equal(calls().filter((line) => line.startsWith("pr merge")).length, 1);
+});
+
+test("merge: a run in mode driven whose pull request a person merged during the checks ends ok", () => {
+  ready("pass", ...driven);
+  issueIs(["me"], ["driving"], "closed");
+  prStateNow("MERGED");
   assert.deepEqual(merged(), { status: "ok", pr: 3, method: "merge" });
 });
 

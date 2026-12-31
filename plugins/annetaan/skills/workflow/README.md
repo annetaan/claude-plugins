@@ -38,8 +38,8 @@ answered, then start the run again. An issue already assigned to you and labelle
 anything to it. An issue your own drive of the [drive-issues](../../../drive-issues/README.md) plugin runs gets `doing`
 too, and the drive then ends its own run on it. Take such an issue over with `/annetaan:workflow`, not with `/annetaan:ex-workflow`: an express run on an
 issue that is assigned to you alone and labelled `driving`, not `doing`, counts as the run the drive started. That run
-writes no label and no assignee, and merges nothing once the drive no longer holds the issue. An express run on any other
-issue is yours, and labels it `doing`. The run's pull request is assigned to you.
+writes no label and no assignee, and merges nothing once the issue is closed or the drive no longer holds it. An express
+run on any other issue is yours, and labels it `doing`. The run's pull request is assigned to you.
 
 The design is drawn as if the request had always been required and moves existing code, contracts included, where
 that gives the better shape, and the design on the issue says what moves.

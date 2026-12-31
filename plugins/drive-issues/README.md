@@ -109,21 +109,22 @@ the first one again: that run builds what is left, or closes the issue when noth
 
 Between reports a script runs the ticks itself, and the drive speaks only when something changed: a run started, closed
 or was handed back, the report says something new, a run's turn ended, or the time a hold for usage ends came. A run
-that ends its turn after its issue closed has merged and cleaned up, unless the issue is assigned to another account by
-then: the drive closes its tab. A run that cut its issue ends with the issue open: the drive takes your account and
-`driving` off it, closes the tab and writes nothing else on it. Any other run that asks a question, stops on an error,
-ends with its issue open, or whose Claude Code exits is handed back to you on its issue. When the issue is still yours,
-the drive posts one `**[drive]**` comment there with which kind of stop it was, such as a question, a permission prompt
-or the usage limit, the open pull requests, a link to the run's own `**[stopped]**` comment, and the `claude --resume`
-command that opens its session. In that comment the run says what it needs from you: the questions nobody answered, the
-review findings left open, or why it stopped with no pull request. A run that stops in another way, such as on an API
-error, posts none. Nothing on its screen is copied. Then it adds `ask`, takes your account and `driving` off the issue
-and closes the tab, leaving draft pull requests and branches as they are. Answer on the issue and remove `ask` to give
-it back to the drives. You can also resume the run in its session or a new one. It then merges nothing by itself,
-because its drive no longer holds the issue: the pull request stays open, and you merge it. When nothing can start, the
-drive prints a digest: the pull requests merged in the last 24 hours and what waits on you, then goes on ticking. It
-says that nothing waits on you only when no issue holds back others that way either, and none lacks `auto` or is kept
-out for its author.
+that ends its turn after its issue closed is over, unless the issue is assigned to another account by then: the drive
+closes its tab. It has merged and cleaned up, or, when a person closed the issue before the merge, it merged nothing and
+its pull request stays open for you to merge or close. A run that cut its issue ends with the issue open: the drive
+takes your account and `driving` off it, closes the tab and writes nothing else on it. Any other run that asks a
+question, stops on an error, ends with its issue open, or whose Claude Code exits is handed back to you on its issue.
+When the issue is still yours, the drive posts one `**[drive]**` comment there with which kind of stop it was, such as a
+question, a permission prompt or the usage limit, the open pull requests, a link to the run's own `**[stopped]**`
+comment, and the `claude --resume` command that opens its session. In that comment the run says what it needs from you:
+the questions nobody answered, the review findings left open, or why it stopped with no pull request. A run that stops
+in another way, such as on an API error, posts none. Nothing on its screen is copied. Then it adds `ask`, takes your
+account and `driving` off the issue and closes the tab, leaving draft pull requests and branches as they are. Answer on
+the issue and remove `ask` to give it back to the drives. You can also resume the run in its session or a new one. It
+then merges nothing by itself, because its drive no longer holds the issue: the pull request stays open, and you merge
+it. When nothing can start, the drive prints a digest: the pull requests merged in the last 24 hours and what waits on
+you, then goes on ticking. It says that nothing waits on you only when no issue holds back others that way either, and
+none lacks `auto` or is kept out for its author.
 
 To end the drive, run `/drive-issues:drive stop` in any Claude Code session of the clone. From then on it starts neither a
 run nor deps. It sees its runs through, closing, handing back and cleaning up as always, and ends by itself once none
@@ -414,8 +415,8 @@ meet on GitHub alone:
   `doing`.
 - **The issue is held by the assignee and `driving`.** The drive sets both before the run starts, and takes both off
   when it gives the issue back. A run of the drive reads the issue once more right before each try of the merge, and
-  merges nothing unless its login still holds the issue alone. A run that went on as a person's is no longer the
-  drive's: the drive ends it, and this read asks nothing of it.
+  merges nothing unless the issue is open and its login still holds it alone. A run that went on as a person's is no
+  longer the drive's: the drive ends it, and this read asks nothing of it.
 - **A pull request may come into conflict at any time before its merge.** The run settles the conflict or stops. How it
   settles one, and how often it tries, is the skill's own. After a conflict it reads the issue again before it merges.
 - **`auto` is a person's consent.** The drive starts only the issues [it lets in](#the-label-auto). A run never adds
@@ -566,18 +567,18 @@ issue again at a later tick. A machine that stops in the middle of a takeover le
 machine's next tick, which clears the line, the machine it named does not run the issue, nobody runs it while it is
 assigned to nobody, and a third drive may still take it over. Delete its comment when the machine is gone for good.
 
-So two machines may run one issue for a short time, from the moment the silent one wakes to its first tick. The
-assignee decides which of them goes on. Each run reads its issue once more right before it merges, and merges nothing
-when the drive that started it no longer holds the issue. GitHub has no conditional merge, so an issue that moves in
-the moment between that read and the merge is still merged. From the tick after it closed the tab, the machine that
-lost the issue cleans up after its run. The run's pull requests are the unmerged ones that your account opened from this
-repository after the run started and that close the issue. The machine closes each one, deletes its branch and removes
-the worktree that has the branch checked out, with its uncommitted files and its work report. It deletes a branch, on
-origin or in the clone, only while its tip is the last commit of the pull request, and never the default branch. A
-branch that a worktree still uses, such as one stopped in the middle of a rebase, stays in the clone. Every
-other worktree that changed after the run started may belong to another run: the drive only names it in its report, and
-you decide what to do with it. That is all that happens to a run that opened no pull request. When a person took the
-issue, everything stays. What the machine could not finish it tries again at every tick, also after a restart.
+So two machines may run one issue for a short time, from the moment the silent one wakes to its first tick. The assignee
+decides which of them goes on. Each run reads its issue once more right before it merges, and merges nothing when the
+issue is closed or the drive that started it no longer holds it. GitHub has no conditional merge, so an issue that is
+closed or moves in the moment between that read and the merge is still merged. From the tick after it closed the tab,
+the machine that lost the issue cleans up after its run. The run's pull requests are the unmerged ones that your account
+opened from this repository after the run started and that close the issue. The machine closes each one, deletes its
+branch and removes the worktree that has the branch checked out, with its uncommitted files and its work report. It
+deletes a branch, on origin or in the clone, only while its tip is the last commit of the pull request, and never the
+default branch. A branch that a worktree still uses, such as one stopped in the middle of a rebase, stays in the clone.
+Every other worktree that changed after the run started may belong to another run: the drive only names it in its
+report, and you decide what to do with it. That is all that happens to a run that opened no pull request. When a person
+took the issue, everything stays. What the machine could not finish it tries again at every tick, also after a restart.
 
 A drive that gives an issue back, for a stopped run, a closed tab, labels that name several skills or a skill its machine
 lacks, announces that first too, as `Giving back: #<n>` in
