@@ -473,22 +473,24 @@ section counts as none.
 
 ## Using it with annetaan
 
-[`/annetaan:ex-workflow`](../annetaan/README.md#ex-workflow) of the annetaan plugin does all that
-[a skill must do for the drive to run it](#what-a-skill-must-do-for-the-drive-to-run-it). To have the drive run it, add
-this entry to `skills` in [the settings file](#the-settings-file), and leave out `default: true` when another entry
-has it:
+[`/annetaan:workflow`](../annetaan/README.md#workflow) of the annetaan plugin, run with its option
+[`auto`](../annetaan/README.md#the-option-auto), does all that
+[a skill must do for the drive to run it](#what-a-skill-must-do-for-the-drive-to-run-it). The option is not the label
+`auto`, which marks an issue. To have the drive run it, add this entry to `skills` in
+[the settings file](#the-settings-file), and leave out `default: true` when another entry has it:
 
 ```yaml
 skills:
-  - label: ex-workflow
-    skill: annetaan:ex-workflow
+  - label: workflow
+    skill: annetaan:workflow
+    args: auto
     for: A change to the code that a pull request can carry
     default: true
 ```
 
-**Before the first run**, set `express: true` and `decisions: issue`, the default, or `decisions: pr` in
+**Before the first run**, set `auto: true` and `decisions: issue`, the default, or `decisions: pr` in
 `.claude/annetaan-settings.md` ([its settings file](../annetaan/README.md#the-settings-file)). The drive reads neither:
-without `express: true`, or with `decisions: ask`, it still starts runs, each run stops at once, and its issue comes
+without `auto: true`, or with `decisions: ask`, it still starts runs, each run stops at once, and its issue comes
 back to you with `ask`.
 
 **A run posts the files of its design** on its issue, in the shape the section above gives, so that the drive compares
@@ -499,8 +501,8 @@ question on the cut that cannot be taken back comes to you before anything is fi
 issue comes back to you with `ask` and a comment that says how to keep what was filed and how to drop it. A later run
 that finds nothing left to build closes the issue with the evidence.
 
-**To take an issue a drive runs**, start `/annetaan:workflow` on it: it assigns you and adds `doing`. Do not start
-`/annetaan:ex-workflow` on it, which would count as the drive's own run while the issue carries `driving` and no
+**To take an issue a drive runs**, start `/annetaan:workflow` on it without `auto`: it assigns you and adds `doing`. Do not put
+`auto` in front of it, which would count as the drive's own run while the issue carries `driving` and no
 `doing`. [`/annetaan:cleanup`](../annetaan/README.md#cleanup) removes the worktree and the branch that the drive's run
 left, but not while the run's pull request is open.
 

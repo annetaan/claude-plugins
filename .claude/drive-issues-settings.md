@@ -1,8 +1,9 @@
 ---
 settled-files: [plugins/*/.claude-plugin/plugin.json]
 skills:
-  - label: ex-workflow
-    skill: annetaan:ex-workflow
+  - label: workflow
+    skill: annetaan:workflow
+    args: auto
     for: every change to this repository
     default: true
 ---

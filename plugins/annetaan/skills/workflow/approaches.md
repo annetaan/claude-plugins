@@ -9,7 +9,7 @@ Everything the comparison leaves stands in `<WORKDIR>/approaches/`, and a file w
 ## The loop
 
 ```bash
-<plugin>/scripts/flow.sh approaches <WT>
+$FLOW/scripts/flow.sh approaches <WT>
 ```
 
 It prints `step` and `prompts`. Take the step below, then run it again, until **Settle** is done.
@@ -48,7 +48,7 @@ Make the calls of every entry of `prompts` **in one message**, so that they run 
 
 ## Settle
 
-Send the design session `Take **Settling** in your role file.` In an express run, add the line `Express: this run asks the user only a question that cannot be taken back.`, and in mode `ask` the line `Decisions: ask.`, because a fresh session has not read them.
+Send the design session `Take **Settling** in your role file.` In an auto run, add the line `Auto: this run asks the user only a question that cannot be taken back.`, and in mode `ask` the line `Decisions: ask.`, because a fresh session has not read them.
 
 - **A report with `Deepen: <ids>`**: back to **The loop**.
 - **Any other report**: `<WORKDIR>/design.md`, `<WORKDIR>/plan.md` and `<WORKDIR>/detail/task-1.md` are written. The comparison is over. Go on at "When the design comes back" of **Design** in `from-issue.md`.

@@ -1,6 +1,6 @@
 # The work report and the pull request
 
-> `<plugin>` in this file is the plugin's directory, as the `SKILL.md` that reads this file declares it.
+> The paths this file uses are the ones **Paths: `$FLOW`** in SKILL.md gives.
 
 ## The work report
 
@@ -9,7 +9,7 @@
 First write the request:
 
 ```bash
-<plugin>/scripts/flow.sh prompt <WT> report
+$FLOW/scripts/flow.sh prompt <WT> report
 ```
 
 `SendMessage` its line to the live implementation session. When no session is left, start
@@ -18,7 +18,7 @@ First write the request:
 Then write the diff, the head, `## Approaches`, the `Phase:` lines and the `Level:` line:
 
 ```bash
-<plugin>/scripts/flow.sh record <WT>
+$FLOW/scripts/flow.sh record <WT>
 ```
 
 It reads the `run.json` that `flow.sh begin` wrote. It drops the diff next to `log.md` as `<WORKDIR>/changes.diff`, `git diff origin/<base>...HEAD`, so the report and the review files can be read against it: the three dots take the diff from where the branch meets `origin/<base>`, which is what the pull request shows. It writes the head at the top of `log.md`, in place of any head already there: `Closes #<issue>`, the issue **The issue** in `from-issue.md` filed or took. In a run from an issue it copies `## Approaches` of `<WORKDIR>/design.md` in after the report, in place of one already there, so that a reviewer sees the comparison or the `No fork:` line. It closes the `finish` phase in `run.json`, then appends one `Phase: <name> <start>..<end>` line per closed phase of `run.json` and one `Level:` line, with what `begin` stored, the runner `design-session` stored last (`none` without one) and the review counts, to the end, in place of any such lines already there, so the pull request body carries them all. On a `stop` with `no-approaches`, ask the design session for the section through **Sending to the design session** in `SKILL.md`, and run `flow.sh record` once more. Any other `stop` (`no-log`, `no-review`), or a second `no-approaches`, is a failed step of the finish: quote `message` and go to the entry's ending, as for a failed push.
@@ -89,7 +89,7 @@ When the push fails, quote the error and go to the entry's ending, as the entry'
 After `gh pr create`, whatever its exit code, because a failed upload still creates the pull request, or after the `gh pr edit` of an earlier one, look it up and record its number and `HEAD`:
 
 ```bash
-<plugin>/scripts/flow.sh pull-request <WT>
+$FLOW/scripts/flow.sh pull-request <WT>
 ```
 
 - **`ok`**: `number` is `<m>`. When `gh pr create` exited non-zero, take the reattach step above. Then go to **The decisions**, and carry `url` into the entry's ending.
@@ -105,7 +105,7 @@ Seat a of the review is still alive, at every level, and this is its last turn o
 1. **Ask seat a.** Write its prompt:
 
    ```bash
-   <plugin>/scripts/flow.sh prompt <WT> decisions
+   $FLOW/scripts/flow.sh prompt <WT> decisions
    ```
 
    `SendMessage` its line to seat a. When no seat a is left, start `annetaan:workflow-reviewer`, as seat a, with the line (**The prompts** in `SKILL.md`). When the seat returns and `<WORKDIR>/decisions.md` does not exist, send the same line once more.
@@ -114,9 +114,11 @@ Seat a of the review is still alive, at every level, and this is its last turn o
 2. **Deliver them.** Give this Bash call a `timeout` of 600000, the longest there is, because it draws the figures and uploads them.
 
    ```bash
-   <plugin>/scripts/flow.sh decisions <WT> <m>
+   $FLOW/scripts/flow.sh decisions <WT> <m>
    ```
 
    - **`ok`**: keep `filed` under `issue`, or `reported`, the entries the body now carries, under `pr`, for the entry's ending. Each holds `missing`, the figures its text stands without, each with its `figure` and `why`. **A missing figure is no failed step**: the decision is filed, and nothing is run again for it. An empty `filed` or `reported` means the run made no decision to report.
    - **`malformed`**: `SendMessage` the seat one line that forwards `message` and names `<WORKDIR>/decisions.md`, and run step 2 once more when it reports. With no seat a left, take step 1 again instead, then step 2: this delivery has filed nothing yet, because the lint runs before any `gh` call.
    - **`malformed` a second time, `no-decisions`, `gh` or `no-run`**: keep `message` for the entry's ending, and go on.
+
+Whatever step 2 printed, an auto run goes on to `auto.md`, and any other run to the entry's ending.

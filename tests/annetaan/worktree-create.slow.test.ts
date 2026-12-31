@@ -204,7 +204,7 @@ const SETTINGS = ".claude/annetaan-settings.md";
 const RAN = "resolver-ran";
 
 const settingsWith = (resolver: string): string =>
-  `---\nlevel: standard\nexpress: true\n${resolver}evaluated: 2026-12-07\nreview-by: 2099-01-01\n---\n`;
+  `---\nlevel: standard\nauto: true\n${resolver}evaluated: 2026-12-07\nreview-by: 2099-01-01\n---\n`;
 
 const SETTLES = `#!/usr/bin/env bash
 for file in "$@"; do
@@ -393,7 +393,7 @@ test("sync prints conflict and never runs the merge-resolver when the settings f
   assert.equal(existsSync(join(run.worktree, RAN)), false);
 });
 
-const flowSh = join(import.meta.dirname, "../../plugins/annetaan/scripts/flow.sh");
+const flowSh = join(import.meta.dirname, "../../plugins/annetaan/skills/workflow/scripts/flow.sh");
 
 const flowIn = (root: string, ...args: readonly string[]) => {
   const result = spawnSync("bash", [flowSh, ...args], { cwd: root, env, encoding: "utf8" });

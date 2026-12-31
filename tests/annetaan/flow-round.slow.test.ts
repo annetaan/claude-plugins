@@ -31,7 +31,7 @@ import {
 import {
   JUDGEMENT_FIXES,
   type JudgementWhy,
-} from "../../plugins/annetaan/scripts/pure/round-file.ts";
+} from "../../plugins/annetaan/skills/workflow/scripts/pure/round-file.ts";
 
 const draftFinding = (id: string, seat: string, title: string, shown = "exit 1"): string =>
   `### ${id} ${title}\n\nFound by: ${seat}\nCommand: ${CMD}\nPrinted: ${shown}`;

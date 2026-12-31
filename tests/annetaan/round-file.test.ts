@@ -9,7 +9,7 @@ import {
   roundText,
   type Judgement,
   type JudgementFault,
-} from "../../plugins/annetaan/scripts/pure/round-file.ts";
+} from "../../plugins/annetaan/skills/workflow/scripts/pure/round-file.ts";
 
 const draftText = [
   "# task-1, round 2, draft",

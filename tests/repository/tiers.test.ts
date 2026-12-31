@@ -153,7 +153,7 @@ test("touchedBy gives race for the lock, clock, fetch and worktree scripts of ev
     assert.deepEqual(touchedByOne(path), { ...NONE, race: true }, path);
   }
   for (const path of [
-    "plugins/annetaan/scripts/flow.ts",
+    "plugins/annetaan/skills/workflow/scripts/flow.ts",
     "plugins/drive-issues/scripts/pure/worktree-list.ts",
   ]) {
     assert.deepEqual(touchedByOne(path), NONE, path);

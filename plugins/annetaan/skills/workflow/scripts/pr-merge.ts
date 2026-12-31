@@ -1,8 +1,8 @@
-import { pause } from "./clock.ts";
-import { run } from "./command.ts";
-import { fetchBranch } from "./fetch.ts";
-import { heldAlone } from "./pure/held-alone.ts";
-import { field, isObject, parseJson, type JsonObject } from "./pure/json.ts";
+import { pause } from "../../../scripts/clock.ts";
+import { run } from "../../../scripts/command.ts";
+import { fetchBranch } from "../../../scripts/fetch.ts";
+import { heldAlone } from "../../../scripts/pure/held-alone.ts";
+import { field, isObject, parseJson, type JsonObject } from "../../../scripts/pure/json.ts";
 import {
   checkList,
   mergeRules,
@@ -12,10 +12,10 @@ import {
   type MergeRules,
   type Verdict,
 } from "./pure/pr-checks.ts";
-import { splitLines } from "./pure/text.ts";
+import { splitLines } from "../../../scripts/pure/text.ts";
 import { ceilingSeconds, jobTimeouts, type JobTimeout } from "./pure/workflow-timeouts.ts";
 import { triggers } from "./pure/workflow-triggers.ts";
-import { Failure, stop } from "./status.ts";
+import { Failure, stop } from "../../../scripts/status.ts";
 
 const repoView = (where: string): JsonObject => {
   const result = run(

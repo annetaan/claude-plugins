@@ -170,14 +170,14 @@ git(work, "push", "-q", "origin", "main");
 
 const SETTINGS_FILE = ".claude/drive-issues-settings.md";
 
-const EX_WORKFLOW_ENTRY = `skills:
-  - label: ex-workflow
-    skill: annetaan:ex-workflow
+const WORKFLOW_ENTRY = `skills:
+  - label: workflow
+    skill: annetaan:workflow
     for: every change
     default: true
 `;
 
-const DEFAULT_SETTINGS = `---\n${EX_WORKFLOW_ENTRY}---\n`;
+const DEFAULT_SETTINGS = `---\n${WORKFLOW_ENTRY}---\n`;
 
 const committed = (path: string, text: string | null, message: string): void => {
   if (text === null) {
@@ -209,7 +209,7 @@ const OWN_SKILL_MAP = `skills:
     default: true
 `;
 
-const ANNETAAN = { annetaan: skillPlugin("annetaan", ["ex-workflow"]) };
+const ANNETAAN = { annetaan: skillPlugin("annetaan", ["workflow"]) };
 
 committed(SETTINGS_FILE, DEFAULT_SETTINGS, "default settings");
 
@@ -224,7 +224,7 @@ const withFile = (path: string, text: string | null, body: () => void): void => 
 };
 
 const withSettings = (lines: string, body: () => void): void => {
-  const skills = /^skills:/mu.test(lines) ? "" : EX_WORKFLOW_ENTRY;
+  const skills = /^skills:/mu.test(lines) ? "" : WORKFLOW_ENTRY;
   withFile(SETTINGS_FILE, `---\n${lines}${skills}---\n`, body);
 };
 
@@ -299,7 +299,7 @@ const child = (
   live: boolean,
   status: string | null,
   statusMs = 1000,
-  prompt = issue === null ? "/drive-issues:deps" : `/annetaan:ex-workflow https://x/${issue}`,
+  prompt = issue === null ? "/drive-issues:deps" : `/annetaan:workflow https://x/${issue}`,
 ): Terminal => ({
   address,
   agent: live ? "claude-code" : null,
@@ -314,7 +314,7 @@ const child = (
       ? {}
       : {
           "drive-issues.issue": String(issue),
-          "drive-issues.skill": "annetaan:ex-workflow",
+          "drive-issues.skill": "annetaan:workflow",
         }),
     "herdr.space": "s1",
   },
@@ -501,7 +501,7 @@ const reportOf = (out: Json): string => {
 };
 
 const KINDS: Readonly<Record<string, string>> = {
-  "ex-workflow": "run",
+  workflow: "run",
   deps: "deps",
 };
 
@@ -602,11 +602,11 @@ test("childRun passes the drive's PATH to claude", () => {
         kind: "run",
         issue: 5,
         url: "https://github.com/o/r/issues/5",
-        skill: "annetaan:ex-workflow",
+        skill: "annetaan:workflow",
         args: "",
       },
       "proj: #5",
-      "/annetaan:ex-workflow https://github.com/o/r/issues/5",
+      "/annetaan:workflow https://github.com/o/r/issues/5",
     ],
   ];
   for (const [start, name, prompt] of cases) {
@@ -630,7 +630,7 @@ test("childRun gives claude its session id", () => {
     kind: "run",
     issue: 5,
     url: issueUrl(5),
-    skill: "annetaan:ex-workflow",
+    skill: "annetaan:workflow",
     args: "",
   };
   const argv = childRun("/w", SPACE, start, "/a:/b", SESSION);
@@ -777,8 +777,8 @@ const tickStarts = (): void => {
 
 test("start and a tick go on whatever .claude/annetaan-settings.md says", () => {
   for (const lines of [
-    "express: false\nexclude-labels: [idea]\n",
-    "level: huge\nexpress: maybe\nskills: x\n",
+    "notes: false\nexclude-labels: [idea]\n",
+    "level: huge\nnotes: maybe\nskills: x\n",
   ]) {
     withFile(".claude/annetaan-settings.md", `---\n${lines}---\n`, () => {
       startOpens();
@@ -1378,14 +1378,14 @@ test("a tick after deps claims and starts runs that end with the drive, with the
       kind: "run",
       issue: 5,
       url: "https://github.com/o/r/issues/5",
-      skill: "annetaan:ex-workflow",
+      skill: "annetaan:workflow",
       args: "",
     }),
     runArgs({
       kind: "run",
       issue: 6,
       url: "https://github.com/o/r/issues/6",
-      skill: "annetaan:ex-workflow",
+      skill: "annetaan:workflow",
       args: "",
     }),
   ]);
@@ -1401,7 +1401,7 @@ test("a tick after deps claims and starts runs that end with the drive, with the
     SESSION,
     "--",
   ]);
-  assert.equal(runs[0]?.at(-1), "/annetaan:ex-workflow https://github.com/o/r/issues/5");
+  assert.equal(runs[0]?.at(-1), "/annetaan:workflow https://github.com/o/r/issues/5");
   assert.deepEqual(hcCalls(got.calls, "kill"), [["kill", "--json", "t2"]]);
   assert.deepEqual(hcCalls(got.calls, "rm"), [["rm", "--json", "t2"]]);
   const issues = fakeState().issues;
@@ -1425,7 +1425,7 @@ test("a tick kills and removes a finished run", () => {
   assert.deepEqual(eventsOf(got.out).started, ["run 6"]);
   assert.match(
     reportOf(got.out),
-    /^- Started \/annetaan:ex-workflow on https:\/\/github\.com\/o\/r\/issues\/6 as "proj: #6" in the Claude app\.$/mu,
+    /^- Started \/annetaan:workflow on https:\/\/github\.com\/o\/r\/issues\/6 as "proj: #6" in the Claude app\.$/mu,
   );
 });
 
@@ -1467,7 +1467,7 @@ test("a tick releases a run tab closed by hand with one edit that takes the logi
   assert.doesNotMatch(ownComment(), /^Giving back: /mu);
   assert.equal(heartbeatOf(ME)?.id, 1);
 });
-test("a tick starts ex-workflow on a planned issue, labels it driving and never reads its body", () => {
+test("a tick starts workflow on a planned issue, labels it driving and never reads its body", () => {
   setup({
     terminals: [drive(), child("t2", "deps", null, true, "done")],
     issues: judged([plain(7, { labels: ["planned"] })]),
@@ -1475,9 +1475,9 @@ test("a tick starts ex-workflow on a planned issue, labels it driving and never 
   });
   const got = serveAsked();
   assert.deepEqual(hcCalls(got.calls, "run"), [
-    runArgs({ kind: "run", issue: 7, url: issueUrl(7), skill: "annetaan:ex-workflow", args: "" }),
+    runArgs({ kind: "run", issue: 7, url: issueUrl(7), skill: "annetaan:workflow", args: "" }),
   ]);
-  assert.equal(hcCalls(got.calls, "run")[0]?.at(-1), `/annetaan:ex-workflow ${issueUrl(7)}`);
+  assert.equal(hcCalls(got.calls, "run")[0]?.at(-1), `/annetaan:workflow ${issueUrl(7)}`);
   assert.deepEqual([issueNow(7)?.assignees, issueNow(7)?.labels], [[ME], ["planned", "driving"]]);
   assert.ok(!ghLines(got.calls).some((line) => /updatedAt body/u.test(line)));
 });
@@ -1565,7 +1565,7 @@ test("a tick starts an issue that shares only a file settled-files settles with 
         kind: "run",
         issue: 6,
         url: "https://github.com/o/r/issues/6",
-        skill: "annetaan:ex-workflow",
+        skill: "annetaan:workflow",
         args: "",
       }),
     ]);
@@ -1899,7 +1899,7 @@ test("the first tick of a drive terminal names the dashboard, the next tick does
   assert.equal(got.out["status"], "going");
   assert.equal(
     reportOf(got.out),
-    "- /annetaan:ex-workflow on https://github.com/o/r/issues/6 finished, and its tab is closed.",
+    "- /annetaan:workflow on https://github.com/o/r/issues/6 finished, and its tab is closed.",
   );
 });
 
@@ -2379,7 +2379,7 @@ test("a tick claims before opening a tab, ends the claim with driving, and opens
       kind: "run",
       issue: 6,
       url: "https://github.com/o/r/issues/6",
-      skill: "annetaan:ex-workflow",
+      skill: "annetaan:workflow",
       args: "",
     }),
   ]);
@@ -2428,7 +2428,7 @@ test("a tick takes over an issue of a stale heartbeat by removing the dead assig
       kind: "run",
       issue: 5,
       url: "https://github.com/o/r/issues/5",
-      skill: "annetaan:ex-workflow",
+      skill: "annetaan:workflow",
       args: "",
     }),
   ]);
@@ -2517,7 +2517,7 @@ test("a tick leaves an own orphan waiting in a held tick and starts it in the ne
       kind: "run",
       issue: 5,
       url: "https://github.com/o/r/issues/5",
-      skill: "annetaan:ex-workflow",
+      skill: "annetaan:workflow",
       args: "",
     }),
   ]);
@@ -2614,7 +2614,7 @@ test("a return comment holds nothing of the terminal", () => {
       ...child("t3", "run", 5, status !== null, null),
       status: status === null ? null : { ...status, msg: seen },
       screen: `\u001b[1m${seen}\u001b[0m\n`,
-      argv: ["claude", "--session-id", SESSION, "--", "/annetaan:ex-workflow https://x/5"],
+      argv: ["claude", "--session-id", SESSION, "--", "/annetaan:workflow https://x/5"],
     });
     assert.deepEqual(body.split("\n\n").slice(0, 3), [
       "**[drive]** Returned: the run stopped.",
@@ -3782,7 +3782,7 @@ test("a stop failing tells the run its last tick started", () => {
   });
   const got = serveAsked();
   assert.equal(got.out["reason"], "failing");
-  assert.match(String(got.out["message"]), /^- Started \/annetaan:ex-workflow on \S+\/5 as /mu);
+  assert.match(String(got.out["message"]), /^- Started \/annetaan:workflow on \S+\/5 as /mu);
 });
 
 test("a tick told while ticks fail says since when, the first error and when the drive stops, and the next good tick is told in full with the dashboard", () => {
@@ -3930,8 +3930,7 @@ test("a tick that fails after it started a run tells the start, and the next tic
     status: "failing",
     report: [5, 6]
       .map(
-        (n) =>
-          `- Started /annetaan:ex-workflow on ${issueUrl(n)} as "proj: #${n}" in the Claude app.`,
+        (n) => `- Started /annetaan:workflow on ${issueUrl(n)} as "proj: #${n}" in the Claude app.`,
       )
       .join("\n"),
   });
@@ -6399,6 +6398,19 @@ test("a run starts its skill with the args of its entry, as one argument, and th
   });
 });
 
+test("a tick starts annetaan:workflow with the args auto of its entry", () => {
+  const withAuto = WORKFLOW_ENTRY.replace(
+    "    skill: annetaan:workflow\n",
+    "    skill: annetaan:workflow\n    args: auto\n",
+  );
+  withSettings(withAuto, () => {
+    afterDeps({ issues: judged([plain(5)]) });
+    assert.deepEqual(promptsIn(serveAsked().calls), [
+      "/annetaan:workflow auto https://github.com/o/r/issues/5",
+    ]);
+  });
+});
+
 test("an issue with two registered labels comes back with ask and one comment", () => {
   withSettings(ACME_MAP, () => {
     afterDeps({
@@ -6695,7 +6707,7 @@ test("deps starts for an issue without a registered label, and the mapped skill 
 
 test("a run an older version opened goes on under a new map and closes as the run", () => {
   const { "drive-issues.skill": skill, ...labels } = child("t3", "run", 5, true, null).labels;
-  assert.equal(skill, "annetaan:ex-workflow");
+  assert.equal(skill, "annetaan:workflow");
   withSettings(ACME_MAP, () => {
     setup({
       terminals: [drive(), { ...child("t3", "run", 5, true, "working"), labels }],

@@ -49,7 +49,7 @@ worktree of its own.
 `plan-issues` is for work that is more than one pull request. It cuts the work into planned issues, each an
 issue labelled `planned` and blocked by the issues it waits on. It writes no code. From there a planned issue is carried like
 any other: `/annetaan:workflow #<issue>` carries it in one run and one pull request, one commit per task, the merge closes
-the issue, and `/annetaan:cleanup` tidies up after the run. In a repository that turned express mode on, `ex-workflow`
+the issue, and `/annetaan:cleanup` tidies up after the run. In a repository that turned [`auto`](#the-option-auto) on, `/annetaan:workflow auto #<issue>`
 or a drive of the [drive-issues](../drive-issues/README.md) plugin runs it without you, once you put the label
 [`auto`](../drive-issues/README.md#the-label-auto) on it. A run that a drive started may also cut its
 issue into planned issues that run in parallel.
@@ -58,13 +58,13 @@ issue into planned issues that run in parallel.
 
 Which skill to start with:
 
-- A change a reviewer can judge as one pull request: `/annetaan:workflow`, or `/annetaan:ex-workflow` to have it
-  merged once its checks pass, in a repository that turned [express mode](#ex-workflow) on.
+- A change a reviewer can judge as one pull request: `/annetaan:workflow`, or `/annetaan:workflow auto` to have it
+  merged once its checks pass, in a repository that turned [`auto`](#the-option-auto) on.
 - Anything that needs several pull requests, usually one initiative from your roadmap file ([Task, planned issue, initiative](#task-planned-issue-initiative)): `/annetaan:plan-issues`,
-  then `/annetaan:workflow #<issue>` per planned issue, or `/annetaan:ex-workflow #<issue>`.
+  then `/annetaan:workflow #<issue>` per planned issue, or `/annetaan:workflow auto #<issue>`.
 - The open issues you marked with the label [`auto`](../drive-issues/README.md#the-label-auto), run without you: `/drive-issues:drive` of the [drive-issues](../drive-issues/README.md)
-  plugin, from a session in Herdr.app. It starts the skill its settings file maps the issue to, such as `ex-workflow`, on each of them that nothing blocks, and goes on with a tick every 2 minutes; the runs of `ex-workflow`
-  need [express mode](#ex-workflow) on, and each member can run one
+  plugin, from a session in Herdr.app. It starts the skill its settings file maps the issue to, such as `workflow` with the args `auto`, on each of them that nothing blocks, and goes on with a tick every 2 minutes; these runs
+  need [`auto`](#the-option-auto) on, and each member can run one
   drive on their own machine.
 
 `try-it` serves the questions of `workflow` and `plan-issues`: when a question is about how something looks or feels,
@@ -136,7 +136,7 @@ flowchart TB
     end
     plan["plan-issues"]
     deps["deps of drive-issues"]
-    wf["workflow, ex-workflow"]
+    wf["workflow"]
     drive["drive of drive-issues"]
     you -.->|"tick decisions, merge"| gh
     plan -->|"files planned issues"| gh
@@ -181,7 +181,7 @@ assigned to you too. In a run that a [drive](../drive-issues/README.md#drive) st
 `driving` before, and the run changes neither. Given a `planned` issue, the run takes it the same way,
 and carries it in one run, one commit per task.
 
-A run that stops with no pull request says why in its final report, and an express run also posts it on the issue.
+A run that stops with no pull request says why in its final report, and an auto run also posts it on the issue.
 
 A run whose session ended goes on in a new one: ask to resume the workflow run, and it reads where the run stands
 from its worktree, asks once whether to go on as planned or change the plan, and picks it up there.
@@ -193,28 +193,29 @@ What it needs: a clone with an `origin` remote on GitHub, and `gh` 2.99.0 or lat
 /annetaan:workflow add filter conditions to the search form
 ```
 
-### ex-workflow
+#### The option auto
 
-`/annetaan:ex-workflow` ([details](skills/ex-workflow/SKILL.md)) runs `workflow` in express mode, then merges its pull
-request into the default branch once every check on it passes, and cleans up as `/annetaan:cleanup` would. Express
-mode asks you only a question that cannot be taken back, such as one about data, money or a contract. Every other
-question takes its recommended answer, marked `(by model)` in the design, and each one becomes an issue labelled
-`decision`, linked from the pull request under `## Decision issues`, so you read them afterwards. With
-`decisions: pr` each one is written in full into the pull request body under `## Run decisions` instead. An express run
-always starts from the default branch. When the review does not approve within its round cap, the change goes up as
-a draft pull request headed `## Not approved`, and nothing merges it. A repository turns express mode on with
-`express: true` and `decisions: issue`, the default, or `decisions: pr` in its [settings file](#the-settings-file), which `/annetaan:settings` asks about. Without them, `ex-workflow` stops
-before it makes a worktree. When the pull request conflicts with the default branch, also because that branch moved
-while the checks ran, `ex-workflow` resolves the conflict as `/annetaan:workflow` does for an open pull request, then
-tries the merge again, up to 3 times. After that, or when a resolution pushes nothing, the pull request stays open for
-you. `mode=express` in the args of `/annetaan:workflow` runs express mode without the merge. A run that
-a [drive](../drive-issues/README.md#drive) started may end with nothing to merge, because it cut its issue into planned issues, or because
-those had already done all of it.
+`auto` in front of the request has the run merge its pull request into the default branch once every check on it passes,
+and clean up as `/annetaan:cleanup` would. It asks you only a question that cannot be taken back, such as one about data,
+money or a contract. Every other question takes its recommended answer, marked `(by model)` in the design, and each one
+becomes an issue labelled `decision`, linked from the pull request under `## Decision issues`, so you read them
+afterwards. With `decisions: pr` each one is written in full into the pull request body under `## Run decisions` instead.
+Such a run always starts from the default branch. When the review does not approve within its round cap, the change goes
+up as a draft pull request headed `## Not approved`, and nothing merges it.
 
-What it needs: what `workflow` needs, and push access to the default branch.
+A repository turns it on with `auto: true` and `decisions: issue`, the default, or `decisions: pr` in its
+[settings file](#the-settings-file), which `/annetaan:settings` asks about. Without them, a run with `auto` stops before it
+makes a worktree. When the pull request conflicts with the default branch, also because that branch moved while the checks
+ran, the run resolves the conflict and tries the merge again, up to 3 times. After that, or when a resolution pushes
+nothing, the pull request stays open for you. A run that a [drive](../drive-issues/README.md#drive) started may end with
+nothing to merge, because it cut its issue into planned issues, or because those had already done all of it. The word
+counts only in front of the request, and
+[the workflow README](skills/workflow/README.md#the-option-auto) says what is no option.
+
+What it needs besides: push access to the default branch.
 
 ```
-/annetaan:ex-workflow add filter conditions to the search form
+/annetaan:workflow auto add filter conditions to the search form
 ```
 
 ### plan-issues
@@ -269,11 +270,11 @@ flowchart TD
 ### settings
 
 `/annetaan:settings` ([details](skills/settings/SKILL.md)) proposes your repository's settings: the level it runs at, the
-runners, whether express mode is on and `decisions` (see **The settings file** under **Agents**).
+runners, whether `auto` is on and `decisions` (see **The settings file** under **Agents**).
 
 With a valid settings file, it shows the current settings and asks right away, in one call: keep the level or research a
-recommendation, which agents run on `agy`, whether express mode is on, and whether a run files its decisions as issues,
-writes them into the pull request body or asks you. It asks once more when you picked both express mode and asking.
+recommendation, which agents run on `agy`, whether `auto` is on, and whether a run files its decisions as issues,
+writes them into the pull request body or asks you. It asks once more when you picked both `auto` and asking.
 
 Keep the level, and it writes only what you changed and leaves the `evaluated` and `review-by` dates alone, or ends
 when nothing changed.
@@ -540,15 +541,14 @@ roles named twice or a value other than `agy` or `claude` for one of them is ign
 and the run goes on at `standard` with the default runners. A line for any other role is skipped alone, with a warning
 that names the roles you can use, and the rest of the file counts. `level=<level>` does not change the runners, and
 `/annetaan:settings` sets them.
-The file may also carry `express: true`, which lets [ex-workflow](#ex-workflow),
-the runs a [drive](../drive-issues/README.md#drive) starts with it and `mode=express` run, or
-`express: false`, the same as no line. Any other value is ignored with a warning, as a bad level is.
+The file may also carry `auto: true`, which lets a `workflow` run with [`auto`](#the-option-auto) start, also one a
+[drive](../drive-issues/README.md#drive) starts, or `auto: false`, the same as no line. Any other value is ignored with a warning, as a bad level is.
 It may also carry `decisions: issue`, `decisions: pr` or `decisions: ask`, how a run settles the decisions it makes on
 its own. `issue`, the same as no line, files each one as an issue labelled `decision`. `pr` works as `issue` does, but files no issue: it writes each one in full into the pull
 request body under `## Run decisions`. `ask` asks you instead: a workflow run asks each fork in technology, infrastructure, database or delivery
 at its design and, during review, each such decision the change makes that the design does not settle, except one that
-applies once and has no lasting effect, before the pull request. Express mode needs `decisions: issue` or
-`decisions: pr`: with `express: true` and `decisions: ask`, express mode does not run. Any other value is ignored with a warning.
+applies once and has no lasting effect, before the pull request. `auto` needs `decisions: issue` or
+`decisions: pr`: with `auto: true` and `decisions: ask`, no run with `auto` starts. Any other value is ignored with a warning.
 It may also carry `merge-resolver`, which a merge of the base runs (see
 [the workflow README](skills/workflow/README.md)), and `/annetaan:settings` keeps every key it does not set.
 
@@ -559,7 +559,7 @@ runners:
   workflow-design: claude
   workflow-approach: agy
   issue-planner: agy
-express: false
+auto: false
 decisions: issue
 evaluated: 2026-11-23
 review-by: 2027-02-21

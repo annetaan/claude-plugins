@@ -1,5 +1,10 @@
-import { splitLines } from "./text.ts";
-import { SEATS, withFallback, type ModelEffort, type Seat } from "./agent-table.ts";
+import { splitLines } from "../../../../scripts/pure/text.ts";
+import {
+  SEATS,
+  withFallback,
+  type ModelEffort,
+  type Seat,
+} from "../../../../scripts/pure/agent-table.ts";
 import {
   answered,
   DISAGREE,
@@ -13,7 +18,7 @@ import {
   type ParsedReview,
   type ReviewDir,
   type Scope,
-} from "./review-file.ts";
+} from "../../../../scripts/pure/review-file.ts";
 
 export type KeepEntry = {
   readonly ids: readonly string[];

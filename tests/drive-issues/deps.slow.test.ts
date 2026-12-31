@@ -74,7 +74,7 @@ const headSha = (): string => git(work, "rev-parse", "origin/main").trim();
 const SETTING = join(work, ".claude/drive-issues-settings.md");
 
 const FEATURE_ONLY =
-  "skills:\n  - label: feature\n    skill: annetaan:ex-workflow\n    for: every change\n    default: true";
+  "skills:\n  - label: feature\n    skill: annetaan:workflow\n    for: every change\n    default: true";
 
 const settingNow = (): string | null =>
   existsSync(SETTING) ? readFileSync(SETTING, "utf8") : null;
@@ -1203,7 +1203,7 @@ test("a run counts the attempt of 70 edited issues on a dashboard the last run c
 });
 
 const FEATURE =
-  "  - label: feature\n    skill: annetaan:ex-workflow\n    for: A change to the code\n    default: true\n";
+  "  - label: feature\n    skill: annetaan:workflow\n    for: A change to the code\n    default: true\n";
 const DOCS = "  - label: Docs\n    skill: acme:write-docs\n    for: A change to documents only\n";
 const TWO_SKILLS = `skills:\n${FEATURE}${DOCS}`;
 const labelsOf = (n: number): readonly string[] =>
@@ -1426,7 +1426,7 @@ test("without a skills list a run stops settings, names the file, and takes no l
 });
 
 test("a malformed skills list stops settings and writes nothing", () => {
-  const bad = "skills:\n  - label: feature\n    skill: annetaan:ex-workflow\n    default: true";
+  const bad = "skills:\n  - label: feature\n    skill: annetaan:workflow\n    default: true";
   const problem =
     "- .claude/drive-issues-settings.md: skills entry 1 (feature): for is missing or empty";
   const excluded =

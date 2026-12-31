@@ -173,7 +173,7 @@ Show:
   filed
 - one line saying that each planned issue becomes one pull request into `<default>`, the default branch, opened
   by one `workflow` run, that one can start only once every issue it waits on is merged, and that merging is the user's job, or
-  `/annetaan:ex-workflow`'s in a repository that turned express mode on
+  the run's own when it starts as `/annetaan:workflow auto #<n>` in a repository that turned `auto` on
 - one line on the roadmap: `PI<j>` carries the roadmap entry `<heading>` of `<path>`, and the last task of its run removes the
   entry; or that the request is no roadmap entry
 - the label this run will create, `planned` (**Labels** in `shared/between-skills.md`), or that the repository already

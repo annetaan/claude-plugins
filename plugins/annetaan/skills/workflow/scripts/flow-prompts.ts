@@ -1,9 +1,9 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { git, run } from "./command.ts";
-import { cutStanceOf, readCutMark, type CutStance } from "./pure/cut.ts";
-import { splitLines } from "./pure/text.ts";
-import { Failure, stop, type StatusObject } from "./status.ts";
+import { git, run } from "../../../scripts/command.ts";
+import { cutStanceOf, readCutMark, type CutStance } from "../../../scripts/pure/cut.ts";
+import { splitLines } from "../../../scripts/pure/text.ts";
+import { Failure, stop, type StatusObject } from "../../../scripts/status.ts";
 import {
   AGENTS,
   LEVEL_SEATS,
@@ -12,7 +12,7 @@ import {
   withFallback,
   type Level,
   type ModelEffort,
-} from "./pure/agent-table.ts";
+} from "../../../scripts/pure/agent-table.ts";
 import {
   approachFile,
   approachStep,
@@ -20,8 +20,8 @@ import {
   FORK_FILE,
   OPTIONS_FILE,
   type ApproachCall,
-} from "./pure/approaches.ts";
-import type { Runner } from "./pure/settings-file.ts";
+} from "../../../scripts/pure/approaches.ts";
+import type { Runner } from "../../../scripts/pure/settings-file.ts";
 import {
   PROMPT_KINDS,
   type PromptCall,
@@ -29,16 +29,16 @@ import {
   type ScopedCall,
 } from "./pure/prompt-kinds.ts";
 import { render } from "./pure/prompt-template.ts";
-import { DRAWING_RULES } from "./pure/page.ts";
-import type { PhaseStep } from "./pure/phases.ts";
+import { DRAWING_RULES } from "../../../scripts/pure/page.ts";
+import type { PhaseStep } from "../../../scripts/pure/phases.ts";
 import {
   planTasks,
   scopeState,
   taskNumber,
   type Scope,
   type ScopeState,
-} from "./pure/review-file.ts";
-import type { IssueRun } from "./pure/run-record.ts";
+} from "../../../scripts/pure/review-file.ts";
+import { isAuto, type IssueRun } from "../../../scripts/pure/run-record.ts";
 import {
   currentRun,
   requireIssueRun,
@@ -48,13 +48,15 @@ import {
   gitFacts,
   runFiles,
   workdirReview,
-} from "./flow-run.ts";
+} from "../../../scripts/flow-run.ts";
 
-const PLUGIN = dirname(import.meta.dirname);
+const WORKFLOW = dirname(import.meta.dirname);
 
-const SKILLS = join(PLUGIN, "skills");
+const PROMPTS = join(WORKFLOW, "prompts");
 
-const PROMPTS = join(SKILLS, "workflow", "prompts");
+const SKILLS = dirname(WORKFLOW);
+
+const PLUGIN = dirname(SKILLS);
 
 const pairOf = (call: PromptCall, level: Level): ModelEffort | null => {
   const { agent } = PROMPT_KINDS[call.kind];
@@ -193,8 +195,8 @@ export const writePrompt = (wt: string, call: PromptCall): PromptEntry => {
       holds.push("recorded");
     }
   }
-  if (record.mode === "express" || record.mode === "driven") {
-    holds.push("express");
+  if (isAuto(record.mode)) {
+    holds.push("auto");
   }
   if (record.mode === "ask") {
     holds.push("ask");

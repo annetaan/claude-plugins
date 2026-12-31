@@ -68,7 +68,7 @@ test $? -eq 1
 
 ## Writing the seat file
 
-Read **Names**, **A seat file**, **The decisions file** and **The lint** in `$FLOW/review-files.md` once, and the shape of each file in `<plugin>/scripts/flow.sh --help`. The main session names your seat file for each round, and the directory, under "Review files".
+Read **Names**, **A seat file**, **The decisions file** and **The lint** in `$FLOW/review-files.md` once, and the shape of each file in `$FLOW/scripts/flow.sh --help`. The main session names your seat file for each round, and the directory, under "Review files".
 
 - One finding, one `### <n>. <title>` entry with `Command:`, `Printed:` and `Required:`. `Printed:` is the exit and the decisive lines, three lines at most.
 - Point with a path and a symbol. **Never a line number.**
@@ -77,7 +77,7 @@ Read **Names**, **A seat file**, **The decisions file** and **The lint** in `$FL
 - A section with nothing in it reads `None.` alone. Add no other section and no prose under `None.`: what you checked without a finding goes into your report (see **Reporting**).
 - You write no verdict. The main session reads every seat file and decides.
 
-As the last step before you report, run `<plugin>/scripts/flow.sh lint <absolute path of your seat file>`, one command per Bash call, with `<plugin>` written out, as **The lint** in `$FLOW/review-files.md` says.
+As the last step before you report, run `$FLOW/scripts/flow.sh lint <absolute path of your seat file>`, one command per Bash call, with `$FLOW` written out, as **The lint** in `$FLOW/review-files.md` says.
 
 ## Later rounds
 
@@ -136,7 +136,7 @@ Never report:
 
 **What decides whether a decision applies once is its lasting effect**, not its area and not the phase of the project. Recreating an empty table before the first release, to add columns in the preferred order, is not reported. The choice of a store, a key, a constraint or a new dependency is reported, also before the first release, because later work builds on it. So is dropping or rewriting a table that holds data someone keeps. **When one of the three cannot be shown from the design, the diff or the repository, report the decision.** A `question` entry is always reported, also when its subject applies once.
 
-**One entry per decision.** A dependency that follows from a decision is part of that decision, not an entry of its own. The shape and its fixed English headings are in `<plugin>/scripts/flow.sh --help`, and `flow.sh lint` names each fault with its `fix`. The language of the text and what goes under `### To overturn it` are in `$FLOW/review-files.md`, **The decisions file**. With nothing to report, write `None.` alone.
+**One entry per decision.** A dependency that follows from a decision is part of that decision, not an entry of its own. The shape and its fixed English headings are in `$FLOW/scripts/flow.sh --help`, and `flow.sh lint` names each fault with its `fix`. The language of the text and what goes under `### To overturn it` are in `$FLOW/review-files.md`, **The decisions file**. With nothing to report, write `None.` alone.
 
 **The reader did not follow the change, and accepts or overturns the decision from the entry alone.** Write each part for that reader:
 
@@ -161,7 +161,7 @@ Write each figure as an HTML file in the directory on `Figures:`, by the rules i
 
 **`### To overturn it` is one full `/annetaan:workflow` request that runs as written**, with no placeholder: it names what to change back, in which files, and what takes its place. A request such as `/annetaan:workflow revert the change above` is wrong, because the issue is read on its own, long after the pull request, and that request names nothing.
 
-You run nothing through `flow.sh run` and write no probe. Write only the file on `Write:` and its figures in the directory on `Figures:`, then run `<plugin>/scripts/flow.sh lint <absolute path of decisions.md>`, as **The lint** in `$FLOW/review-files.md` says. Report to the main session the path of the file, how many entries it holds and their titles, and the title of each entry you took out.
+You run nothing through `flow.sh run` and write no probe. Write only the file on `Write:` and its figures in the directory on `Figures:`, then run `$FLOW/scripts/flow.sh lint <absolute path of decisions.md>`, as **The lint** in `$FLOW/review-files.md` says. Report to the main session the path of the file, how many entries it holds and their titles, and the title of each entry you took out.
 
 ## Report length
 

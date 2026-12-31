@@ -443,10 +443,8 @@ const state = (more: Partial<TickState> = {}): TickState => ({
   passed: new Map(),
   contested: new Map(),
   settledFiles: [],
-  skills: [
-    { label: "ex-workflow", skill: "annetaan:ex-workflow", args: "", for: "Any", default: true },
-  ],
-  installedSkills: new Set(["annetaan:ex-workflow"]),
+  skills: [{ label: "workflow", skill: "annetaan:workflow", args: "", for: "Any", default: true }],
+  installedSkills: new Set(["annetaan:workflow"]),
   readySince: new Map(),
   unstarted: new Map(),
   unclosed: new Set(),
@@ -556,7 +554,7 @@ const PLANNED = { labels: ["planned"] };
 
 test("a planned issue is picked by the rules of every issue: its workflow run starts, a blocker, a conflict or an older issue keeps it back", () => {
   assert.deepEqual(plannedRuns(state({ issues: [issue(7, PLANNED)] })), [
-    { kind: "run", issue: 7, url: `${URL}/7`, skill: "annetaan:ex-workflow", args: "" },
+    { kind: "run", issue: 7, url: `${URL}/7`, skill: "annetaan:workflow", args: "" },
   ]);
   const blocked = issue(7, { ...PLANNED, blockedBy: [99] });
   assert.deepEqual(startedNumbers(state({ issues: [blocked] })), []);

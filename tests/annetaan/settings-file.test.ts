@@ -29,7 +29,7 @@ const FULL = `---
 level: high
 runners:
   workflow-design: agy
-express: true
+auto: true
 decisions: pr
 seats: 3
 exclude-labels: [idea]
@@ -55,7 +55,7 @@ const PARSED: Settings = {
     reviewBy: "2026-04-01",
     runners: { ...DEFAULTS, "workflow-design": "agy" },
     unknownRoles: [],
-    express: true,
+    auto: true,
     decisions: "pr",
   },
   mergeResolver: "bash x.sh",
@@ -120,7 +120,7 @@ test("empty front matter has no level, with every other part empty", () => {
   });
 });
 
-test("a bad level, runners, express, decisions, evaluated or review-by makes run invalid and leaves every other part", () => {
+test("a bad level, runners, auto, decisions, evaluated or review-by makes run invalid and leaves every other part", () => {
   const dates = "evaluated and review-by are not both dates as YYYY-MM-DD";
   for (const [from, to, why] of [
     ["level: high", "level: low", "level is not standard or high"],
@@ -129,7 +129,7 @@ test("a bad level, runners, express, decisions, evaluated or review-by makes run
       "workflow-design: x",
       "runner for workflow-design is not agy or claude",
     ],
-    ["express: true", "express: yes", "express is not true or false"],
+    ["auto: true", "auto: yes", "auto is not true or false"],
     ["decisions: pr", "decisions: no", "decisions is not issue, pr or ask"],
     ["evaluated: 2026-01-01", "evaluated: soon", dates],
     ["review-by: 2026-04-01", "review-by: 2026-02-30", dates],
@@ -142,10 +142,10 @@ test("a bad level, runners, express, decisions, evaluated or review-by makes run
   }
 });
 
-test("run names the first bad key in the order level, dates, runners, express, decisions", () => {
+test("run names the first bad key in the order level, dates, runners, auto, decisions", () => {
   const steps = [
     ["decisions: pr", "decisions: no", "decisions is not issue, pr or ask"],
-    ["express: true", "express: yes", "express is not true or false"],
+    ["auto: true", "auto: yes", "auto is not true or false"],
     ["runners:", "runners: agy", "runners must be a role mapping"],
     [
       "evaluated: 2026-01-01",
@@ -216,19 +216,19 @@ test("run reads the level and the two dates from the front matter", () => {
     reviewBy: "2026-04-01",
     runners: DEFAULTS,
     unknownRoles: [],
-    express: false,
+    auto: false,
     decisions: "issue",
   });
 });
 
-test("run: express other than true or false makes the file invalid", () => {
-  assert.deepEqual(runOf(file("high", "2026-01-01", "2026-04-01", "express: yes\n")), {
+test("run: auto other than true or false makes the file invalid", () => {
+  assert.deepEqual(runOf(file("high", "2026-01-01", "2026-04-01", "auto: yes\n")), {
     kind: "invalid",
-    why: "express is not true or false",
+    why: "auto is not true or false",
   });
-  assert.deepEqual(runOf(file("high", "2026-01-01", "2026-04-01", "express:\n")), {
+  assert.deepEqual(runOf(file("high", "2026-01-01", "2026-04-01", "auto:\n")), {
     kind: "invalid",
-    why: "express is not true or false",
+    why: "auto is not true or false",
   });
 });
 
@@ -318,7 +318,7 @@ test("run names what is wrong", () => {
 
 test("run: an unknown runner role skips its line alone", () => {
   const read = (block: string): unknown =>
-    runOf(file("high", "2026-01-01", "2026-04-01", `${block}express: true\ndecisions: pr\n`));
+    runOf(file("high", "2026-01-01", "2026-04-01", `${block}auto: true\ndecisions: pr\n`));
   const kept = {
     kind: "valid",
     level: "high",
@@ -326,7 +326,7 @@ test("run: an unknown runner role skips its line alone", () => {
     reviewBy: "2026-04-01",
     runners: { ...DEFAULTS, "issue-planner": "claude" },
     unknownRoles: ["workflow-worker"],
-    express: true,
+    auto: true,
     decisions: "pr",
   };
   for (const unknown of [
@@ -361,7 +361,7 @@ test("this repository's settings file names its merge resolver and stays valid",
   const { run, mergeResolver } = parseSettings(text);
   assert.equal(mergeResolver, "plugins/annetaan/scripts/ts.sh tools/merge-resolve.ts");
   assert.ok(run.kind === "valid", JSON.stringify(run));
-  assert.deepEqual([run.level, run.express], ["standard", true]);
+  assert.deepEqual([run.level, run.auto], ["standard", true]);
 });
 
 const keptWith = (lines: readonly string[]): readonly string[] => [

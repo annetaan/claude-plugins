@@ -87,7 +87,7 @@ hard to reverse**). Take the fork check once the first two are ruled out, and be
 
    Once the answers come back, each answered question stays here with its `Only you know:` line and its options, followed by a line of its own, `Answered: <the user's answer>`, in the repository's language only, with no quote of the user's words in another one, and the rest of the design is written as if that answer had been there from the start. An answered question is never dropped and never moved under **Model decisions**, because the user settled it, not you.
 
-   With `Express:` in your prompt, each open question is written as above and then followed by one line of its own. A question you can take back gets `Answered: <the recommended option> (by model)`, and the design is written for that answer, as for a user's. A question whose built answer leaves what another answer cannot undo, such as data written or deleted, money, or a contract people outside the work rely on, gets `Cannot be taken back: <what>` and stays open for the user.
+   With `Auto:` in your prompt, each open question is written as above and then followed by one line of its own. A question you can take back gets `Answered: <the recommended option> (by model)`, and the design is written for that answer, as for a user's. A question whose built answer leaves what another answer cannot undo, such as data written or deleted, money, or a contract people outside the work rely on, gets `Cannot be taken back: <what>` and stays open for the user.
 
    A fork of `## Approaches` is no open question here: its block holds the options and the answer (**Settling**).
 
@@ -112,10 +112,10 @@ hard to reverse**). Take the fork check once the first two are ruled out, and be
    the part.
 
    Then the design split into an ordered list of tasks in `<WORKDIR>/plan.md`. The shape of
-   `<WORKDIR>/plan.md` is the one `<plugin>/scripts/flow.sh --help` gives under Files: one `## Tasks` heading, each task a
+   `<WORKDIR>/plan.md` is the one `$FLOW/scripts/flow.sh --help` gives under Files: one `## Tasks` heading, each task a
    `### <k>. <name>` heading numbered from 1, its name a short line that becomes the commit subject, followed by its
    `Reason:` line, then what the task does, which part of the design it delivers. Run
-   `<plugin>/scripts/flow.sh lint <WORKDIR>/plan.md` and `<plugin>/scripts/flow.sh lint <WORKDIR>/design.md`, and fix each file until `ok` is true before you report.
+   `$FLOW/scripts/flow.sh lint <WORKDIR>/plan.md` and `$FLOW/scripts/flow.sh lint <WORKDIR>/design.md`, and fix each file until `ok` is true before you report.
 
    **How to split.** **Where to split** and **No transitional code** in `<plugin>/shared/judgement.md` say where a
    split goes. One task is one commit, implemented by the one implementation session and reviewed on its own. Order
@@ -211,14 +211,14 @@ first: add an option it asks for and report `Deepen: <ids>`, also when options w
 under `Dropped:`, and when it settles every fork itself, write `# Options` and `No fork: <why>` instead. When it settles
 only some of the forks, or would leave a fork fewer than 2 options, leave that fork in `options.md` with its number, its
 options and their ids, because each id names the file its option was worked out in. **Choosing** then recommends what the
-user settled, and **Settling** closes the block with `Answered: <option>`, in an express run too, because the user
+user settled, and **Settling** closes the block with `Answered: <option>`, in an auto run too, because the user
 answered it. Before `options.md` is written, leave a settled fork out of it. The same change in a later turn is done
 already.
 
 ### Narrowing
 
 Read `<WORKDIR>/approaches/widen-claude.md` and `<WORKDIR>/approaches/widen-agy.md`, and `<WORKDIR>/approaches/fork.md`. One
-that says `Not run:` adds nothing. Write `<WORKDIR>/approaches/options.md` in the shape `<plugin>/scripts/flow.sh --help`
+that says `Not run:` adds nothing. Write `<WORKDIR>/approaches/options.md` in the shape `$FLOW/scripts/flow.sh --help`
 gives under Files:
 
 - Merge the forks both lists name, and drop one that is easy to take back or already settled.
@@ -227,7 +227,7 @@ gives under Files:
   no reason, and neither is that the code does it another way today.
 - When no fork with two serious options is left, write `# Options` and the line `No fork: <why>`.
 
-Run `<plugin>/scripts/flow.sh lint <WORKDIR>/approaches/options.md` and fix the file until `ok` is true, then report its path
+Run `$FLOW/scripts/flow.sh lint <WORKDIR>/approaches/options.md` and fix the file until `ok` is true, then report its path
 and one line per fork.
 
 ### Choosing
@@ -243,7 +243,7 @@ among those there. A fork with 4 options has to lose one to `Dropped:` first, an
 repaired. The effort of this change is not the measure. Less work now, one dependency less, or another part left
 untouched does not win on its own. A measure the repository states goes first.
 
-Write `<WORKDIR>/approaches/comparison.md`, the draft of `## Approaches` in the shape `<plugin>/scripts/flow.sh --help`
+Write `<WORKDIR>/approaches/comparison.md`, the draft of `## Approaches` in the shape `$FLOW/scripts/flow.sh --help`
 gives under Files, with that heading and no `Answered:` line: per fork the table with one row per option, and the three
 lines `Recommended:`, `Others lose:` and `Overturned by:`. An option whose file says `Not run:` is judged on what you
 read yourself, and its row says so. When a widening file says `Not run:`, the section opens with
@@ -262,7 +262,7 @@ Read `<WORKDIR>/approaches/doubt.md` and check each finding against the code. Wh
 Then write the design for the recommended option, with everything **What to return** asks, and put the corrected
 comparison in it as `## Approaches`. Each block closes by who runs it:
 
-- **With `Express:` in your prompt or in a message**: `Answered: <option> (by model)`. A fork that is only hard to
+- **With `Auto:` in your prompt or in a message**: `Answered: <option> (by model)`. A fork that is only hard to
   reverse is answered this way too. It stays open for the user only when both hold: the answer turns on something only a
   person knows, and it cannot be taken back. The block then carries `Only you know: <that thing>` and
   `Cannot be taken back: <what>` in place of `Answered:`.
@@ -270,7 +270,7 @@ comparison in it as `## Approaches`. Each block closes by who runs it:
   `Answered: <option>`, and when it is not the recommended one, rewrite the design, the plan and the detail for it as if
   it had been chosen from the start. `Recommended:` stays as it was.
 
-Run `<plugin>/scripts/flow.sh lint <WORKDIR>/design.md` and fix it until `ok` is true. The report is the one **What to
+Run `$FLOW/scripts/flow.sh lint <WORKDIR>/design.md` and fix it until `ok` is true. The report is the one **What to
 return** describes, with one line per fork that names the recommended option and whether it is still to be picked.
 
 ## Detailing a task

@@ -17,7 +17,7 @@ exclude-labels: [wontfix, idea]
 level: high
 runners:
   workflow-design: agy
-express: true
+auto: true
 merge-resolver: bash scripts/resolve.sh
 decisions: issue
 notes: kept
@@ -30,56 +30,56 @@ review-by: 2026-04-01
 Body.
 `;
 
-test("show: express true in the front matter prints express true", () => {
+test("show: auto true in the front matter prints auto true", () => {
   const read = {
     problem: null,
     ref: "origin/main",
-    settings: parseSettings(file("high", "2026-01-01", "2026-04-01", "express: true\n")),
+    settings: parseSettings(file("high", "2026-01-01", "2026-04-01", "auto: true\n")),
   };
-  assert.equal(showFields(read, null, "2026-02-01")["express"], true);
-  assert.equal(showFields(read, "standard", "2026-02-01")["express"], true);
+  assert.equal(showFields(read, null, "2026-02-01")["auto"], true);
+  assert.equal(showFields(read, "standard", "2026-02-01")["auto"], true);
 });
 
-test("show: no express key prints express false", () => {
+test("show: no auto key prints auto false", () => {
   const read = {
     problem: null,
     ref: "origin/main",
     settings: parseSettings(file("high", "2026-01-01", "2026-04-01")),
   };
-  assert.equal(showFields(read, null, "2026-02-01")["express"], false);
-  assert.equal(showFields({ problem: "offline" }, null, "2026-02-01")["express"], false);
+  assert.equal(showFields(read, null, "2026-02-01")["auto"], false);
+  assert.equal(showFields({ problem: "offline" }, null, "2026-02-01")["auto"], false);
   const invalid = {
     problem: null,
     ref: "origin/main",
-    settings: parseSettings(file("high", "2026-01-01", "2026-04-01", "express: on\n")),
+    settings: parseSettings(file("high", "2026-01-01", "2026-04-01", "auto: on\n")),
   };
-  assert.equal(showFields(invalid, null, "2026-02-01")["express"], false);
+  assert.equal(showFields(invalid, null, "2026-02-01")["auto"], false);
 });
 
-test("show: decisions pr with express: true prints decisions pr and express true", () => {
+test("show: decisions pr with auto: true prints decisions pr and auto true", () => {
   const read = {
     problem: null,
     ref: "origin/main",
     settings: parseSettings(
-      file("high", "2026-01-01", "2026-04-01", "express: true\ndecisions: pr\n"),
+      file("high", "2026-01-01", "2026-04-01", "auto: true\ndecisions: pr\n"),
     ),
   };
   const shown = showFields(read, null, "2026-02-01");
   assert.equal(shown["decisions"], "pr");
-  assert.equal(shown["express"], true);
+  assert.equal(shown["auto"], true);
   assert.equal(shown["warning"], null);
   const off = {
     ...read,
     settings: parseSettings(file("high", "2026-01-01", "2026-04-01", "decisions: pr\n")),
   };
-  assert.equal(showFields(off, null, "2026-02-01")["express"], false);
+  assert.equal(showFields(off, null, "2026-02-01")["auto"], false);
 });
 
 test("show: no decisions line prints decisions issue", () => {
   const read = {
     problem: null,
     ref: "origin/main",
-    settings: parseSettings(file("high", "2026-01-01", "2026-04-01", "express: true\n")),
+    settings: parseSettings(file("high", "2026-01-01", "2026-04-01", "auto: true\n")),
   };
   assert.equal(showFields(read, null, "2026-02-01")["decisions"], "issue");
   assert.equal(showFields({ problem: "offline" }, null, "2026-02-01")["decisions"], "issue");
@@ -95,17 +95,17 @@ test("show: no decisions line prints decisions issue", () => {
   );
 });
 
-test("show: decisions ask prints decisions ask and express false even with express: true", () => {
+test("show: decisions ask prints decisions ask and auto false even with auto: true", () => {
   const read = {
     problem: null,
     ref: "origin/main",
     settings: parseSettings(
-      file("high", "2026-01-01", "2026-04-01", "express: true\ndecisions: ask\n"),
+      file("high", "2026-01-01", "2026-04-01", "auto: true\ndecisions: ask\n"),
     ),
   };
   const shown = showFields(read, null, "2026-02-01");
   assert.equal(shown["decisions"], "ask");
-  assert.equal(shown["express"], false);
+  assert.equal(shown["auto"], false);
   assert.equal(shown["level"], "high");
   assert.equal(shown["warning"], null);
 });
@@ -201,7 +201,7 @@ test("showFields gives kept, the lines of every key the settings skill does not 
     "  - first",
     "  - second",
   ]);
-  assert.deepEqual([shown["level"], shown["express"], shown["warning"]], ["high", true, null]);
+  assert.deepEqual([shown["level"], shown["auto"], shown["warning"]], ["high", true, null]);
 });
 
 test("showFields gives kept [] with no file, no front matter or an unreadable branch", () => {
@@ -241,12 +241,12 @@ test("showFields gives the lines of the keys it does not set in kept, verbatim a
       problem: null,
       ref: "origin/main",
       settings: parseSettings(
-        file("high", "2026-01-01", "2026-04-01", `express: true\n${kept.join("\n")}\n`),
+        file("high", "2026-01-01", "2026-04-01", `auto: true\n${kept.join("\n")}\n`),
       ),
     },
     null,
     "2026-02-01",
   );
   assert.deepEqual(shown.kept, kept);
-  assert.deepEqual([shown.warning, shown.express, shown.level], [null, true, "high"]);
+  assert.deepEqual([shown.warning, shown.auto, shown.level], [null, true, "high"]);
 });

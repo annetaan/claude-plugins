@@ -22,7 +22,7 @@ const run = (issue: number): RunStart => ({
   kind: "run",
   issue,
   url: `${URL}/${issue}`,
-  skill: "annetaan:ex-workflow",
+  skill: "annetaan:workflow",
   args: "",
 });
 

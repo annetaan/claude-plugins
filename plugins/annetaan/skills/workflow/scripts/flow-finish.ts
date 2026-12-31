@@ -1,9 +1,9 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { git, run } from "./command.ts";
-import { isFile } from "./fs.ts";
-import { ensureLabel } from "./labels.ts";
-import { stop, type StatusObject } from "./status.ts";
+import { git, run } from "../../../scripts/command.ts";
+import { isFile } from "../../../scripts/fs.ts";
+import { ensureLabel } from "../../../scripts/labels.ts";
+import { stop, type StatusObject } from "../../../scripts/status.ts";
 import {
   DECISIONS,
   DECISIONS_RECORD,
@@ -17,12 +17,17 @@ import {
   type DecisionEntry,
   type DecisionsRecord,
   type FiledIssue,
-} from "./pure/decisions-file.ts";
-import { missingIn, showsTheSame, withinLimit, type Figure } from "./pure/figures.ts";
-import { drawFigures, publish } from "./decision-figures.ts";
+} from "../../../scripts/pure/decisions-file.ts";
+import {
+  missingIn,
+  showsTheSame,
+  withinLimit,
+  type Figure,
+} from "../../../scripts/pure/figures.ts";
+import { drawFigures, publish } from "../../../scripts/decision-figures.ts";
 import { mergeAfterChecks, readMerge } from "./pr-merge.ts";
-import { field } from "./pure/json.ts";
-import { runPull, type ListedPull } from "./pure/run-record.ts";
+import { field } from "../../../scripts/pure/json.ts";
+import { isAuto, runPull, type ListedPull } from "../../../scripts/pure/run-record.ts";
 import {
   currentRun,
   requireIssueRun,
@@ -30,7 +35,7 @@ import {
   gitFacts,
   decisionsIn,
   keptDecisions,
-} from "./flow-run.ts";
+} from "../../../scripts/flow-run.ts";
 
 export const pullRequest = (wt: string): StatusObject => {
   const { workdir, record: begunRecord } = currentRun(wt);
@@ -223,6 +228,9 @@ export const mergeRun = (
 ): StatusObject => {
   const start = performance.now();
   const record = requireIssueRun(currentRun(wt).record, "merge");
+  if (!isAuto(record.mode)) {
+    stop("not-auto", `the run began without auto, so #${m} is not merged`, { pr: m });
+  }
   const { main, branch } = gitFacts(wt, record.start);
   const read = readMerge(main, m, record.base);
   const head = field(read.pr, "headRefName");

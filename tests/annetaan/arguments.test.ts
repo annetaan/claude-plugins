@@ -44,7 +44,7 @@ const FORM: Form<string> = {
       about: "Show it.",
       takes: { n: required(count), level: optional(oneOf(["low", "high"])) },
       flags: {
-        "--express": present,
+        "--quick": present,
         "--keep": optional(count),
         "--entry": optionalPair("path", "heading"),
         "--seat": many(oneOf(["a", "b"])),
@@ -79,7 +79,7 @@ const ran = (form: Form<string>, words: readonly string[]): unknown => {
   return "problem" in call ? call.problem : (JSON.parse(call.value.run()) as unknown);
 };
 
-const SHOWN = { n: 4, level: null, "--express": false, "--keep": null, "--entry": null };
+const SHOWN = { n: 4, level: null, "--quick": false, "--keep": null, "--entry": null };
 
 test("a flag takes its next words as they are, whatever they start with", () => {
   assert.deepEqual(ran(FORM, ["open", "--title", "--foo is ignored", "--body", "-h"]), [
@@ -103,13 +103,13 @@ test("flags stand anywhere after the subcommand, in any order, and a many or som
   const wanted = {
     n: 4,
     level: "high",
-    "--express": true,
+    "--quick": true,
     "--keep": 2,
     "--entry": null,
     "--seat": ["b", "a"],
     "--tag": ["x", "y"],
   };
-  const flags = ["--seat", "b", "--tag", "x", "--express", "--seat", "a", "--keep", "2"];
+  const flags = ["--seat", "b", "--tag", "x", "--quick", "--seat", "a", "--keep", "2"];
   assert.deepEqual(ran(FORM, ["show", "4", "high", ...flags, "--tag", "y"]), wanted);
   assert.deepEqual(ran(FORM, ["show", ...flags, "4", "--tag", "y", "high"]), wanted);
 });
@@ -142,7 +142,7 @@ test("each problem has its message", () => {
     [["--title", "x"], "unknown subcommand: --title"],
     [["open", "--titel", "x"], "unknown flag: --titel"],
     [["open", "--title", "a", "--title", "b"], "--title given twice"],
-    [["show", "--express", "--express"], "--express given twice"],
+    [["show", "--quick", "--quick"], "--quick given twice"],
     [["open", "--title"], "--title needs <title>"],
     [["show", "--entry", "p"], "--entry needs <path> <heading>"],
     [["open"], "missing --title, --body"],
@@ -169,7 +169,7 @@ test("a form with one command reads its words with no subcommand", () => {
 const SYNOPSES = {
   open: "demo.sh open --title <title> --body <file>",
   find: "demo.sh find <tree> <phrase>...",
-  show: "demo.sh show <n> [low|high] [--express] [--keep <n>] [--entry <path> <heading>] [--seat a|b]... --tag <tag>...",
+  show: "demo.sh show <n> [low|high] [--quick] [--keep <n>] [--entry <path> <heading>] [--seat a|b]... --tag <tag>...",
   pick: "demo.sh pick [<n>]...",
 } as const;
 
@@ -233,14 +233,14 @@ test("the types give each slot its value and refuse a flag that is not declared"
   command({
     about: "",
     takes: { n: required(count), level: optional(oneOf(["low", "high"])) },
-    flags: { "--express": present },
+    flags: { "--quick": present },
     run: (given) => {
       const n: number = given.n;
       const level: "low" | "high" | null = given.level;
-      const express: boolean = given["--express"];
+      const quick: boolean = given["--quick"];
       // @ts-expect-error --nope is not declared
       const nope: unknown = given["--nope"];
-      return [n, level, express, nope];
+      return [n, level, quick, nope];
     },
   });
 });

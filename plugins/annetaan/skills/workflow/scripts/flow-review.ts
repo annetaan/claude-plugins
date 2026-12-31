@@ -1,20 +1,31 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { git, run } from "./command.ts";
-import { isFile } from "./fs.ts";
-import { diffLines, headingsOf, type Mention, phraseHits, retiredNames } from "./pure/mentions.ts";
-import { DIGIT } from "./pure/text.ts";
-import { Failure, stop, Stopped, UsageError, type StatusObject } from "./status.ts";
-import { runSeat } from "./seats.ts";
+import { git, run } from "../../../scripts/command.ts";
+import { isFile } from "../../../scripts/fs.ts";
+import {
+  diffLines,
+  headingsOf,
+  type Mention,
+  phraseHits,
+  retiredNames,
+} from "../../../scripts/pure/mentions.ts";
+import { DIGIT } from "../../../scripts/pure/text.ts";
+import { Failure, stop, Stopped, UsageError, type StatusObject } from "../../../scripts/status.ts";
+import { runSeat } from "../../../scripts/seats.ts";
 import {
   LEVEL_SEATS,
   levelSeats,
   withFallback,
   type Level,
   type Seat,
-} from "./pure/agent-table.ts";
-import { DESIGN, designReasons, OPTIONS, optionsReasons } from "./pure/approaches.ts";
-import { DECISIONS } from "./pure/decisions-file.ts";
+} from "../../../scripts/pure/agent-table.ts";
+import {
+  DESIGN,
+  designReasons,
+  OPTIONS,
+  optionsReasons,
+} from "../../../scripts/pure/approaches.ts";
+import { DECISIONS } from "../../../scripts/pure/decisions-file.ts";
 import {
   DISAGREE,
   draftText,
@@ -34,7 +45,7 @@ import {
   type LintReason,
   type RunArgs,
   type Scope,
-} from "./pure/review-file.ts";
+} from "../../../scripts/pure/review-file.ts";
 import {
   emptyJudgement,
   evidenceWanted,
@@ -52,7 +63,7 @@ import {
   mdFiles,
   workdirReview,
   decisionsIn,
-} from "./flow-run.ts";
+} from "../../../scripts/flow-run.ts";
 import { writePrompt } from "./flow-prompts.ts";
 
 const trackedMd = (wt: string): readonly (readonly [string, string])[] =>

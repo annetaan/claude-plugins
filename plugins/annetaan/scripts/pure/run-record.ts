@@ -25,9 +25,11 @@ export const ENTRIES = ["issue", "pr"] as const;
 
 export type Entry = (typeof ENTRIES)[number];
 
-export const RUN_MODES = ["ask", "normal", "express", "driven"] as const;
+export const RUN_MODES = ["ask", "normal", "auto", "driven"] as const;
 
 export type RunMode = (typeof RUN_MODES)[number];
+
+export const isAuto = (mode: RunMode): boolean => mode === "auto" || mode === "driven";
 
 export const DELIVERIES = ["issue", "pr"] as const satisfies readonly Decisions[];
 
@@ -52,7 +54,7 @@ type IssueFields = Shared & {
   readonly pullRequest: RecordedPull | null;
 } & Asked;
 
-type PrMode = Extract<RunMode, "normal" | "express">;
+type PrMode = Extract<RunMode, "normal" | "auto">;
 
 type PrFields = Shared & {
   readonly entry: "pr";
@@ -131,7 +133,7 @@ export type RunState = {
 
 const TAKES: Readonly<Record<Entry, string>> = {
   issue: "begin --entry issue takes --issue, --mode and, unless --mode is ask, --decisions",
-  pr: "begin --entry pr takes --pr, --head and --mode normal or express",
+  pr: "begin --entry pr takes --pr, --head and --mode normal or auto",
 };
 
 const isEntry = (word: string): word is Entry => (ENTRIES as readonly string[]).includes(word);
@@ -142,7 +144,7 @@ const isRunMode = (word: string): word is RunMode =>
 const isDelivery = (word: string): word is Delivery =>
   (DELIVERIES as readonly string[]).includes(word);
 
-const isPrMode = (word: unknown): word is PrMode => word === "normal" || word === "express";
+const isPrMode = (word: unknown): word is PrMode => word === "normal" || word === "auto";
 
 const askedOf = (mode: RunMode, decisions: Delivery | null): Asked | null => {
   if (mode === "ask") {

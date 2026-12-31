@@ -55,7 +55,7 @@ Then read **Reading this file** and **For design** in `shared/judgement.md` at t
        until the user answers. Once every one is answered, each has one box checked and a `Decided:` line. With no
        questions, write `None.`.
      - `## Out of scope` holds what this issue leaves alone.
-   - with a line that starts with `Express:` in your prompt, `Files:`, the parts of files it changes, one line each, for
+   - with a line that starts with `Auto:` in your prompt, `Files:`, the parts of files it changes, one line each, for
      the conversation only and never in a body. Leave out the files the `merge-resolver` of
      `.claude/annetaan-settings.md` settles. A line has one of these shapes:
      - ``- `<path>`: section <name>``: a change inside one section, `<name>` the exact heading or the whole name of the
@@ -75,7 +75,7 @@ Then read **Reading this file** and **For design** in `shared/judgement.md` at t
    code, what each changes, your recommendation, and the id of the planned issue it belongs to. A question that only
    changes how one issue is built waits for its `workflow` run. Write "none" when there are none.
 
-   With a line that starts with `Express:` in your prompt, each open question is written as above and then followed by
+   With a line that starts with `Auto:` in your prompt, each open question is written as above and then followed by
    one line of its own. A question you can take back gets `Answered: <the recommended option> (by model)`: check that
    option's box in `## Decisions`, add `Decided: <reason> (by model)`, and write the plan for that answer, as for a
    user's. A question whose built answer leaves what another answer cannot undo (**What a human is asked** in
@@ -90,7 +90,7 @@ Then read **Reading this file** and **For design** in `shared/judgement.md` at t
   alone is never a reason, and no count of tasks is a limit. A request with none of the three is one planned issue. A chain
   in which each piece only waits on the one before it stays in one planned issue, unless `decision` or
   `risk` holds at a point of the chain.
-- **With `Express:` in your prompt, only `parallel` is a reason**, under the condition **Where to split** in
+- **With `Auto:` in your prompt, only `parallel` is a reason**, under the condition **Where to split** in
   `shared/judgement.md` sets for a run a drive started. A request that does not meet it is one planned issue.
 - **Draw an edge only for a need**: `PIa` uses something `PIb` makes. Two issues that touch the same area, with no need
   between them, get no edge. Issues with no edge between them can go in any order.

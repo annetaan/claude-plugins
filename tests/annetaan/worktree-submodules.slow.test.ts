@@ -8,7 +8,7 @@ import { gitEnvironment, gitWith, temporaryDirectory } from "../helpers/git-repo
 
 const scripts = join(import.meta.dirname, "../../plugins/annetaan/scripts");
 const cleanupSh = join(scripts, "cleanup.sh");
-const flowSh = join(scripts, "flow.sh");
+const flowSh = join(scripts, "../skills/workflow/scripts/flow.sh");
 
 const tmp = temporaryDirectory("worktree-submodules");
 

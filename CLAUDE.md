@@ -12,7 +12,7 @@ Once `lefthook install` has run in a clone, lefthook runs `bash tests/run.sh com
 
 ## Changing a plugin
 
-An agreed change to a plugin is implemented through `/annetaan:workflow` or `/annetaan:ex-workflow`, not by direct edits in the main session. Investigation and discussion stay in the main session. This binds only the session a person agrees the change with. A session already in a workflow run, the one that runs it or one it started, does its part of that run and starts no other run.
+An agreed change to a plugin is implemented through `/annetaan:workflow`, with or without `auto`, not by direct edits in the main session. Investigation and discussion stay in the main session. This binds only the session a person agrees the change with. A session already in a workflow run, the one that runs it or one it started, does its part of that run and starts no other run.
 
 ## Skills and format documents
 

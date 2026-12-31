@@ -334,14 +334,14 @@ test("the reserved labels are those the skills of both plugins use", () => {
   );
 });
 
-test("this repository's settings file has no problem and runs annetaan:ex-workflow on every issue", () => {
+test("this repository's settings file has no problem and runs annetaan:workflow with auto on every issue", () => {
   const settings = parseSettings(readFileSync(join(ROOT, SETTINGS_PATH), "utf8"));
   assert.ok("usable" in usableOf(settings));
   assert.ok("value" in settings.runs);
   assert.ok("value" in settings.skills);
   assert.deepEqual(
-    settings.skills.value.map(({ skill }) => skill),
-    ["annetaan:ex-workflow"],
+    settings.skills.value.map(({ skill, args }) => [skill, args]),
+    [["annetaan:workflow", "auto"]],
   );
 });
 

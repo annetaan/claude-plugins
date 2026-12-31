@@ -2,7 +2,7 @@
 
 > This file is read by the main session that loaded the workflow skill. The paths it uses are the ones **Paths: `$FLOW`** in SKILL.md gives.
 
-An express run is one of **Who the run asks** in `SKILL.md`. `settings`, which reads this file too, has no mode and is none.
+An auto run is one of **Who the run asks** in `SKILL.md`. `settings`, which reads this file too, has no mode and is none.
 
 ## The start check
 
@@ -21,15 +21,15 @@ It prints `status: ok` with `main`, `mainBranch`, `defaultBranch` and `gh`, the 
 - `defaultBranch` is the branch origin's HEAD names, or null.
 - **A `stop` ends the flow before design.** Its `reason` is `not-a-repo`, `no-origin`, `gh` (not installed, or older than 2.99.0, which `gh pr create --attach` needs), `gh-auth` or `repo`. Name the check and quote `message`. For `no-origin`, `gh` and `gh-auth`, add that this flow ends in a pull request and one cannot be opened here.
 - **`issues-off`** is a `stop` that only `--issues` gives: the repository has Issues turned off, and a run from an issue files its request as an issue or takes one.
-- **A null `defaultBranch` stops the flow too**, unless the request names the branch to start from and the run is no express run. Say that the default branch cannot be read.
+- **A null `defaultBranch` stops the flow too**, unless the request names the branch to start from and the run is no auto run. Say that the default branch cannot be read.
 - **A dirty `<MAIN>` does not stop the flow**, because the flow never works in it.
 
 ## The worktree
 
 A run from an issue works in a git worktree of its own, `.claude/worktrees/run-<stamp>` inside `<MAIN>`, detached at the tip of the base branch on origin. `<MAIN>` stays as the user left it. Run these steps before **Design** in `from-issue.md`, so that design reads the code in `<WT>`.
 
-1. **The base.** The branch the request names, otherwise `defaultBranch`. In an express run always `defaultBranch`, even when the request names another branch.
-2. **The base question.** Never in an express run. Otherwise only when the repository's instructions in context (`CLAUDE.md`) ask for the base branch to be confirmed on every run. They are free-form, so you judge whether they do. Ask one `AskUserQuestion` with these options in this order, leaving out any that repeat an earlier one: the branch the request names `(Recommended)`; `defaultBranch` (`(Recommended)` when it comes first); `mainBranch` when it is set and differs from the default branch. The tool adds Other on its own. The answer is the base. **When fewer than two options remain**, ask a two-option confirm question instead: `Use <base> (Recommended)` and `Another branch - type its name under Other`, where `<base>` is the one candidate. An answer under Other is the base.
+1. **The base.** The branch the request names, otherwise `defaultBranch`. In an auto run always `defaultBranch`, even when the request names another branch.
+2. **The base question.** Never in an auto run. Otherwise only when the repository's instructions in context (`CLAUDE.md`) ask for the base branch to be confirmed on every run. They are free-form, so you judge whether they do. Ask one `AskUserQuestion` with these options in this order, leaving out any that repeat an earlier one: the branch the request names `(Recommended)`; `defaultBranch` (`(Recommended)` when it comes first); `mainBranch` when it is set and differs from the default branch. The tool adds Other on its own. The answer is the base. **When fewer than two options remain**, ask a two-option confirm question instead: `Use <base> (Recommended)` and `Another branch - type its name under Other`, where `<base>` is the one candidate. An answer under Other is the base.
 3. **Create it.**
 
    ```bash
@@ -65,7 +65,7 @@ A run from an issue works in a git worktree of its own, `.claude/worktrees/run-<
 ### Ending with nothing changed
 
 When the run ends before it creates its branch (**The branch** in `from-issue.md`), leave the worktree and remove it.
-In an express run from an issue whose `flow.sh begin` printed `ok`, take **Saying why the run stopped** in
+In an auto run from an issue whose `flow.sh begin` printed `ok`, take **Saying why the run stopped** in
 `from-issue.md` first, while `<WT>` is still there, unless the run cut its issue or closed it with nothing left.
 
 1. When you have entered `<WT>` (**The worktree** step 4), `ExitWorktree(action: "keep")`, or `cd <MAIN>` where that tool is not available.

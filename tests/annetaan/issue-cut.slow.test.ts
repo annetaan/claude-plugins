@@ -548,7 +548,7 @@ test("nothing-left --driven stops not-driven on an issue its drive lost, and wit
 
 test("a run may cut only when its mode is driven and the issue is not planned and not marked, and a marked issue is after in any run", () => {
   const either = [false, true];
-  const modes = ["ask", "normal", "express", "driven"] as const;
+  const modes = ["ask", "normal", "auto", "driven"] as const;
   const all = modes.flatMap((mode) =>
     either.flatMap((planned) => either.map((marked) => ({ mode, planned, marked }))),
   );

@@ -2,7 +2,7 @@
 level: standard
 runners:
   workflow-design: claude
-express: true
+auto: true
 evaluated: 2026-12-07
 review-by: 2027-03-07
 merge-resolver: plugins/annetaan/scripts/ts.sh tools/merge-resolve.ts
@@ -19,7 +19,7 @@ Most changes still land in prose. Over the last 50 commits the files changed mos
 
 ## Problem difficulty
 
-The skills pass state to one another through issue bodies, labels, blocked-by relationships and the record lines in pull request bodies. They drive worktrees, delete branches, call the GitHub API and hand roles to agy. Recent work added operations that are harder to take back. Express mode and ex-workflow (#458, 47 files) merge into the default branch without asking. ex-deps (#454, 39 files) rewrites relationships between issues on GitHub. Merges still cut across many files.
+The skills pass state to one another through issue bodies, labels, blocked-by relationships and the record lines in pull request bodies. They drive worktrees, delete branches, call the GitHub API and hand roles to agy. Recent work added operations that are harder to take back. The option `auto` of workflow (#458, 47 files) merges into the default branch without asking. ex-deps (#454, 39 files) rewrites relationships between issues on GitHub. Merges still cut across many files.
 
 ## The numbers
 
@@ -31,9 +31,9 @@ Seven runs took two rounds, and two took one. No run needed a third. The 0.78 is
 
 123 record lines in an older format are not read at any level and count as no run: #434, #432, #429, #426, #424, #423, #422, #421, #411, #410, #407, #403, #402, #401, #400, #397, #396, #392, #391, #381, #380, #379, #377, #372, #371, #367, #366, #365, #364 (twice), #363, #358, #357, #354, #353, #352, #350, #349, #348, #347, #346, #344, #343, #340, #333, #331, #329, #327, #326, #325, #324, #322, #321, #320, #318, #317, #316, #307, #306, #305, #304, #300, #299, #298, #297, #295, #294, #292, #291, #290, #275, #274, #273, #270, #269, #267, #266, #265, #260, #253 (twice), #250, #249, #247, #246, #244, #243, #241, #240 (twice), #239, #238, #237, #228, #227, #225, #224, #221, #219, #218, #216, #214, #212, #211, #210, #205, #192, #191, #188, #187, #186, #185, #184, #182, #180, #179, #177, #172, #170, #168, #167, #166, #162.
 
-## Express mode
+## The option auto
 
-Express mode is on. `/annetaan:ex-workflow` runs here: it asks only a question that cannot be taken back, files each answer it took as a `decision` issue, and merges its pull request into the default branch once the checks pass.
+`auto` is on. `/annetaan:workflow auto` runs here: it asks only a question that cannot be taken back, files each answer it took as a `decision` issue, and merges its pull request into the default branch once the checks pass.
 
 ## When to look again
 
@@ -41,4 +41,4 @@ Evaluate again once the 14-day fix window has closed for these runs and more tha
 
 - a fix pull request or a revert that lands on one of these runs
 - a run that needs a third round
-- send-backs above one per run on the runs that cut across many skills, such as the express and ex-deps work
+- send-backs above one per run on the runs that cut across many skills, such as the `auto` and ex-deps work

@@ -1,6 +1,6 @@
-import type { RunResult } from "./command.ts";
-import { statusLine, type Output } from "./status.ts";
-import { called, settled, start } from "./command-line.ts";
+import type { RunResult } from "../../../scripts/command.ts";
+import { statusLine, type Output } from "../../../scripts/status.ts";
+import { called, settled, start } from "../../../scripts/command-line.ts";
 import {
   command,
   many,
@@ -12,14 +12,20 @@ import {
   text,
   type Form,
   type Kind,
-} from "./pure/arguments.ts";
-import { RUNNERS } from "./pure/settings-file.ts";
-import { runSeat } from "./seats.ts";
-import { LEVELS, SEATS, SOURCES } from "./pure/agent-table.ts";
+} from "../../../scripts/pure/arguments.ts";
+import { RUNNERS } from "../../../scripts/pure/settings-file.ts";
+import { runSeat } from "../../../scripts/seats.ts";
+import { LEVELS, SEATS, SOURCES } from "../../../scripts/pure/agent-table.ts";
 import { CALLED_KINDS, promptCall } from "./pure/prompt-kinds.ts";
-import { isScope } from "./pure/review-file.ts";
-import { beginFields, DELIVERIES, designSessionOf, ENTRIES, RUN_MODES } from "./pure/run-record.ts";
-import { normPath, begin, status, designSession, record } from "./flow-run.ts";
+import { isScope } from "../../../scripts/pure/review-file.ts";
+import {
+  beginFields,
+  DELIVERIES,
+  designSessionOf,
+  ENTRIES,
+  RUN_MODES,
+} from "../../../scripts/pure/run-record.ts";
+import { normPath, begin, status, designSession, record } from "../../../scripts/flow-run.ts";
 import { approaches, prompt, seatPrompts } from "./flow-prompts.ts";
 import { find, mentions, lint, verify, round } from "./flow-review.ts";
 import { decisions, mergeRun, pullRequest } from "./flow-finish.ts";
@@ -71,8 +77,8 @@ stop  outside (<probe dir> is not under <WT>/work-reports/), no-script (no run.s
 name it <stamp>-<start>, with -2 and on when the work-reports/ of a worktree of the clone, the main one
 included, already holds that name, under the clone lock. Write the start, the entry's fields and the phases (a
 run from an issue opens design) to run.json. issue takes --issue, --mode ask, normal,
-express or driven, and --decisions in every mode but ask; pr takes --pr, --head and --mode normal or express.
-mode is who the run asks; driven is an express run whose issue.sh take printed driven true.
+auto or driven, and --decisions in every mode but ask; pr takes --pr, --head and --mode normal or auto.
+mode is who the run asks; driven is an auto run whose issue.sh take printed driven true.
 The entry's fields are "entry","base","level","source" and then
 issue: "issue","mode","decisions" (null in mode ask),"designSession" (null until flow.sh design-session),
        "pullRequest" (null until flow.sh pull-request, then {"number","commit"})
@@ -312,8 +318,8 @@ stop  no-run, no-decisions, malformed with "reasons":[{"code","fix"}...] before 
       about: `Merge pull request #<pr> of a run from an issue into its base once every check on it passes. --wait is how long to
 wait for a first check to register, --ceiling how long to wait for every check to finish, by default the job
 timeouts of the workflows that run on the pull request plus 30 minutes, both capped by
-CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS. It leaves the issue, the worktree and the branches alone. In a run
-whose mode is driven, it reads the issue once more after the checks settled and merges only when the issue is
+CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS. It leaves the issue, the worktree and the branches alone. It stops
+not-auto, before it reads GitHub, in a run whose mode is neither auto nor driven. In a run whose mode is driven, it reads the issue once more after the checks settled and merges only when the issue is
 open, assigned to your login alone and carries driving and no doing. It stops closed when the issue is closed,
 whoever holds it, and not-driven when it is open and held otherwise, with nothing merged and the pull request
 left as it is. When the issue is closed because somebody merged the pull request meanwhile, it ends ok. A run
@@ -321,7 +327,7 @@ from a pull request exits 1.
 conflict is a pull request that conflicts with its base before the checks, or once GitHub refused the merge
 because the base moved while the checks ran.
 ok    {"status":"ok","pr","method"}
-stop  no-run, not-the-pr (the head is not the branch of <WT> or the base is not the run's), draft, review,
+stop  no-run, not-auto, not-the-pr (the head is not the branch of <WT> or the base is not the run's), draft, review,
       conflict, no-merge-method, no-checks, checks-unreadable, checks-failed, checks-timeout, closed,
       not-driven, merge-failed`,
       takes: { wt: required(worktree), pr: required(positive("<pr>")) },
@@ -335,7 +341,7 @@ seat file <scope>-round-<r>-<seat>.md
   # <title>
   ## Findings
   ### 1. <title>
-  Command: \`<plugin>/scripts/flow.sh run <WT> <seat> <probe dir>\`
+  Command: \`<plugin>/skills/workflow/scripts/flow.sh run <WT> <seat> <probe dir>\`
   Printed: exit <n>, <the decisive lines>
   Required: <what the design or its criteria require>
   ## Not run
@@ -396,7 +402,7 @@ design.md holds one ## Approaches
   Recommended: <option>, because <why>
   Others lose: <one sentence per option>
   Overturned by: <what would change the choice>
-  Answered: <option>             once a person picked it, <option> (by model) in an express run
+  Answered: <option>             once a person picked it, <option> (by model) in an auto run
 plan.md, beside design.md
   ## Tasks
   ### 1. <name, the commit subject>

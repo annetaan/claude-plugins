@@ -1,4 +1,4 @@
-import { escapeRegExp } from "./text.ts";
+import { escapeRegExp } from "../../../../scripts/pure/text.ts";
 
 const BLOCK = /^<if ([a-z]+)>$/u;
 

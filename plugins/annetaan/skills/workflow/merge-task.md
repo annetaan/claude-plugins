@@ -1,5 +1,7 @@
 # The merge task
 
+> The paths this file uses are the ones **Paths: `$FLOW`** in SKILL.md gives.
+
 A merge that stopped on conflicts runs through `loop.md` with review rounds, and its commit is the merge commit. An
 entry's file starts it and gives the values under **What the caller has settled**.
 
@@ -45,7 +47,7 @@ entry has none. The scope is `merge` in every command:
   **Review**, and `flow.sh prompt <WT> again merge` from round 2 on
 - the `respond` and `commit` prompts that `flow.sh round` writes in **Respond** and **Commit**
 
-After the commit, check it yourself with `<plugin>/scripts/flow.sh status <WT>`: `merging` is false, and the first line
+After the commit, check it yourself with `$FLOW/scripts/flow.sh status <WT>`: `merging` is false, and the first line
 of `progress` is the merge commit. Print `merge done: <short SHA>`.
 
 The implementation session and the seats stay alive for the caller. The round cap and the user saying stop end in **Stopping** below.

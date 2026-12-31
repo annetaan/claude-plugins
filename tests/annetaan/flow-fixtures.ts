@@ -11,16 +11,16 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { spawn, spawnSync } from "node:child_process";
-import { flow as runFlow } from "../../plugins/annetaan/scripts/flow.ts";
+import { flow as runFlow } from "../../plugins/annetaan/skills/workflow/scripts/flow.ts";
 import { codesOf, type Reason } from "./lint-codes.ts";
 import { within } from "../helpers/within.ts";
 import { gitEnvironment, gitWith, temporaryDirectory } from "../helpers/git-repository.ts";
 
 process.env["TZ"] = "Asia/Tokyo";
 
-export const script = join(import.meta.dirname, "../../plugins/annetaan/scripts/flow.sh");
-export const scripts = dirname(script);
-export const settingsSh = join(scripts, "settings.sh");
+export const plugin = join(import.meta.dirname, "../../plugins/annetaan");
+export const script = join(plugin, "skills/workflow/scripts/flow.sh");
+export const settingsSh = join(plugin, "scripts/settings.sh");
 
 export const tmp = temporaryDirectory("flow");
 
@@ -229,7 +229,7 @@ export const FACT_KEYS = [
 export const SCOPE_KEYS = ["round", "cap", "verdict", "open", "seatFiles", "evidence"] as const;
 
 export const CMD =
-  "`/abs/plugin/scripts/flow.sh run /abs/wt a /abs/wt/work-reports/2026-09-19-1346-a1b2c3d/seats/a/probe`";
+  "`/abs/plugin/skills/workflow/scripts/flow.sh run /abs/wt a /abs/wt/work-reports/2026-09-19-1346-a1b2c3d/seats/a/probe`";
 
 export const passes = (path: string, kind: string): void => {
   const d = flowJson("lint", path);

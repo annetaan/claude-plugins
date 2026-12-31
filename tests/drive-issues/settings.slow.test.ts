@@ -112,8 +112,8 @@ const answer = (file: string, text: string): void => {
 };
 
 const ENTRY = `skills:
-  - label: ex-workflow
-    skill: annetaan:ex-workflow
+  - label: workflow
+    skill: annetaan:workflow
     for: Every change
     default: true
 `;
@@ -229,8 +229,8 @@ test("show prints args on each entry, empty where the entry has none", () => {
     lines: `${ENTRY}${second}`.trimEnd().split("\n"),
     value: [
       {
-        label: "ex-workflow",
-        skill: "annetaan:ex-workflow",
+        label: "workflow",
+        skill: "annetaan:workflow",
         args: "",
         for: "Every change",
         default: true,
@@ -269,7 +269,7 @@ test("show gives the lines of a skills list that breaks a rule verbatim", () => 
   assert.deepEqual(skills, {
     lines: bad.trimEnd().split("\n"),
     problems: [
-      `${SETTINGS_PATH}: skills entry 1 (ex-workflow): default is not true or false`,
+      `${SETTINGS_PATH}: skills entry 1 (workflow): default is not true or false`,
       `${SETTINGS_PATH}: skills needs default: true on exactly one entry, and 0 have it`,
     ],
   });
@@ -593,8 +593,8 @@ test("a first file, proposed and merged, is read back with no problem and picks 
   assert.ok("value" in read);
   assert.deepEqual(resolveSkill([], read.value), {
     kind: "skill",
-    label: "ex-workflow",
-    skill: "annetaan:ex-workflow",
+    label: "workflow",
+    skill: "annetaan:workflow",
     args: "",
   });
 });

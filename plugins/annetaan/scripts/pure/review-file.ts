@@ -133,7 +133,7 @@ export const FIXES: Readonly<Record<Exclude<LintCode, "sections">, string>> = {
   id: "number the findings `### 1. <title>`, `### 2. <title>` and on, counting from 1 in order",
   finding: "give each finding exactly one `Command:`, one `Printed:` and one `Required:` line",
   command:
-    "write `Command:` as one backticked `flow.sh run` line of five words with absolute paths, the probe under `<WT>/work-reports/`, and no `$`, quote, `;`, `&`, `|`, `<`, `>` or parenthesis, e.g. ``Command: `/abs/plugin/scripts/flow.sh run /abs/wt a /abs/wt/work-reports/2026-01-01-0000-abc1234/seats/a/stale-cache` ``",
+    "write `Command:` as one backticked `flow.sh run` line of five words with absolute paths, the probe under `<WT>/work-reports/`, and no `$`, quote, `;`, `&`, `|`, `<`, `>` or parenthesis, e.g. ``Command: `/abs/plugin/skills/workflow/scripts/flow.sh run /abs/wt a /abs/wt/work-reports/2026-01-01-0000-abc1234/seats/a/stale-cache` ``",
   entry:
     "give each bullet of `## Acceptance criteria` and `## Flows` indented `- ran: <command>` and `- saw: <output>` sub-bullets, or `- not run: <why>` (a `- before:` alone is no after-run); write each bullet of `## Reproduced first` as `- ran: <command>` with an indented `- saw: <output>`",
   label:
