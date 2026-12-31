@@ -55,6 +55,13 @@ Then read **Reading this file** and **For design** in `shared/judgement.md` at t
        until the user answers. Once every one is answered, each has one box checked and a `Decided:` line. With no
        questions, write `None.`.
      - `## Out of scope` holds what this issue leaves alone.
+   - with a line that starts with `Express:` in your prompt, `Files:`, the parts of files it changes, one line each, for
+     the conversation only and never in a body. Leave out the files the `merge-resolver` of
+     `.claude/annetaan-settings.md` settles. A line has one of these shapes:
+     - ``- `<path>`: section <name>``: a change inside one section, `<name>` the exact heading or the whole name of the
+       function or symbol
+     - ``- `<path>`: append``: only adds to the end of the file, or makes a new file
+     - ``- `<path>`: wide``: changes in many parts, a file that is deleted, renamed or rewritten, or a part you cannot name
 3. **The edges**, one per line, for the conversation only. Nothing of them goes into a body.
    - `PIa waits on PIb — needs <what PIa uses from PIb>`
 
@@ -83,8 +90,8 @@ Then read **Reading this file** and **For design** in `shared/judgement.md` at t
   alone is never a reason, and no count of tasks is a limit. A request with none of the three is one planned issue. A chain
   in which each piece only waits on the one before it stays in one planned issue, unless `decision` or
   `risk` holds at a point of the chain.
-- **With `Express:` in your prompt, only `parallel` is a reason.** A request without two parts that can run in parallel
-  and each be merged alone is one planned issue.
+- **With `Express:` in your prompt, only `parallel` is a reason**, under the condition **Where to split** in
+  `shared/judgement.md` sets for a run a drive started. A request that does not meet it is one planned issue.
 - **Draw an edge only for a need**: `PIa` uses something `PIb` makes. Two issues that touch the same area, with no need
   between them, get no edge. Issues with no edge between them can go in any order.
 - **A planned issue that waits starts only after everything it waits on is merged into the default branch.** So put
@@ -104,6 +111,9 @@ belongs to, carry the answers into `## Design`, the cut and the edges, and retur
 
 **The user asks for a change at approval.** Revise and return the whole report. Never return a diff against the old
 one.
+
+**The main session names pairs that are likely to conflict**, with their files. Join each pair into one planned issue,
+draw no edge to keep them apart, and return the whole report.
 
 **The main session finds a cycle between planned issues, or an edge naming
 one that is not in the plan.** Recut the issues and return the whole report.
