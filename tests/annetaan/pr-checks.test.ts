@@ -7,7 +7,7 @@ import {
   verdict,
   type Check,
   type RuleFacts,
-} from "../../plugins/annetaan/scripts/pure/pr-checks.ts";
+} from "../../plugins/annetaan/skills/workflow/scripts/pure/pr-checks.ts";
 
 const squashOnly = {
   squashMergeAllowed: true,

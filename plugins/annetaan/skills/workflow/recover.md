@@ -9,8 +9,11 @@ back and names the step to run next.
 
 1. **After a context summary**, run `git rev-parse --show-toplevel`.
    When it prints another path than the last `worktree` line names, enter that worktree again (**The worktree** step 4
-   in `worktree.md`). A resume has entered it already.
-2. Run `<plugin>/scripts/flow.sh status <WT>`, and read the entry's file again: `from-issue.md` or
+   in `worktree.md`). A resume has entered it already. In an auto run whose last `worktree` line names a worktree that is
+   gone, a conflict try was cleaned up, or the run itself: take `<WT>` from the last `conflict try` line, or from that
+   `worktree` line when there is none. When this `<WT>` is there, enter it. When it is gone too, the run is merged and
+   cleaned up: take **After a context summary** in `auto.md`, and nothing else here.
+2. Run `$FLOW/scripts/flow.sh status <WT>`, and read the entry's file again: `from-issue.md` or
    `from-pr.md`.
    - From it come `base`, `mode`, `start` as `<START>`, `workdir` as `<WORKDIR>`, both written out in full, `agents` and
      `seats` for each agent's model and effort, `files`, `tasks` and `progress`. A run from an issue adds `issue`,
@@ -28,8 +31,8 @@ back and names the step to run next.
 A `stop` with `no-run` means the summary came before **Begin** in `SKILL.md`. In a run from an issue with no
 `issue #<n> taken <url> mode <mode>` line, run **The issue** in `from-issue.md` first. Go on at **Begin**, with `level` and
 `source` from the last `level <level> (<source>)` line, `--issue` and `--mode` from that `issue` line, and `--decisions`, in
-every mode but `ask`, from `<plugin>/scripts/settings.sh show <WT>` run again. From a pull request, `--mode` is `express`
-when the args held `mode=express`, and `normal` otherwise.
+every mode but `ask`, from `<plugin>/scripts/settings.sh show <WT>` run again. From a pull request, `--mode` is `auto`
+in a conflict try, when a `conflict try` line stands before the last `worktree` line, and `normal` otherwise.
 
 ## The step
 
@@ -74,7 +77,8 @@ entry that prints the code.
 - `decisions`: **The decisions** in `finish.md` with `pullRequest.number` as `<m>`, from its step 1, also when
   `files.decisions` is set: that file may describe only earlier commits, and seat a keeps its entries that still stand.
   When this session's own `flow.sh decisions` already ended in a stop or a non-zero exit and its message is kept, try
-  its step 2 once more, and then go on to **Report to the user** in `from-issue.md` whatever it prints.
-- `done`: in a run from an issue, **Report to the user** in `from-issue.md`, with the URL that
+  its step 2 once more, and then go on whatever it prints, in an auto run to `auto.md` and in any other to **Report to
+  the user** in `from-issue.md`.
+- `done`: in an auto run from an issue, `auto.md`; in any other run from an issue, **Report to the user** in `from-issue.md`, with the URL that
   `gh pr view <pullRequest.number> --json url` prints; from a pull request, **Cleaning up and the report**
   in `from-pr.md`.

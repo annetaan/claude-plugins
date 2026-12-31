@@ -188,7 +188,7 @@ const PR_RUN =
   );
 
 const leveled = ["--level", "standard", "--source", "file"] as const;
-const fromIssue = [...fromIssueIn("express"), ...leveled];
+const fromIssue = [...fromIssueIn("auto"), ...leveled];
 const driven = [...fromIssueIn("driven"), ...leveled];
 
 test("merge: waits for the checks and merges with the first method the repository allows", () => {
@@ -360,6 +360,19 @@ test("merge: no run stops no-run, and bad arguments exit 1 before any gh call", 
   rmSync(join(wt, "work-reports"), { recursive: true, force: true });
   const out = merged();
   assert.deepEqual([out.status, out.reason], ["stop", "no-run"]);
+});
+
+test("merge: a run that began without auto stops not-auto before any gh call", () => {
+  for (const mode of ["normal", "ask"]) {
+    ready("pass", ...fromIssueIn(mode), ...leveled);
+    assert.deepEqual(merged(), {
+      status: "stop",
+      reason: "not-auto",
+      message: "the run began without auto, so #3 is not merged",
+      pr: 3,
+    });
+    assert.deepEqual(calls(), [], mode);
+  }
 });
 
 test("merge: a run in mode driven whose issue moved stops not-driven before gh pr merge", () => {

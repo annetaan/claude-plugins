@@ -461,7 +461,7 @@ share, shipping to production, destroying data, or writing to people outside the
   asked](../plugins/annetaan/shared/judgement.md#what-a-human-is-asked)). After the open questions, a run from an issue asks
   for no approval
   ([`from-issue.md`](../plugins/annetaan/skills/workflow/from-issue.md#the-open-questions-and-the-start-message)). The
-  questions are asked before the build. An express run asks only a question that
+  questions are asked before the build. An auto run asks only a question that
   cannot be taken back, and files its answer to any other as an issue labelled `decision` for a person to read.
 
 ### Say no when no is right
@@ -563,9 +563,9 @@ generator, or a skill its delegates follow. The tool is what a reviewer can run 
 leaves a file in the diff.
 
 - In pstack: `principle-build-the-lever`
-- Here: Partly. The plugin's mechanical steps live in scripts the sessions call, such as `flow.sh` and
-  `planned-issue.sh` under [`plugins/annetaan/scripts/`](../plugins/annetaan/scripts/), and
-  [`comments.sh`](../plugins/annetaan/skills/workflow/scripts/comments.sh). No rule asks a task
+- Here: Partly. The plugin's mechanical steps live in scripts the sessions call, such as
+  `planned-issue.sh` under [`plugins/annetaan/scripts/`](../plugins/annetaan/scripts/), and `flow.sh` and `comments.sh`
+  under [`plugins/annetaan/skills/workflow/scripts/`](../plugins/annetaan/skills/workflow/scripts/). No rule asks a task
   to build a tool for its own edits.
 
 ### Carry what a run learned forward
@@ -609,8 +609,8 @@ to merge-ready, and pausing and resuming cleanly.
   `skills/poteto-mode/playbooks/shipping.md`, `skills/poteto-mode/playbooks/babysit.md`,
   `skills/poteto-mode/playbooks/pause-safely.md`, `skills/poteto-mode/playbooks/session-pickup.md`
 - Here: Partly. A run's acceptance criteria are its finish condition, and a review round cap stops it. A run
-  never merges its pull request, except `ex-workflow`'s in a repository that turned express mode on, once the checks pass
-  ([`ex-workflow/SKILL.md`](../plugins/annetaan/skills/ex-workflow/SKILL.md)). The `drive-issues` plugin keeps starting
+  never merges its pull request, except one started with `auto` in a repository that turned it on, once the checks pass
+  ([`auto.md`](../plugins/annetaan/skills/workflow/auto.md)). The `drive-issues` plugin keeps starting
   the skill the settings file maps an issue's label to, and, instead of stopping when nothing can start, goes on
   with a tick every 2 minutes. The drives of several members share the
   `drive-dashboard` and `queue-dashboard` issues. A drive takes over the issues of a machine that went silent, an

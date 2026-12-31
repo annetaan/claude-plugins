@@ -1,11 +1,11 @@
 ---
 name: settings
-description: Proposes the repository's settings - the level, which sets the model and effort that workflow's design, implementation and review and the planner of plan-issues get, the runners, and whether express mode is on and how a run settles the decisions it makes on its own (`decisions`, `issue`, `pr` or `ask`). With a valid settings file it first asks, in one call, whether to keep the level or research a recommendation, which of the agents that can run on `agy` run there (the runners), whether express mode is on and `decisions`. Only when the user asks for research, or when there is no valid file, does it read the `Level:` lines of the pull requests merged since the last evaluation and have an evaluator read the code, and then it asks which level to use, `standard` or `high`. It writes the answers into `.claude/annetaan-settings.md` in a git worktree of its own, commits it on a new branch, pushes it and opens a pull request into the default branch, and leaves its merge to the user. It removes the worktree once the pull request is open. Use it only when the user names this skill or invokes /annetaan:settings, because it pushes a branch and opens a pull request on GitHub.
+description: Proposes the repository's settings - the level, which sets the model and effort that workflow's design, implementation and review and the planner of plan-issues get, the runners, and whether workflow's option `auto` is on and how a run settles the decisions it makes on its own (`decisions`, `issue`, `pr` or `ask`). With a valid settings file it first asks, in one call, whether to keep the level or research a recommendation, which of the agents that can run on `agy` run there (the runners), whether `auto` is on and `decisions`. Only when the user asks for research, or when there is no valid file, does it read the `Level:` lines of the pull requests merged since the last evaluation and have an evaluator read the code, and then it asks which level to use, `standard` or `high`. It writes the answers into `.claude/annetaan-settings.md` in a git worktree of its own, commits it on a new branch, pushes it and opens a pull request into the default branch, and leaves its merge to the user. It removes the worktree once the pull request is open. Use it only when the user names this skill or invokes /annetaan:settings, because it pushes a branch and opens a pull request on GitHub.
 ---
 
 # settings
 
-`settings` proposes the repository's settings, the level, the runners, whether express mode is on and `decisions`,
+`settings` proposes the repository's settings, the level, the runners, whether the option `auto` of `workflow` is on and `decisions`,
 which `.claude/annetaan-settings.md` on origin's default branch holds. `decisions` says whether a run files the
 decisions it makes on its own as issues (`issue`), writes them into the pull request body (`pr`) or asks the user
 (`ask`).
@@ -96,7 +96,7 @@ again, and end.
 A non-zero exit of any of the three: quote the error and end. No worktree exists yet, so nothing is removed.
 
 In the `file` case, show the current values in a few lines: `level` with `evaluated` and `reviewBy`, the roles of
-`runners` on `agy` and those on `claude`, `express`, `decisions`, and `warning` when it is set. Then take **The questions**.
+`runners` on `agy` and those on `claude`, `auto`, `decisions`, and `warning` when it is set. Then take **The questions**.
 
 In the `default` case, print `line`, and `warning` when it is set, say that the research starts, and take **The
 worktree**. **The proposal** shows the current values.
@@ -118,13 +118,13 @@ AskUserQuestion:
      - workflow-design - the design session of workflow
      - workflow-approach - the second list of options when workflow compares approaches
      - issue-planner - the planner of plan-issues
-  3. Run express mode in this repository?
+  3. Let /annetaan:workflow auto run in this repository? It merges its own pull request.
      - On
      - Off
   4. How should a run settle the decisions it makes on its own?
      - issue - file each one as an issue labelled decision
      - pr - write each one into the pull request body
-     - ask - ask you before the pull request; express mode cannot run
+     - ask - ask you before the pull request; auto cannot run
 ```
 
 What is current is what the `show` JSON says.
@@ -134,19 +134,19 @@ What is current is what the `show` JSON says.
 2. Each role that `runners` has on `agy` carries `(Recommended)`. A picked role runs on `agy`, on the Antigravity CLI
    when it can take the run and on Claude otherwise. A role left out runs on `claude`, always on Claude.
    For `workflow-approach`, Claude names the options either way, and the pick adds a second list from another model.
-3. The option that keeps `express` comes first and carries `(Recommended)`. `On` lets `/annetaan:ex-workflow` run here,
+3. The option that keeps `auto` comes first and carries `(Recommended)`. `On` lets `/annetaan:workflow auto` run here,
    which asks only a question that cannot be taken back and merges its pull request once the checks pass, also in the
    Herdr.app tabs where `/drive-issues:drive` keeps starting it.
 4. The option that keeps `decisions` carries `(Recommended)`.
 
-**Express mode and `decisions: ask` do not go together**: `settings.sh show` prints `express` `false` with `ask`. When
+**`auto` and `decisions: ask` do not go together**: `settings.sh show` prints `auto` `false` with `ask`. When
 the answers are `On` and `ask`, ask once more, straight after the call, and take both answers from that one:
 
 ```
-AskUserQuestion: Express mode and decisions: ask do not go together. Which one?
-  - Keep decisions: ask, express off
-  - Turn on express, decisions: issue
-  - Turn on express, decisions: pr
+AskUserQuestion: auto and decisions: ask do not go together. Which one?
+  - Keep decisions: ask, auto off
+  - Turn on auto, decisions: issue
+  - Turn on auto, decisions: pr
 ```
 
 **Other on any question of this section, or on the level question of The proposal, means stop.**
@@ -156,7 +156,7 @@ changed** in `<skills>/workflow/worktree.md`.
 
 Then go on by the case:
 
-- `file`, `Keep <level>`: hold the answers, after the follow-up, against `runners`, `express` and `decisions` of the
+- `file`, `Keep <level>`: hold the answers, after the follow-up, against `runners`, `auto` and `decisions` of the
   `show` JSON. With no change at all, say in one line that nothing changes, and end. Otherwise take **The worktree**,
   then **Write**.
 - `file`, `Research a recommendation`: take **The worktree**, then **The history**. The answers to 2 to 4 stand
@@ -206,7 +206,7 @@ nothing. In the `file` case, add that running this skill again and keeping the l
 
 Show:
 
-- in the `default` case, the current values of the `show` JSON: the level, its source, `evaluated`, `express`,
+- in the `default` case, the current values of the `show` JSON: the level, its source, `evaluated`, `auto`,
   `decisions` and `runners`, one line per role
 - `since`, and one line per group of `history`: the level, the source, the runs, the send-backs per run,
   the findings per run, `reverted` with `revertRate`, `fixWithin14d` with `fixRate`, and its `sampleNote` when it is
@@ -220,7 +220,7 @@ Show:
 - the proposal and its three reasons
 - the `unread` entries of `history`, one line each as `#<pr>: <line>`, saying that no level reads them. Nothing when the list is empty
 - the file `.claude/annetaan-settings.md` as **Write** gives it after research, with the proposed level. `runners`,
-  `express` and `decisions` hold the answers in the `file` case and the current values in the `default` case, where
+  `auto` and `decisions` hold the answers in the `file` case and the current values in the `default` case, where
   nothing is asked yet
 - the branch `settings/<stamp>`, where `<stamp>` is `<name>` without `propose-`, and `base: <base>`
 
@@ -248,7 +248,7 @@ runners:
   workflow-design: <agy or claude>
   workflow-approach: <agy or claude>
   issue-planner: <agy or claude>
-express: <true or false>
+auto: <true or false>
 decisions: <issue, pr or ask>
 evaluated: <today>
 review-by: <today + 90 days>
@@ -260,17 +260,17 @@ review-by: <today + 90 days>
 `<each line of kept>` is every line of `kept` of the `show` JSON, verbatim and in its order, nothing when it is empty.
 They are the keys this skill does not set, such as `merge-resolver`, and the file keeps them.
 
-**With the level kept**, edit the file in place. Change only what makes `runners`, `express` and `decisions` hold the
+**With the level kept**, edit the file in place. Change only what makes `runners`, `auto` and `decisions` hold the
 answers, and add a line that is missing only where its default is not the answer. The defaults are `claude` for
-`workflow-design`, `agy` for `workflow-approach` and `issue-planner`, `express: false` and `decisions: issue`. Every other front matter line
+`workflow-design`, `agy` for `workflow-approach` and `issue-planner`, `auto: false` and `decisions: issue`. Every other front matter line
 stays as it is and where it is, `level`, `evaluated` and `review-by` among them. Hold the answers against the lines of
-the file, not against the `show` JSON: a file with `express: true` and `decisions: ask` shows `express` `false`, so
-moving `decisions` to `issue` with express `Off` also has to write `express: false`.
+the file, not against the `show` JSON: a file with `auto: true` and `decisions: ask` shows `auto` `false`, so
+moving `decisions` to `issue` with `auto` answered `Off` also has to write `auto: false`.
 
 **In both forms**:
 
-- The file never holds `express: true` with `decisions: ask`.
-- Correct each statement in the body that the answers make wrong, such as a section on express mode. Nothing else in the
+- The file never holds `auto: true` with `decisions: ask`.
+- Correct each statement in the body that the answers make wrong, such as a section on `auto`. Nothing else in the
   body changes: the reasons for the level and what is told as history stay.
 - When `git -C <WT> check-ignore -q .claude/annetaan-settings.md` exits 0, say that the path is ignored in this
   repository and that the commit adds it all the same.
@@ -283,7 +283,7 @@ Claude Code asks before it writes under `.claude/`. That is expected. Then show 
 Run `mktemp -d` once. Its directory is `$TMP`. Write the body to `$TMP/pr.md`, in the repository's language:
 
 - **After research**: the chosen level and the proposed one, the chosen runners and the current ones when they differ,
-  the chosen `express` and `decisions` and the current ones when they differ, the three reasons,
+  the chosen `auto` and `decisions` and the current ones when they differ, the three reasons,
   the groups of `history` as a table with the columns **The proposal** shows, its lines for `reverts`, `designRunners` and `phases`, each `sampleNote` that is not null, and `since`.
 - **With the level kept**: one line per changed setting, one per role for the runners, with its old and its
   new value, and a line saying that the level was not evaluated and stays at `<level>`, with `evaluated` and
@@ -343,7 +343,7 @@ On `Keep it`, name `<WT>` and its branch, and say that `/annetaan:cleanup` remov
 
 - the pull request URL, standing between spaces as **Issues in a report** says
 - after research, the chosen level, and the proposed one when they differ, then the chosen runners, one line per role,
-  `express` and `decisions`
+  `auto` and `decisions`
 - with the level kept, each changed setting, with its old and its new value, as the pull request body gives them, and that the level was not evaluated
 - the next step: merge the pull request, after which the next run of `workflow` or `plan-issues` reads the new settings
   from the default branch

@@ -8,12 +8,12 @@
 
 Only when `<WORKDIR>/prompts/design.md` holds a `Cut: allowed` line and no cut ended as `whole` in this run. Otherwise send the design session `The issue is not cut: design it whole` through **Sending to the design session** in `SKILL.md`, and go on at "When the design comes back" of **Design** in `from-issue.md`.
 
-It asks for no approval: starting a drive in a repository with `express: true` is the user's consent to file these issues. `issue.sh cut` stops with `not-driven` unless `#<n>` is assigned to your login alone and carries `driving` and no `doing`.
+It asks for no approval: starting a drive in a repository with `auto: true` is the user's consent to file these issues. `issue.sh cut` stops with `not-driven` unless `#<n>` is assigned to your login alone and carries `driving` and no `doing`.
 
 ## The planner
 
 1. Run `git status --porcelain` in `<WT>` and keep its output. The planner reads the code there, at the default branch as the run started from it.
-2. Run this, `<level>` the `level` of `<plugin>/scripts/flow.sh status <WT>`:
+2. Run this, `<level>` the `level` of `$FLOW/scripts/flow.sh status <WT>`:
 
    ```bash
    <plugin>/scripts/settings.sh show <WT> <level>
@@ -29,7 +29,7 @@ It asks for no approval: starting a drive in a repository with `express: true` i
    The request:
    issue #<n>. Read it with `gh issue view <n> --json title,body,comments`. The design session of its run found these parts: <the design session's `Cut:` line>
 
-   Express: this run asks the user only a question that cannot be taken back, and cuts only into parts that can run in parallel and are unlikely to conflict.
+   Auto: this run asks the user only a question that cannot be taken back, and cuts only into parts that can run in parallel and are unlikely to conflict.
 
    The roadmap, at origin/<base>:
    none

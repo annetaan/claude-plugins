@@ -9,7 +9,14 @@ review, the merge is pushed to the branch, and the worktree is cleaned up.
 
 ## What it runs of the shared steps
 
-It asks nothing beyond the questions below. `mode=express` in the args makes it an express run (**Who the run asks** in `SKILL.md`).
+It runs in mode `normal`, asks nothing beyond the questions below, and merges no pull request.
+
+**`auto` in front of such a request changes nothing.** Say at the start that `auto` merges only the pull request of a
+run from an issue, and that this run resolves the conflicts and merges nothing. No opt-in is read.
+
+**A conflict try** is this same run in mode `auto`, for the pull request **A conflict try** in `auto.md` hands over, and
+in no other case. It reads no opt-in either, because the run it belongs to passed it, and asks nothing. Every end of it,
+a stop among them, goes back to **A conflict try** in `auto.md`.
 
 - It makes no branch. The branch is `<head>`.
 - **Begin** in `SKILL.md` runs at the end of **The worktree** below. On a `stop` with `not-ignored`, stop and report, because **The worktree** step 3 in `worktree.md` should have settled it.
@@ -17,7 +24,7 @@ It asks nothing beyond the questions below. `mode=express` in the args makes it 
 
 ## Which pull request
 
-Read `worktree.md`, and run `start.sh check` as **The start check** there says. With `mode=express` in the args, take **The opt-in** under **The settings** in `SKILL.md` next. Then take the number the request names, as `#12` or a URL.
+Read `worktree.md`, and run `start.sh check` as **The start check** there says. Then take the number the request names, as `#12` or a URL.
 When it names none and the conversation is about one pull request, take that one. Otherwise:
 
 ```bash
@@ -42,10 +49,10 @@ worktree on the tip of `origin/<head>`, detached, so a worktree that already has
 one the run that opened the pull request left, is not in the way. A stop there ends this entry, as it would a
 run from an issue. Then run **The settings** in `SKILL.md`, and when `settings.sh show` exits non-zero, quote the message and leave
 the worktree as **Ending with nothing changed** in `worktree.md` says. Then run **Begin** in `SKILL.md`, with `<level>` and `<source>`
-from the JSON **The settings** read and `<mode>` `express` in an express run and `normal` in any other, also in a repository with `decisions: ask`, before **The merge**, so that `start` is the pull request's head:
+from the JSON **The settings** read and `<mode>` `auto` in a conflict try and `normal` in any other run, also in a repository with `decisions: ask`, before **The merge**, so that `start` is the pull request's head:
 
 ```bash
-<plugin>/scripts/flow.sh begin <WT> --entry pr --base <base> --pr <n> --head <head> --level <level> --source <source> --mode <mode>
+$FLOW/scripts/flow.sh begin <WT> --entry pr --base <base> --pr <n> --head <head> --level <level> --source <source> --mode <mode>
 ```
 
 ## The merge
@@ -76,7 +83,7 @@ git push origin HEAD:refs/heads/<head>
 A plain push goes through only as a fast-forward, so it never rewrites the branch. When git refuses it because
 `<head>` moved on origin, say so: someone pushed to it during the run. Leave `<WT>` with its merge commit, say that
 `/annetaan:cleanup`, picking `<name>`, removes it, and stop. The merge commit on the detached HEAD is on no ref of
-origin, so the cleanup counts it as `commits` in `loses` and asks before it removes it. An express run ends there. Any other run asks the user whether to run the merge again on the new tip.
+origin, so the cleanup counts it as `commits` in `loses` and asks before it removes it. A conflict try ends there. Any other run asks the user whether to run the merge again on the new tip.
 
 ## Cleaning up and the report
 
@@ -91,6 +98,9 @@ The worktree holds a detached HEAD whose commit is on origin, so nothing is lost
 `<MAIN>/work-reports/`, the worktree is removed, and the old reports in `<MAIN>/work-reports/` are
 deleted. On `stopped` from the merge task, leave `<WT>` as it is instead,
 and say that `/annetaan:cleanup`, picking `<name>`, removes it.
+
+In a conflict try, go back to `auto.md` now, and keep the following for its report. One resumed in a new session, with no
+`conflict try` line in the conversation, reports here as any other run, and says that nothing was merged.
 
 Tell the user: the pull request URL, the files resolved and how each was settled, in a line each, or after `merged`
 the files `settled` names and that `merge-resolver` settled them, the merge commit, what the review rounds

@@ -8,11 +8,11 @@ whether `<level>` comes from the args.
    `level=<level>` in the args, `standard` or `high`, and is left out when the args carry none. The level and the
    runners are read from `.claude/annetaan-settings.md` on origin's default branch, and from nowhere else.
 2. It prints `status: ok` with `level`, `source` (`file`, `override` or `default`), `ref`, `evaluated`, `reviewBy`,
-   `runners`, `express`, `decisions`, `warning`, `kept`, `line`, `agents` and `seats`. `decisions` is `issue`, `pr` or `ask`,
+   `runners`, `auto`, `decisions`, `warning`, `kept`, `line`, `agents` and `seats`. `decisions` is `issue`, `pr` or `ask`,
    what the file's `decisions:` line says, and `issue` without one: `issue` files each decision a run makes on its own
    as an issue labelled `decision`, `decisions: pr` writes each one into the pull request body under
-   `## Run decisions` and files no issue, `ask` asks the user instead. `express` says whether express mode may run: it
-   is `true` only when the file says `express: true` and `decisions: issue` or `decisions: pr`.
+   `## Run decisions` and files no issue, `ask` asks the user instead. `auto` says whether a run with the option `auto` may
+   start: it is `true` only when the file says `auto: true` and `decisions: issue` or `decisions: pr`.
    `runners.<role>` is `agy` or `claude` for each of `workflow-design`, `workflow-approach` and `issue-planner`: what the file's `runners:`
    block says for the role, and otherwise its default, `claude` for `workflow-design` and `agy` for the other two. A
    missing or ignored file gives every role its default. `<level>` overrides the level only, and nothing overrides

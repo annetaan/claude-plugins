@@ -36,7 +36,7 @@ export type RunSettings =
       readonly reviewBy: string;
       readonly runners: Runners;
       readonly unknownRoles: readonly string[];
-      readonly express: boolean;
+      readonly auto: boolean;
       readonly decisions: Decisions;
     };
 
@@ -165,9 +165,9 @@ const runOf = (entries: Entries): RunSettings => {
   if (typeof parsed === "string") {
     return invalid(parsed);
   }
-  const express = fields.get("express") ?? "false";
-  if (express !== "true" && express !== "false") {
-    return invalid("express is not true or false");
+  const auto = fields.get("auto") ?? "false";
+  if (auto !== "true" && auto !== "false") {
+    return invalid("auto is not true or false");
   }
   const decisions = fields.get("decisions") ?? DEFAULT_DECISIONS;
   if (!isDecisions(decisions)) {
@@ -179,7 +179,7 @@ const runOf = (entries: Entries): RunSettings => {
     evaluated,
     reviewBy,
     ...parsed,
-    express: express === "true",
+    auto: auto === "true",
     decisions,
   };
 };
@@ -192,7 +192,7 @@ const mergeResolverOf = (entries: Entries): string | null => {
 const SETTINGS_SKILL_KEYS: ReadonlySet<string> = new Set([
   "level",
   "runners",
-  "express",
+  "auto",
   "decisions",
   "evaluated",
   "review-by",

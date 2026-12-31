@@ -348,7 +348,7 @@ test("take that finds another assignee on its second read stops assigned with se
 
 const issueUrl = (n: number): string => `https://github.com/o/r/issues/${n}`;
 
-test("take --express on an issue the login holds under driving writes nothing and prints driven true", () => {
+test("take --auto on an issue the login holds under driving writes nothing and prints driven true", () => {
   setup();
   const cases: readonly (readonly [string, readonly string[]])[] = [
     ["me", ["driving"]],
@@ -359,7 +359,7 @@ test("take --express on an issue the login holds under driving writes nothing an
     clearLog();
     takeView(12, { assignees: [holder], labels });
     assert.deepEqual(
-      printed(issue("take", issueUrl(12), "--express")),
+      printed(issue("take", issueUrl(12), "--auto")),
       { status: "ok", number: 12, url: issueUrl(12), driven: true },
       `${holder} ${labels.join(" ")}`,
     );
@@ -367,7 +367,7 @@ test("take --express on an issue the login holds under driving writes nothing an
   }
 });
 
-test("take without --express on the same issue adds doing and prints driven false", () => {
+test("take without --auto on the same issue adds doing and prints driven false", () => {
   setup();
   writeFileSync(join(fake, "labels"), "doing\n");
   takeView(12, { assignees: ["me"], labels: ["driving"] });
@@ -380,7 +380,7 @@ test("take without --express on the same issue adds doing and prints driven fals
   assert.deepEqual(edits(), ["issue edit 12 --add-label doing"]);
 });
 
-test("take --express on an issue the drive does not hold goes on as a person's run", () => {
+test("take --auto on an issue the drive does not hold goes on as a person's run", () => {
   const addDoing = "issue edit 12 --add-label doing";
   const cases: readonly (readonly [readonly string[], readonly string[], readonly string[]])[] = [
     [[], [], assignThenLabel(12)],
@@ -393,7 +393,7 @@ test("take --express on an issue the drive does not hold goes on as a person's r
     takeView(12, { assignees, labels });
     const given = JSON.stringify([assignees, labels]);
     assert.deepEqual(
-      printed(issue("take", "--express", "12")),
+      printed(issue("take", "--auto", "12")),
       { status: "ok", number: 12, url: issueUrl(12), driven: false },
       given,
     );
@@ -401,10 +401,10 @@ test("take --express on an issue the drive does not hold goes on as a person's r
   }
   setup();
   takeView(12, { labels: ["ask", "driving"] });
-  assert.deepEqual(printed(issue("take", "12", "--express")), askStop);
+  assert.deepEqual(printed(issue("take", "12", "--auto")), askStop);
   for (const assignees of [["bob"], ["me", "bob"]]) {
     takeView(12, { assignees, labels: ["driving"] });
-    assert.equal(printed(issue("take", "12", "--express"))["reason"], "assigned");
+    assert.equal(printed(issue("take", "12", "--auto"))["reason"], "assigned");
   }
   assert.deepEqual(writes(), []);
 });

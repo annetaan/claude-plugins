@@ -6,7 +6,7 @@ import {
   letsThrough,
   triggers,
   uncommented,
-} from "../../plugins/annetaan/scripts/pure/workflow-triggers.ts";
+} from "../../plugins/annetaan/skills/workflow/scripts/pure/workflow-triggers.ts";
 
 const BASE = "release/1";
 

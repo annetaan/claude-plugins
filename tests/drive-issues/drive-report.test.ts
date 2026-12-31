@@ -61,7 +61,7 @@ const listing = (n: number): Listing => ({
   kind: "run",
   issue: n,
   url: issue(n),
-  skill: "annetaan:ex-workflow",
+  skill: "annetaan:workflow",
   terminal: `t${n}`,
 });
 
@@ -143,7 +143,8 @@ const going = (events: Events = NO_EVENTS): GoodReport => ({
       kind: "run",
       issue: 5,
       url: issue(5),
-      skill: "annetaan:ex-workflow",
+      skill: "annetaan:workflow",
+      args: "",
       terminal: "t5",
       session: "proj: #5",
     },
@@ -151,7 +152,8 @@ const going = (events: Events = NO_EVENTS): GoodReport => ({
       kind: "run",
       issue: 6,
       url: issue(6),
-      skill: "annetaan:ex-workflow",
+      skill: "annetaan:workflow",
+      args: "",
       terminal: "t6",
       session: "proj: #6",
     },
@@ -382,7 +384,7 @@ const hasNot = (text: string, part: string): void => {
 };
 
 const EVENT_LINES = [
-  `- /annetaan:ex-workflow on ${issue(11)} finished, and its tab is closed.`,
+  `- /annetaan:workflow on ${issue(11)} finished, and its tab is closed.`,
   "- /drive-issues:deps finished, and its tab is closed.",
   `- Handed back the run on ${issue(12)} with the label ask: the run asked a question.`,
   "  Read the **[drive]** comment on it, update the issue and remove ask to give it back to the drives.",
@@ -406,8 +408,8 @@ test("the events telling says only the started, closed, returned, superseded, cu
   assert.equal(
     reportText(going(EVENTS), "events"),
     [
-      `- Started /annetaan:ex-workflow on ${issue(5)} as "proj: #5" in the Claude app.`,
-      `- Started /annetaan:ex-workflow on ${issue(6)} as "proj: #6" in the Claude app.`,
+      `- Started /annetaan:workflow on ${issue(5)} as "proj: #5" in the Claude app.`,
+      `- Started /annetaan:workflow on ${issue(6)} as "proj: #6" in the Claude app.`,
       '- Started /drive-issues:deps as "proj: deps" in the Claude app.',
       ...EVENT_LINES,
     ].join("\n"),
@@ -747,14 +749,15 @@ test("a failing report names since when the ticks fail, the first error, when th
         kind: "run",
         issue: 5,
         url: issue(5),
-        skill: "annetaan:ex-workflow",
+        skill: "annetaan:workflow",
+        args: "",
         terminal: "t5",
         session: "proj: #5",
       },
     ],
   };
   const events = [
-    `- Started /annetaan:ex-workflow on ${issue(5)} as "proj: #5" in the Claude app.`,
+    `- Started /annetaan:workflow on ${issue(5)} as "proj: #5" in the Claude app.`,
     ...EVENT_LINES,
   ];
   for (const telling of ["first", "full"] as const) {
@@ -1016,6 +1019,7 @@ test("the report names the skill of a run and what this machine lacks", () => {
           issue: 5,
           url: issue(5),
           skill: "acme:fix",
+          args: "",
           terminal: "t5",
           session: "proj: #5",
         },
@@ -1135,8 +1139,8 @@ test("an issue in the way that lost its mark says how a drive takes it up again"
 
 test("the dashboard names the skills a drive lacks and the issues left to others", () => {
   const skills: readonly SkillEntry[] = [
-    { label: "bug", skill: "acme:fix", for: "Bugs", default: true },
-    { label: "docs", skill: "acme:docs", for: "Documents", default: false },
+    { label: "bug", skill: "acme:fix", args: "", for: "Bugs", default: true },
+    { label: "docs", skill: "acme:docs", args: "", for: "Documents", default: false },
   ];
   const open = (number: number, label: string): OpenIssue => ({
     number,

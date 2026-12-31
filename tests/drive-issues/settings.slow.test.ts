@@ -112,8 +112,8 @@ const answer = (file: string, text: string): void => {
 };
 
 const ENTRY = `skills:
-  - label: ex-workflow
-    skill: annetaan:ex-workflow
+  - label: workflow
+    skill: annetaan:workflow
     for: Every change
     default: true
 `;
@@ -221,6 +221,31 @@ test("show prints each part with its value and its lines", () => {
   });
 });
 
+test("show prints args on each entry, empty where the entry has none", () => {
+  const args = '    args: "fast level=high"\n';
+  const second = `  - label: docs\n    skill: acme:docs\n${args}    for: Documents\n`;
+  const { main } = setup(`---\n${ENTRY}${second}---\n`);
+  assert.deepEqual(printed(main, "settings", "show", ".")["skills"], {
+    lines: `${ENTRY}${second}`.trimEnd().split("\n"),
+    value: [
+      {
+        label: "workflow",
+        skill: "annetaan:workflow",
+        args: "",
+        for: "Every change",
+        default: true,
+      },
+      {
+        label: "docs",
+        skill: "acme:docs",
+        args: "fast level=high",
+        for: "Documents",
+        default: false,
+      },
+    ],
+  });
+});
+
 test("show without a file has a problem of skills alone, and does not see the working tree", () => {
   const { main } = setup();
   written(main, SETTINGS_PATH, FULL);
@@ -244,7 +269,7 @@ test("show gives the lines of a skills list that breaks a rule verbatim", () => 
   assert.deepEqual(skills, {
     lines: bad.trimEnd().split("\n"),
     problems: [
-      `${SETTINGS_PATH}: skills entry 1 (ex-workflow): default is not true or false`,
+      `${SETTINGS_PATH}: skills entry 1 (workflow): default is not true or false`,
       `${SETTINGS_PATH}: skills needs default: true on exactly one entry, and 0 have it`,
     ],
   });
@@ -568,8 +593,9 @@ test("a first file, proposed and merged, is read back with no problem and picks 
   assert.ok("value" in read);
   assert.deepEqual(resolveSkill([], read.value), {
     kind: "skill",
-    label: "ex-workflow",
-    skill: "annetaan:ex-workflow",
+    label: "workflow",
+    skill: "annetaan:workflow",
+    args: "",
   });
 });
 

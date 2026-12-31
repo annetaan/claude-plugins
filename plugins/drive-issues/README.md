@@ -343,9 +343,9 @@ What it needs: gh logged in with an account that has write access to the reposit
 `/drive-issues:settings` ([details](skills/settings/SKILL.md)) proposes the [settings file](#the-settings-file) that drive
 and deps read, the first one too. It shows what the default branch holds and what is wrong with it, then asks how many
 runs a new drive starts at once, which labels to leave out, which files count as no conflict, and which skill runs for
-which label. It finds each skill you add on your machine, reads its `SKILL.md` against
-[the four conditions](#what-a-skill-must-do-for-the-drive-to-run-it), and asks before it registers one that does not meet
-them. A skill that is not installed is not registered, and the last one cannot be removed.
+which label, with which `args`. It finds each skill you add on your machine, reads its `SKILL.md` against
+[the four conditions](#what-a-skill-must-do-for-the-drive-to-run-it) as the skill runs with its `args`, and asks before it
+registers one that does not meet them. A skill that is not installed is not registered, and the last one cannot be removed.
 
 The answers land as a pull request from a branch `drive-settings/<stamp>`, with one line per changed setting. You merge
 it. The skill changes only the lines of the keys you changed, and works in a worktree of its own, which it removes once
@@ -391,7 +391,9 @@ skills:
 ```
 
 An issue that carries the label gets the `skill`, `<plugin>:<skill>` of a plugin or the `<skill>` of the repository or of
-the user. `for` says in one line which issues the skill is for, and exactly one entry has `default: true`. A label has
+the user. An entry may also hold `args`, a line of text that the drive puts between the skill and the issue URL. With
+`args: --fast`, the drive starts `/acme:fix --fast <issue URL>`. drive-issues gives the text no meaning: what it does is
+the skill's own. `for` says in one line which issues the skill is for, and exactly one entry has `default: true`. A label has
 1 to 50 characters, with no comma and no double quote, stands once in any letter case, and is neither in `exclude-labels`
 nor one that drive-issues or a skill it runs uses: `auto`, `doing`, `driving`, `ask`, `decision`, `planned`,
 `deps-dashboard`, `drive-dashboard` and `queue-dashboard`.
@@ -409,15 +411,16 @@ A key of any other name is left alone.
 ## What a skill must do for the drive to run it
 
 [settings](#settings) reads the `SKILL.md` of each skill you add and checks that the drive can run it with nobody
-watching. When you edit the list by hand, check it yourself:
+watching. The skill has to meet the four conditions as it runs with the `args` of its entry. When you edit the list by
+hand, check it yourself:
 
 - it takes an issue as its argument
 - it carries the issue through to a merge into the default branch, with a pull request that closes the issue
 - it works in a worktree of its own, and cleans up when it is done
 - it does not count on a person's approval along the way
 
-The drive starts the skill as `/<plugin>:<skill> <issue URL>` in a Claude Code session of its own. From then on the two
-meet on GitHub alone:
+The drive starts the skill as `/<plugin>:<skill> <args> <issue URL>`, or `/<plugin>:<skill> <issue URL>` when its entry
+has no `args`, in a Claude Code session of its own. From then on the two meet on GitHub alone:
 
 - **A run reads its issue before it works.** Its login holds the issue alone when the issue is assigned to that login and
   nobody else and carries `driving` and no `doing`. An open issue that its login holds alone is the drive's, and the run
@@ -470,22 +473,24 @@ section counts as none.
 
 ## Using it with annetaan
 
-[`/annetaan:ex-workflow`](../annetaan/README.md#ex-workflow) of the annetaan plugin does all that
-[a skill must do for the drive to run it](#what-a-skill-must-do-for-the-drive-to-run-it). To have the drive run it, add
-this entry to `skills` in [the settings file](#the-settings-file), and leave out `default: true` when another entry
-has it:
+[`/annetaan:workflow`](../annetaan/README.md#workflow) of the annetaan plugin, run with its option
+[`auto`](../annetaan/README.md#the-option-auto), does all that
+[a skill must do for the drive to run it](#what-a-skill-must-do-for-the-drive-to-run-it). The option is not the label
+`auto`, which marks an issue. To have the drive run it, add this entry to `skills` in
+[the settings file](#the-settings-file), and leave out `default: true` when another entry has it:
 
 ```yaml
 skills:
-  - label: ex-workflow
-    skill: annetaan:ex-workflow
+  - label: workflow
+    skill: annetaan:workflow
+    args: auto
     for: A change to the code that a pull request can carry
     default: true
 ```
 
-**Before the first run**, set `express: true` and `decisions: issue`, the default, or `decisions: pr` in
+**Before the first run**, set `auto: true` and `decisions: issue`, the default, or `decisions: pr` in
 `.claude/annetaan-settings.md` ([its settings file](../annetaan/README.md#the-settings-file)). The drive reads neither:
-without `express: true`, or with `decisions: ask`, it still starts runs, each run stops at once, and its issue comes
+without `auto: true`, or with `decisions: ask`, it still starts runs, each run stops at once, and its issue comes
 back to you with `ask`.
 
 **A run posts the files of its design** on its issue, in the shape the section above gives, so that the drive compares
@@ -496,8 +501,8 @@ question on the cut that cannot be taken back comes to you before anything is fi
 issue comes back to you with `ask` and a comment that says how to keep what was filed and how to drop it. A later run
 that finds nothing left to build closes the issue with the evidence.
 
-**To take an issue a drive runs**, start `/annetaan:workflow` on it: it assigns you and adds `doing`. Do not start
-`/annetaan:ex-workflow` on it, which would count as the drive's own run while the issue carries `driving` and no
+**To take an issue a drive runs**, start `/annetaan:workflow` on it without `auto`: it assigns you and adds `doing`. Do not put
+`auto` in front of it, which would count as the drive's own run while the issue carries `driving` and no
 `doing`. [`/annetaan:cleanup`](../annetaan/README.md#cleanup) removes the worktree and the branch that the drive's run
 left, but not while the run's pull request is open.
 

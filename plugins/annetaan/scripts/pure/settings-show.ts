@@ -23,7 +23,7 @@ type RunFields = {
   readonly evaluated: string | null;
   readonly reviewBy: string | null;
   readonly runners: Runners;
-  readonly express: boolean;
+  readonly auto: boolean;
   readonly decisions: Decisions;
 };
 
@@ -47,7 +47,7 @@ const runFields = (run: RunSettings): RunFields =>
         evaluated: run.evaluated,
         reviewBy: run.reviewBy,
         runners: run.runners,
-        express: run.express && run.decisions !== "ask",
+        auto: run.auto && run.decisions !== "ask",
         decisions: run.decisions,
       }
     : {
@@ -56,7 +56,7 @@ const runFields = (run: RunSettings): RunFields =>
         evaluated: null,
         reviewBy: null,
         runners: DEFAULT_RUNNERS,
-        express: false,
+        auto: false,
         decisions: DEFAULT_DECISIONS,
       };
 

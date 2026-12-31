@@ -85,6 +85,7 @@ export type Start =
       readonly issue: number;
       readonly url: string;
       readonly skill: string;
+      readonly args: string;
     };
 
 export const DEPS_START: Start = { kind: "deps", issue: null, url: null };
@@ -190,7 +191,9 @@ export const topicOf = (start: Start): string =>
 export const DEPS_COMMAND = "/drive-issues:deps";
 
 const promptOf = (start: Start): string =>
-  start.kind === "deps" ? DEPS_COMMAND : `/${start.skill} ${start.url}`;
+  start.kind === "deps"
+    ? DEPS_COMMAND
+    : [`/${start.skill}`, start.args, start.url].filter((part) => part !== "").join(" ");
 
 export const loopArgv = (script: string): readonly string[] => [script, "loop"];
 

@@ -4,7 +4,7 @@ This skill runs one implementation as **design and a plan of tasks, then each ta
 review approves, then a finish step**, with each role in a session of its own. The review rounds run through Markdown files
 in the run's work report directory, one per round and one reply to each, so the whole review stays readable after the
 run. A run from an issue works in a worktree of its own under `.claude/worktrees/`, so your own working tree stays free
-and may be dirty. It always ends in a pull request, and in an issue labelled `decision` for each design decision a
+and may be dirty. It ends in a pull request, which it merges only when you put [`auto`](#the-option-auto) in front of the request, and in an issue labelled `decision` for each design decision a
 person should read, or, with `decisions: pr` in the settings file, in a section of the pull request body for them, or,
 with `decisions: ask`, in your approval of each one before the pull request.
 
@@ -36,10 +36,10 @@ else when the issue you name is closed, a pull request, of another repository, a
 else, or labelled `ask` and assigned to nobody. Such an `ask` issue waits on an answer: remove the label once it is
 answered, then start the run again. An issue already assigned to you and labelled `doing` is taken without writing
 anything to it. An issue your own drive of the [drive-issues](../../../drive-issues/README.md) plugin runs gets `doing`
-too, and the drive then ends its own run on it. Take such an issue over with `/annetaan:workflow`, not with `/annetaan:ex-workflow`: an express run on an
+too, and the drive then ends its own run on it. Take such an issue over without `auto`: a run with [`auto`](#the-option-auto) on an
 issue that is assigned to you alone and labelled `driving`, not `doing`, counts as the run the drive started. That run
-writes no label and no assignee, and merges nothing once the issue is closed or the drive no longer holds it. An express
-run on any other issue is yours, and labels it `doing`. The run's pull request is assigned to you.
+writes no label and no assignee, and merges nothing once the issue is closed or the drive no longer holds it. A run
+with `auto` on any other issue is yours, and labels it `doing`. The run's pull request is assigned to you.
 
 The design is drawn as if the request had always been required and moves existing code, contracts included, where
 that gives the better shape, and the design on the issue says what moves.
@@ -71,7 +71,7 @@ extra agent starts. With one:
 4. The design session compares them and recommends one. The measure is the burden of keeping the result over its life,
    not the effort of this change.
 5. A new agent that chose nothing doubts the choice with five questions, and the design session corrects it.
-6. You are shown the comparison and pick. In an express run the model takes the recommended option and reports it like
+6. You are shown the comparison and pick. In an auto run the model takes the recommended option and reports it like
    every other question it answered.
 
 The comparison stands in the design on the issue and in the pull request body, under `## Approaches`.
@@ -262,7 +262,7 @@ does not judge its own decisions. Decisions you settled yourself, an answered qu
 what your request named, are not filed. Neither is a decision that applies once: nothing later builds on it, it
 touches nothing released and no data anyone keeps, and knowing it would change nothing you do, such as recreating an
 empty table before the first release to reorder its columns. When that is in doubt, it is filed. A question a model
-answered for you, the choice between compared approaches among them, in [express mode](#express-mode) or in a box of a planned issue marked `(by model)`, is filed
+answered for you, the choice between compared approaches among them, in a run with [`auto`](#the-option-auto) or in a box of a planned issue marked `(by model)`, is filed
 whatever its subject.
 
 Each decision it names becomes one issue labelled `decision`, written so that you can accept or overturn the decision
@@ -295,23 +295,41 @@ decision the change makes that the design does not settle, except one that appli
 be taken out, and the pull request body lists the approved ones under `## Approved decisions`. Resolving the
 conflicts of an open pull request judges no decision, so it asks for no such approval.
 
-## Express mode
+## The option auto
 
-`mode=express` in the args, which `/annetaan:ex-workflow` passes, runs the same flow with fewer stops, in a
-repository whose settings file says `express: true` and `decisions: issue`, the default, or `decisions: pr` ([The settings file](../../README.md#the-settings-file)); elsewhere the run stops before
-it makes a worktree. The design session answers each open question you could take back with its recommended option, marked
+```
+/annetaan:workflow auto #12
+```
+
+`auto` in front of the request runs the same flow with fewer stops, then merges the pull request into the default branch
+once every check on it passes, and cleans up as `/annetaan:cleanup` would. It works in a
+repository whose settings file says `auto: true` and `decisions: issue`, the default, or `decisions: pr` ([The settings file](../../README.md#the-settings-file)); elsewhere the run stops before
+it makes a worktree.
+
+It is an option only as a word of its own before the request, on either side of `level=<level>`. In `auto save drafts in the
+editor` or `#12 auto` it is none, and neither is it in any doubt: the run then says that it merges nothing.
+
+The design session answers each open question you could take back with its recommended option, marked
 `(by model)`, and only a question that cannot be taken back, such as one about data, money or a contract, is asked.
 Each answer it took is filed as a decision. The base is always the default branch. At the round cap of a task, the
 run asks nothing: it commits that task as it stands, starts none after it, and opens a draft pull request headed
-`## Not approved` with the findings still open and the tasks not started. `ex-workflow` merges no draft. With a request to resolve the conflicts of a pull request, `mode=express`
-ends without a question when the push is refused.
+`## Not approved` with the findings still open and the tasks not started. No draft is merged.
+
+When the pull request conflicts with the default branch, also because that branch moved while the checks ran, the run
+resolves the conflict in a worktree of its own, as for [any open pull request](#conflicts), and tries the merge again, up
+to 3 times. After that, or when a resolution pushes nothing or a check fails, the pull request stays open for you, and so
+does the run's worktree.
+
+`auto` with a request to resolve the conflicts of a pull request changes nothing: they are resolved, and nothing is
+merged. A resumed run keeps what it began with: one begun with `auto` merges, which it says before it goes on, and one
+begun without never does.
 
 A run that a drive of the [drive-issues](../../../drive-issues/README.md) plugin started may also hand its issue over.
 When the design session finds
 parts that can run in parallel and are unlikely to conflict, the planner of [plan-issues](../plan-issues/SKILL.md) cuts them into planned issues, the run files these without an approval,
 the issue waits for them, and the run ends with nothing to merge. The next run on the issue, once they are merged,
-builds what is left, or closes the issue with the evidence when nothing is. A run you start with
-`/annetaan:workflow` never cuts its issue.
+builds what is left, or closes the issue with the evidence when nothing is. A run you start
+yourself on an issue no drive holds never cuts it.
 
 ## The worktree and cleaning up
 
@@ -352,8 +370,8 @@ work-reports/2026-09-19-1346-a1b2c3d/
   run.json       every value an entry hands on, written once by flow.sh begin: the start commit, the entry, the
                  base, the level and its source, and the mode (who the run asks), then on a run from an issue
                  the issue and the decisions (issue or pr, null in mode ask), and on a run from a pull request
-                 the pull request and its head. The mode is ask, normal, express or driven on a run from an
-                 issue, and normal or express on one from a pull request. A run from an issue also holds
+                 the pull request and its head. The mode is ask, normal, auto or driven on a run from an
+                 issue, and normal or auto on one from a pull request. A run from an issue also holds
                  designSession, the design session's runner and on agy its conversation, null until
                  flow.sh design-session writes it, and pullRequest, the number of the pull request it opened
                  and the commit it was recorded at, null until flow.sh pull-request writes it. Every run holds
@@ -379,7 +397,7 @@ work-reports/2026-09-19-1346-a1b2c3d/
   merge.md       the design of a merge task, written by the main session
   merges/        <n>/, the merge.md and the merge files of review/ and drafts/ of each earlier merge of the run, moved
                  there by worktree.sh sync before the next merge starts
-  stopped.md     what an express run last posted on the issue with issue.sh stopped: the questions still unanswered, or
+  stopped.md     what an auto run last posted on the issue with issue.sh stopped: the questions still unanswered, or
                  why it stopped with no pull request, written by the main session
   prompts/       the prompt of each sub-agent call, written by flow.sh prompt, approaches, seats and round, and the design-reply-<n>.md
                  turns, written by the main session
@@ -431,7 +449,7 @@ one per phase of the run that ended, as `Phase: task-1-round-1 2026-12-03T01:20:
 head from the issue, `## Approaches` from the design, the `Phase:` lines from the phases in `run.json`, and the line from the level and source that `flow.sh begin` stored in `run.json` and the runner `flow.sh design-session` stored there last.
 `/annetaan:settings` reads these lines from the merged pull requests when it researches the level. `review/` holds how each finding was raised and answered.
 
-A run that stops with no pull request says why in its final report, and an express run also posts it on the issue.
+A run that stops with no pull request says why in its final report, and an auto run also posts it on the issue.
 
 ## Screenshots
 
@@ -460,7 +478,8 @@ In the pull request the before and after sit side by side, and a portrait shot i
 | File | What it is |
 | --- | --- |
 | `SKILL.md` | the procedure for the orchestrator, which is the main session: which file each of the three entries reads, who the run asks in each of its four modes, **Begin**, the run's files, the agents, the prompts and the rules every entry shares |
-| `from-issue.md` | the run from an issue: design, the open questions and the start message, the branch, the round cap, bringing the base in, saying why an express run stopped and the report |
+| `from-issue.md` | the run from an issue: design, the open questions and the start message, the branch, the round cap, bringing the base in, saying why an auto run stopped and the report |
+| `auto.md` | how an auto run from an issue merges its pull request, tries again after a conflict, cleans up and reports |
 | `cut.md` | how a run in mode `driven`, one that a drive started, has its issue cut into planned issues and files them, with no approval |
 | `approaches.md` | how a run from an issue compares several approaches when the design session finds a decision that is hard to reverse |
 | `approve-decisions.md` | how a run in mode `ask` has the user approve or reject each `Decision:` finding of a review round |
@@ -488,13 +507,7 @@ Workflow runs these from the plugin's `scripts/`:
 - [include-copy.ts](../../scripts/include-copy.ts): the one place that copies the ignored files `.worktreeinclude` names into a new worktree. `worktree.ts` and `seats.ts` import it
 - [settings.sh](../../scripts/settings.sh): reads the repository's settings from origin's default branch and prints them with the line a skill prints, the model and effort the level gives the design session, the agents that compare approaches, the implementation session, the review seats and the planner of plan-issues, each with the model and effort to fall back to when that agent cannot start, and the runner, `agy` or `claude`, of each agent that can run on `agy`
 - [settings.ts](../../scripts/settings.ts): the code `settings.sh` runs
-- [flow.sh](../../scripts/flow.sh): makes the run's work directory and reads it back, with the state of the working tree and the next step of the run, reports a scope's round, cap, open findings and the seat and evidence files of its next round, runs a review seat's probe in a git worktree beside the run's, at a snapshot of the working tree, runs every probe of a round again and writes the draft of the round, writes the round file from the draft and the main session's judgement, or its own for a round with nothing to judge, lints a review file, writes `changes.diff`, the pull request head, the `Phase:` lines and the `Level:` line into `log.md`, records when each phase of the run starts and ends, writes the prompt of each sub-agent call, names the next step of a comparison of approaches, records the design session's runner, looks up the run's pull request and records its number, draws the figures of `decisions.md`, files its decision issues and lists them in the pull request body, or writes them into the body under `## Run decisions`, and merges an express run's pull request once its checks pass, for `ex-workflow`
-- [pr-merge.ts](../../scripts/pr-merge.ts): waits for the checks on a pull request and merges it with the first method the repository allows, for `flow.sh merge`
-- [flow.ts](../../scripts/flow.ts): the command line of `flow.sh`, its subcommands, their arguments and the help text. The agent table of the levels, which holds the agents and the seats of each level, lives in `pure/agent-table.ts`, which `settings.ts` reads through `pure/settings-show.ts`
 - [flow-run.ts](../../scripts/flow-run.ts): the run's work directory and `run.json`, for `flow.sh begin`, `status`, `design-session` and `record`, and the files of a finished merge set aside for `worktree.sh sync`
-- [flow-prompts.ts](../../scripts/flow-prompts.ts): the prompt of each sub-agent call, for `flow.sh prompt`, `approaches` and `seats`
-- [flow-review.ts](../../scripts/flow-review.ts): the review rounds and the checks on the files a session writes, for `flow.sh find`, `mentions`, `lint`, `verify` and `round`
-- [flow-finish.ts](../../scripts/flow-finish.ts): the record of the run's pull request, the decision issues and the merge, for `flow.sh pull-request`, `decisions` and `merge`
 - [decision-figures.ts](../../scripts/decision-figures.ts): draws the figures of the decisions and publishes a decision with them, or without those that cannot be made, for `flow-finish.ts`, and draws one figure for the `add-image` of `explain-decision`
 - [browser.ts](../../scripts/browser.ts): finds Google Chrome or Chromium and turns a page into a picture, for this skill and `explain-decision`
 - [temporary.ts](../../scripts/temporary.ts): a temporary directory that is removed after its use, for the same two
@@ -504,10 +517,17 @@ Workflow runs these from the plugin's `scripts/`:
 
 And these from its own `scripts/`:
 
+- [flow.sh](scripts/flow.sh): makes the run's work directory and reads it back, with the state of the working tree and the next step of the run, reports a scope's round, cap, open findings and the seat and evidence files of its next round, runs a review seat's probe in a git worktree beside the run's, at a snapshot of the working tree, runs every probe of a round again and writes the draft of the round, writes the round file from the draft and the main session's judgement, or its own for a round with nothing to judge, lints a review file, writes `changes.diff`, the pull request head, the `Phase:` lines and the `Level:` line into `log.md`, records when each phase of the run starts and ends, writes the prompt of each sub-agent call, names the next step of a comparison of approaches, records the design session's runner, looks up the run's pull request and records its number, draws the figures of `decisions.md`, files its decision issues and lists them in the pull request body, or writes them into the body under `## Run decisions`, and merges an auto run's pull request once its checks pass
+- [flow.ts](scripts/flow.ts): the command line of `flow.sh`, its subcommands, their arguments and the help text. The agent table of the levels, which holds the agents and the seats of each level, lives in the plugin's `scripts/pure/agent-table.ts`, which `settings.ts` reads through `pure/settings-show.ts`
+- [flow-prompts.ts](scripts/flow-prompts.ts): the prompt of each sub-agent call, for `flow.sh prompt`, `approaches` and `seats`
+- [flow-review.ts](scripts/flow-review.ts): the review rounds and the checks on the files a session writes, for `flow.sh find`, `mentions`, `lint`, `verify` and `round`
+- [flow-finish.ts](scripts/flow-finish.ts): the record of the run's pull request, the decision issues and the merge, for `flow.sh pull-request`, `decisions` and `merge`
+- [pr-merge.ts](scripts/pr-merge.ts): waits for the checks on a pull request and merges it with the first method the repository allows, for `flow.sh merge`
 - [comments.sh](scripts/comments.sh): fails on a comment outside the four kinds, or a silenced check the change adds, in the files a change touches. The implementation session and the review seats run it
 - [comments.ts](scripts/comments.ts): the code `comments.sh` runs. Its scanners and verdicts live in `pure/comment-check.ts`
 - [pr.sh](scripts/pr.sh): reads the open pull request a run from a pull request takes, or lists the user's open pull requests that conflict
 - [pr.ts](scripts/pr.ts): the code `pr.sh` runs
+- [scripts/pure/](scripts/pure/): the logic of these scripts, with no I/O
 
 The roles read the judgement rules in [shared/judgement.md](../../shared/judgement.md), which open with one list per role of
 the sections that role applies, and what only a TypeScript change needs in

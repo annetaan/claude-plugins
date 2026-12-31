@@ -443,8 +443,8 @@ const state = (more: Partial<TickState> = {}): TickState => ({
   passed: new Map(),
   contested: new Map(),
   settledFiles: [],
-  skills: [{ label: "ex-workflow", skill: "annetaan:ex-workflow", for: "Any", default: true }],
-  installedSkills: new Set(["annetaan:ex-workflow"]),
+  skills: [{ label: "workflow", skill: "annetaan:workflow", args: "", for: "Any", default: true }],
+  installedSkills: new Set(["annetaan:workflow"]),
   readySince: new Map(),
   unstarted: new Map(),
   unclosed: new Set(),
@@ -554,7 +554,7 @@ const PLANNED = { labels: ["planned"] };
 
 test("a planned issue is picked by the rules of every issue: its workflow run starts, a blocker, a conflict or an older issue keeps it back", () => {
   assert.deepEqual(plannedRuns(state({ issues: [issue(7, PLANNED)] })), [
-    { kind: "run", issue: 7, url: `${URL}/7`, skill: "annetaan:ex-workflow" },
+    { kind: "run", issue: 7, url: `${URL}/7`, skill: "annetaan:workflow", args: "" },
   ]);
   const blocked = issue(7, { ...PLANNED, blockedBy: [99] });
   assert.deepEqual(startedNumbers(state({ issues: [blocked] })), []);
@@ -2348,6 +2348,7 @@ test("startWaitOf says nothing with no free slot or no wait, and names deps befo
 const entry = (label: string, skill: string, more: Partial<SkillEntry> = {}): SkillEntry => ({
   label,
   skill,
+  args: "",
   for: `Issues about ${label}`,
   default: false,
   ...more,
@@ -2364,6 +2365,7 @@ test("resolveSkill: one registered label picks its skill", () => {
   assert.deepEqual(resolveSkill(["planned", "docs"], [FIX, WRITE]), {
     kind: "skill",
     skill: "acme:docs",
+    args: "",
     label: "docs",
   });
 });
@@ -2379,6 +2381,7 @@ test("resolveSkill: with one entry an issue without its label takes it", () => {
   assert.deepEqual(resolveSkill(["planned"], [FIX]), {
     kind: "skill",
     skill: "acme:fix",
+    args: "",
     label: "bug",
   });
 });
@@ -2391,8 +2394,21 @@ test("resolveSkill: labels match in any letter case", () => {
   assert.deepEqual(resolveSkill(["DOCS"], [FIX, WRITE]), {
     kind: "skill",
     skill: "acme:docs",
+    args: "",
     label: "docs",
   });
+});
+
+test("two entries of one skill start each issue with the args of its own label", () => {
+  const skills = [
+    entry("bug", "acme:fix", { args: "fast", default: true }),
+    entry("docs", "acme:fix", { args: "slow level=high" }),
+  ];
+  const issues = [issue(5, { labels: ["docs"] }), issue(6, { labels: ["bug"] })];
+  assert.deepEqual(plannedRuns(mapped(["acme:fix"], { skills, issues })), [
+    { kind: "run", issue: 5, url: `${URL}/5`, skill: "acme:fix", args: "slow level=high" },
+    { kind: "run", issue: 6, url: `${URL}/6`, skill: "acme:fix", args: "fast" },
+  ]);
 });
 
 const picksOf = (s: TickState) => {
@@ -2418,7 +2434,9 @@ test("an issue whose skill is missing here is no candidate and stays ready", () 
     readiness: { 5: "ready", 6: "ready" },
   });
   assert.deepEqual(surveyOf(s).missingSkills, [{ issue: 5, url: `${URL}/5`, skill: "acme:docs" }]);
-  assert.deepEqual(plannedRuns(s), [{ kind: "run", issue: 6, url: `${URL}/6`, skill: "acme:fix" }]);
+  assert.deepEqual(plannedRuns(s), [
+    { kind: "run", issue: 6, url: `${URL}/6`, skill: "acme:fix", args: "" },
+  ]);
   const unread = { labels: ["docs"], record: null };
   const blocked = { labels: ["docs"], blockedBy: [99] };
   assert.deepEqual(picksOf({ ...s, issues: [issue(5, unread), issue(6, blocked)] }).missing, []);

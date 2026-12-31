@@ -138,7 +138,7 @@ const labelsOnceAssigned = (n: number, login: string): readonly string[] => {
   return labels;
 };
 
-const takeWrite = (ref: IssueRef, express: boolean): StatusObject => {
+const takeWrite = (ref: IssueRef, auto: boolean): StatusObject => {
   const { n } = ref;
   if (ref.repo !== null) {
     const here = gh(["repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"]).trim();
@@ -163,7 +163,7 @@ const takeWrite = (ref: IssueRef, express: boolean): StatusObject => {
   }
   const login = gh(["api", "user", "--jq", ".login"]).trim();
   refuseAssigned(n, login, issue.assignees, false);
-  if (express && heldAlone(issue, login)) {
+  if (auto && heldAlone(issue, login)) {
     return { status: "ok", number: n, url: raw.url, driven: true };
   }
   const labels = issue.assignees.length > 0 ? issue.labels : labelsOnceAssigned(n, login);
@@ -540,13 +540,13 @@ Every subcommand prints one JSON object and exits 0, on a write and on a stop. E
 unexpected failure, with "issue: <message>" on stderr.`,
   commands: {
     take: command({
-      about: `Assign #<n> to you, read it again, then label it doing, writing nothing when you hold it already; with --express,
+      about: `Assign #<n> to you, read it again, then label it doing, writing nothing when you hold it already; with --auto,
 when #<n> is assigned to your login alone and carries driving and no doing, its drive started this run: write
 nothing and print driven true; stop on another repository, a pull request, a closed issue, an issue assigned to
 someone else or an unassigned issue labelled ask`,
       takes: { issue: required(issueRef) },
-      flags: { "--express": present },
-      run: (given) => statusLine(takeWrite(given.issue, given["--express"])),
+      flags: { "--auto": present },
+      run: (given) => statusLine(takeWrite(given.issue, given["--auto"])),
     }),
     open: command({
       about:
@@ -615,7 +615,7 @@ no doing`,
     }),
   },
   tail: `A write prints {"status":"ok"}, and adds:
-  take                     "number","url","driven", true when --express found the drive's own hold and nothing was
+  take                     "number","url","driven", true when --auto found the drive's own hold and nothing was
                            written, and false for a person's run
   open, planned            "number","url"
   design                   "action", created or updated

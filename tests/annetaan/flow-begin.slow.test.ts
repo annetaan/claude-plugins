@@ -99,8 +99,8 @@ const pullRequest = () =>
 
 const TAKES_ISSUE =
   "begin --entry issue takes --issue, --mode and, unless --mode is ask, --decisions";
-const TAKES_PR = "begin --entry pr takes --pr, --head and --mode normal or express";
-const notMode = (word: string): string => `--mode: not ask, normal, express, driven: ${word}`;
+const TAKES_PR = "begin --entry pr takes --pr, --head and --mode normal or auto";
+const notMode = (word: string): string => `--mode: not ask, normal, auto, driven: ${word}`;
 
 const PR_FLAGS = [
   "--entry",
@@ -252,14 +252,14 @@ test("begin: each mode of each entry is in run.json, begin and status, with deci
   const pr = ["--entry", "pr", "--base", "main", "--pr", "7", "--head", "f"] as const;
   const cases: readonly (readonly [readonly string[], string, string | null | undefined])[] = [
     [fromIssueIn("ask"), "ask", null],
-    ...["normal", "express", "driven"].flatMap((mode) =>
+    ...["normal", "auto", "driven"].flatMap((mode) =>
       ["issue", "pr"].map((decisions): readonly [readonly string[], string, string] => [
         fromIssueIn(mode, decisions),
         mode,
         decisions,
       ]),
     ),
-    ...["normal", "express"].map((mode): readonly [readonly string[], string, undefined] => [
+    ...["normal", "auto"].map((mode): readonly [readonly string[], string, undefined] => [
       [...pr, "--mode", mode],
       mode,
       undefined,
@@ -291,7 +291,7 @@ test("begin refuses a missing or unknown mode, a mode its entry does not take, a
     [fromIssueIn("normal", "ask"), "--decisions: not issue, pr: ask"],
     [[...fromIssueIn("ask"), "--decisions", "ask"], "--decisions: not issue, pr: ask"],
     [[...fromIssueIn("ask"), "--decisions", "issue"], TAKES_ISSUE],
-    ...["normal", "express", "driven"].map((mode): readonly [readonly string[], string] => [
+    ...["normal", "auto", "driven"].map((mode): readonly [readonly string[], string] => [
       [...issue, "--mode", mode],
       TAKES_ISSUE,
     ]),
@@ -337,7 +337,7 @@ test("status exits 1 on a run.json with no mode, a mode its entry does not take,
 
 test("status: a committed run with not-approved.md and no approve gives next finish", () => {
   setup();
-  const workdir = begun(...fromIssueIn("express"), "--level", "high", "--source", "default");
+  const workdir = begun(...fromIssueIn("auto"), "--level", "high", "--source", "default");
   write(join(workdir, "design.md"), designText());
   planned(workdir, "Fix the cache");
   assert.equal(flowJson("design-session", wt, "claude").status, "ok");
@@ -914,7 +914,7 @@ test("status walks the plan: plan-file, each task's steps in task-<k>, detail be
 
 test("status: a capped task ends the plan: commit in the capped task, then the base, and no later task runs", () => {
   setup();
-  const workdir = begun(...fromIssueIn("express"), "--level", "high", "--source", "default");
+  const workdir = begun(...fromIssueIn("auto"), "--level", "high", "--source", "default");
   assert.equal(flowJson("design-session", wt, "claude").status, "ok");
   write(join(workdir, "design.md"), designText());
   planned(workdir, "the first", "the second", "the third");

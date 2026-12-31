@@ -1,4 +1,4 @@
-import { field, isObject, type JsonObject } from "./json.ts";
+import { field, isObject, type JsonObject } from "../../../../scripts/pure/json.ts";
 
 export type RuleFacts = {
   readonly ruleset: readonly unknown[] | null;

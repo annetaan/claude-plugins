@@ -73,13 +73,13 @@ test("parseRecord reads back what beginFields gives for each entry and mode, not
       { ...FROM_ISSUE, "--mode": "ask", "--decisions": null },
       { ...ISSUE, mode: "ask", decisions: null },
     ],
-    ...(["normal", "express", "driven"] as const).flatMap((mode) =>
+    ...(["normal", "auto", "driven"] as const).flatMap((mode) =>
       (["issue", "pr"] as const).map((decisions): readonly [BeginFlags, RunRecord] => [
         { ...FROM_ISSUE, "--mode": mode, "--decisions": decisions },
         { ...ISSUE, mode, decisions },
       ]),
     ),
-    ...(["normal", "express"] as const).map((mode): readonly [BeginFlags, RunRecord] => [
+    ...(["normal", "auto"] as const).map((mode): readonly [BeginFlags, RunRecord] => [
       { ...FROM_PR, "--mode": mode },
       { ...PR, mode },
     ]),
@@ -94,9 +94,19 @@ test("parseRecord reads back what beginFields gives for each entry and mode, not
   }
 });
 
+test("parseRecord gives null for a mode of another name", () => {
+  for (const record of [
+    { ...ISSUE, mode: "auto", decisions: "issue" },
+    { ...PR, mode: "auto" },
+  ]) {
+    assert.notEqual(parseRecord(JSON.stringify(record)), null);
+    assert.equal(parseRecord(JSON.stringify({ ...record, mode: "quick" })), null);
+  }
+});
+
 test("beginFields names the flags of the entry when one is missing or belongs to the other entry", () => {
   const issue = "begin --entry issue takes --issue, --mode and, unless --mode is ask, --decisions";
-  const pr = "begin --entry pr takes --pr, --head and --mode normal or express";
+  const pr = "begin --entry pr takes --pr, --head and --mode normal or auto";
   const cases: readonly (readonly [BeginFlags, string])[] = [
     [{ ...FROM_ISSUE, "--mode": "normal", "--decisions": null }, issue],
     [{ ...FROM_ISSUE, "--mode": "ask", "--decisions": "pr" }, issue],

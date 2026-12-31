@@ -6,6 +6,7 @@ export const SETTINGS_PATH = ".claude/drive-issues-settings.md";
 export type SkillEntry = {
   readonly label: string;
   readonly skill: string;
+  readonly args: string;
   readonly for: string;
   readonly default: boolean;
 };
@@ -183,7 +184,7 @@ const listOf = (all: Entries, { key, holds }: ListKey): Read<readonly string[]> 
     : { lines, value: items };
 };
 
-const SKILL_FIELDS: readonly string[] = ["label", "skill", "for", "default"];
+const SKILL_FIELDS: readonly string[] = ["label", "skill", "args", "for", "default"];
 
 const SKILL_NAME = /^[\w.-]+(?::[\w.-]+)?$/u;
 
@@ -218,6 +219,7 @@ const valueIn = (item: Item, name: string): string =>
 const skillEntryOf = (item: Item): SkillEntry => ({
   label: valueIn(item, "label"),
   skill: valueIn(item, "skill"),
+  args: valueIn(item, "args"),
   for: valueIn(item, "for"),
   default: valueIn(item, "default") === "true",
 });
@@ -251,7 +253,7 @@ const itemProblems = (
   return [
     ...[...new Set(names)]
       .filter((name) => !SKILL_FIELDS.includes(name))
-      .map((name) => `"${name}" is not a field; use label, skill, for and default`),
+      .map((name) => `"${name}" is not a field; use label, skill, args, for and default`),
     ...SKILL_FIELDS.filter((name) => names.filter((each) => each === name).length > 1).map(
       (name) => `${name} is given twice`,
     ),

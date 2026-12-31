@@ -9,7 +9,7 @@ import {
   promptCall,
   type PromptCall,
   type PromptKinds,
-} from "../../plugins/annetaan/scripts/pure/prompt-kinds.ts";
+} from "../../plugins/annetaan/skills/workflow/scripts/pure/prompt-kinds.ts";
 
 const TEMPLATES = join(import.meta.dirname, "../../plugins/annetaan/skills/workflow/prompts");
 

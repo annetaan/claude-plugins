@@ -12,7 +12,7 @@ import { gitEnvironment, gitWith, temporaryDirectory } from "../helpers/git-repo
 
 const scripts = join(import.meta.dirname, "../../plugins/annetaan/scripts");
 const worktreeSh = join(scripts, "worktree.sh");
-const flowSh = join(scripts, "flow.sh");
+const flowSh = join(scripts, "../skills/workflow/scripts/flow.sh");
 
 const tmp = temporaryDirectory("locks");
 const sleeper = spawn("sleep", ["600"], { stdio: "ignore" });

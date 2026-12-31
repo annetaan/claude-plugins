@@ -61,6 +61,10 @@ Tell the user in one message where the run stands:
 - what is in flight: `next` and `scope`, whether the working tree holds uncommitted changes, whether a merge is in
   progress, and in a scope its round, its last verdict, the open findings and the seats whose file of the round is in
 - what comes next, in one line: the section **The step** in `recover.md` names for `next`
+- in an auto run from an issue, that it merges its pull request into `<base>` once its checks pass, and cleans up
+
+**The run keeps the mode it began in**, so `auto` in the args of the resume changes nothing. When the args hold it and the
+run is no auto run, say so, and that the run merges nothing.
 
 Then ask one `AskUserQuestion`:
 
@@ -86,10 +90,10 @@ skip what is left before it. Go on at **The step** in `recover.md`, and hand the
 **With `files.design` set**, send the user's change, as they wrote it, through **Sending to the design session** in `SKILL.md`, naming
 `<WORKDIR>/design.md` and `<WORKDIR>/plan.md` and asking the design session to rewrite them where the change touches the design, only the tasks not yet committed, against the
 code as it stands in the working tree, untracked files included. On `agy`, a failed turn starts a fresh design session
-on `claude` instead of stopping; record it with `<plugin>/scripts/flow.sh design-session <WT> claude`.
+on `claude` instead of stopping; record it with `$FLOW/scripts/flow.sh design-session <WT> claude`.
 
 Once `<WORKDIR>/design.md` is rewritten, run `issue.sh design <issue> --design <WORKDIR>/design.md` again, as **The
 open questions and the start message** in `from-issue.md` says.
 
-Run `<plugin>/scripts/flow.sh status <WT>` again, tell the user what changed in one message, and go on at **The
+Run `$FLOW/scripts/flow.sh status <WT>` again, tell the user what changed in one message, and go on at **The
 step** in `recover.md` for the new `next`, without waiting.

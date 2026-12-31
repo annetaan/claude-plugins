@@ -31,7 +31,7 @@ import { codesOf } from "./lint-codes.ts";
 
 const bareCMD = CMD.replaceAll("`", "");
 
-const RUN = "/abs/plugin/scripts/flow.sh run /abs/wt";
+const RUN = "/abs/plugin/skills/workflow/scripts/flow.sh run /abs/wt";
 const SEATS = "/abs/wt/work-reports/2026-09-19-1346-a1b2c3d/seats";
 
 const EVIDENCE = `# Task 2, evidence

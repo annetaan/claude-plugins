@@ -1,8 +1,8 @@
-import { APPROACH_KINDS, type ApproachCall } from "./approaches.ts";
-import type { AgentName, Seat } from "./agent-table.ts";
-import type { Read } from "./arguments.ts";
-import type { PhaseStep } from "./phases.ts";
-import { taskNumber, type Scope, type TaskScope } from "./review-file.ts";
+import { APPROACH_KINDS, type ApproachCall } from "../../../../scripts/pure/approaches.ts";
+import type { AgentName, Seat } from "../../../../scripts/pure/agent-table.ts";
+import type { Read } from "../../../../scripts/pure/arguments.ts";
+import type { PhaseStep } from "../../../../scripts/pure/phases.ts";
+import { taskNumber, type Scope, type TaskScope } from "../../../../scripts/pure/review-file.ts";
 
 type PlainCall = { readonly kind: "design" | "report" | "decisions" };
 

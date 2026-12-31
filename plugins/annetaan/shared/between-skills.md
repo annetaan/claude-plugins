@@ -10,8 +10,7 @@ The planned issue and its body are in `format.md`, next to this file.
 | Skill | What it does |
 | --- | --- |
 | `plan-issues` | designs one initiative or other large request in broad strokes, cuts it into planned issues, and files them, with blocked-by relationships between them, and, for a request that is a roadmap entry, the `Roadmap:` line on one planned issue of the last stage |
-| `workflow` | carries one issue, planned or any other, in one run and one pull request that closes it; a run that a drive started may cut the issue instead, into planned issues that can run in parallel, with no approval |
-| `ex-workflow` | runs `workflow` in express mode, merges its pull request and cleans up |
+| `workflow` | carries one issue, planned or any other, in one run and one pull request that closes it; a run that a drive started may cut the issue instead, into planned issues that can run in parallel, with no approval. With `auto` in front of the request, it merges its pull request and cleans up |
 | `cleanup` | runs once the user has merged a run's pull request, and tidies up what the run left behind |
 
 ## Principle
@@ -64,9 +63,9 @@ and assigned to that person. `take` assigns the issue first, reads it again, and
 writes nothing on one the person is assigned to that already carries `doing`. A person may add it by hand. Nothing else
 adds it, no skill takes it off, and it stays on a closed issue. It means a person took the issue.
 
-A run learns from GitHub alone that a drive started it: `take --express`, on an issue that is assigned to the login
+A run learns from GitHub alone that a drive started it: `take --auto`, on an issue that is assigned to the login
 alone and carries `driving` and no `doing`, writes nothing and prints `driven` true. On any other issue it goes on as a
-person's run, as `take` without `--express` always does, and prints `driven` false. `flow.sh begin` keeps the
+person's run, as `take` without `--auto` always does, and prints `driven` false. `flow.sh begin` keeps the
 answer in `run.json`, as the `mode` `driven`. Right before the merge of such a run, `flow.sh merge` reads
 the issue again. It stops `closed` when the issue is closed, unless the pull request is already merged, and
 `not-driven` when the issue is open and the drive no longer holds it that way. The drive takes `driving` and the
@@ -86,7 +85,7 @@ Every comment a skill's main session posts starts with a bold marker, then the t
 | --- | --- |
 | `**[workflow]**` | `workflow`, on the issue its run carries: its design, as one comment starting with `**[workflow]** Design` that `issue.sh design` posts and rewrites in place; and one starting with `**[workflow]** Nothing left` that `issue.sh nothing-left` posts before it closes an issue that was cut and has nothing left to build |
 | `**[plan-issues]**` | `workflow`, on an issue that a run a drive started cut: one comment starting with `**[plan-issues]** Cut` that lists the planned issues, which `issue.sh cut` posts and rewrites in place |
-| `**[stopped]**` | any skill that carries an issue, `workflow` in an express run, through `issue.sh stopped`: why the run stops without a merge, or what it asks. The return comment of a drive links the latest one of the run |
+| `**[stopped]**` | any skill that carries an issue, `workflow` in an auto run, through `issue.sh stopped`: why the run stops without a merge, or what it asks. The return comment of a drive links the latest one of the run |
 | `**[explain-decision]**` | `explain-decision`, one comment with a picture per open `decision` issue, whose last line `annetaan <plugin version> / explain-decision <version>` names the plugin version and the version of the explanations; one of a newer version replaces it, and the user who runs the skill then has their own older ones deleted |
 | `**[pr-humans]**` | `pr-humans`, on a pull request: how people took part in it, as one comment that `pr-humans.sh post` posts and rewrites in place |
 

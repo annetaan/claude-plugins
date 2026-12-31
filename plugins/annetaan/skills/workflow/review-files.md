@@ -1,12 +1,14 @@
 # Review files
 
+> `$FLOW` in this file is the directory it is in, `<skills>/workflow`, written out as an absolute path in a command.
+
 The review rounds run through Markdown files under `<WORKDIR>/review/`. The review seats, `flow.sh round` and the
 implementation session each write their own files. The directory is the whole conversation of the review, in order, and
 it stays next to the work report. The seats' probes sit beside it, under `<WORKDIR>/seats/` (see **A probe**), and so do the drafts `flow.sh verify` writes and the
 judgement files, `<scope>-round-<r>-judgement.md`, under `<WORKDIR>/drafts/` (see **A draft**
 and **A review round**).
 
-**`<plugin>/scripts/flow.sh --help` gives the shape of every file below that a session writes, and what each
+**`$FLOW/scripts/flow.sh --help` gives the shape of every file below that a session writes, and what each
 subcommand prints and where it stops.** `flow.sh lint` and `flow.sh round` name each fault with the fix that says what
 to write. This file holds what takes judgement.
 

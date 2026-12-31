@@ -87,7 +87,7 @@ type Shown = {
   evaluated: string;
   reviewBy: string;
   runners: Record<string, string>;
-  express: boolean;
+  auto: boolean;
   decisions: string;
   kept: readonly string[];
   line: string;
@@ -287,13 +287,13 @@ test("show: an unknown runner role keeps the rest of the file", () => {
       "high",
       "2026-11-20",
       "2099-02-18",
-      "runners:\n  workflow-worker: agy\n  issue-planner: claude\nexpress: true\ndecisions: pr\n",
+      "runners:\n  workflow-worker: agy\n  issue-planner: claude\nauto: true\ndecisions: pr\n",
     ),
   );
   const d = show();
   assert.equal(levelSource(d), "high file");
   assert.deepEqual(d.runners, { ...DEFAULT_RUNNERS, "issue-planner": "claude" });
-  assert.deepEqual([d.express, d.decisions], [true, "pr"]);
+  assert.deepEqual([d.auto, d.decisions], [true, "pr"]);
   oneLineWarning(d);
   assert.equal(
     d.warning,

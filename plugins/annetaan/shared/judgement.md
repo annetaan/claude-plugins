@@ -77,17 +77,17 @@ A review seat of workflow. Each section asks this of it:
 
 **A fork becomes a question only when its answer turns on something only a human knows**: the business, the users, a priority, a preference. The question carries one line, `Only you know: <that thing>`. When that line cannot be written, the model settles the fork and records it (**Model decisions**).
 
-**A fork of `## Approaches` in a workflow design needs no such line.** It is hard to reverse and its options were worked out and compared, so a person who watches the run picks it. In an express run the model answers it, unless it turns on something only a human knows and also cannot be taken back.
+**A fork of `## Approaches` in a workflow design needs no such line.** It is hard to reverse and its options were worked out and compared, so a person who watches the run picks it. In an auto run the model answers it, unless it turns on something only a human knows and also cannot be taken back.
 
 A question about how something looks or feels may carry `Try it: <what would be built for each option>` after its `Only you know:` line, such as a small HTML page per option with the draft screen, and then holds three options at most: the human may try each option before choosing, and the `try-it` skill builds them.
 
-**In an express run, how readable a pull request is for review is never an `Only you know:` line**, because nobody reviews those pull requests before they merge. A prompt of an express run carries a line that starts with `Express:`.
+**In an auto run, how readable a pull request is for review is never an `Only you know:` line**, because nobody reviews those pull requests before they merge. A prompt of an auto run carries a line that starts with `Auto:`.
 
 Never questions on their own: a name other code will depend on, a trade-off between speed and simplicity, two ways the repository already does one thing.
 
 **A choice that touches the user's machine or habits is still a preference**: the package manager, the lowest runtime version, git hooks, a new feature's default, a human approval step. Bad: picking npm for a pnpm user because a `package-lock.json` is there.
 
-In `plan-issues` and a `workflow` run every question is asked, except in an express run, which asks only one that cannot be taken back: one whose built answer leaves what another answer cannot undo, such as data written or deleted, money, or a contract or step people outside the work rely on or see.
+In `plan-issues` and a `workflow` run every question is asked, except in an auto run, which asks only one that cannot be taken back: one whose built answer leaves what another answer cannot undo, such as data written or deleted, money, or a contract or step people outside the work rely on or see.
 
 **With `Decisions: ask` in the prompt, no question counts as one that can be taken back**, so each one waits for the human. A workflow design session also turns a fork in technology, infrastructure, database or delivery that the request and the code leave open into an open question, with the line `Only you know: whether this repository takes <the option>`.
 
