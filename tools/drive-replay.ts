@@ -17,19 +17,19 @@ const MODEL = join(ROOT, "plugins/drive-issues/skills/drive/model/coordination.q
 
 const MAX_STEPS = 150;
 const BATCH_TRACES = 50;
-const BATCH_SEED = "0x20d";
+const BATCH_SEED = "0x301";
 const AIMED_SAMPLES = 5000;
 
 const AIMED: Readonly<Record<string, string>> = {
-  tookOver: "0x8d5465",
-  takeoverDropped: "0xaae30a",
-  orphanTakeover: "0xab44e1104f1cd6f6",
+  tookOver: "0x914322",
+  takeoverDropped: "0xc9081c",
+  orphanTakeover: "0x31204914",
   claimGone: "0x36b9f5a",
-  yielded: "0x1e69f4d",
-  orphanGone: "0xd821ac2",
-  giveBackDropped: "0xe543f6f",
+  yielded: "0x1f7ef92",
+  orphanGone: "0xdb66554",
+  giveBackDropped: "0xea7820a",
   claimReturned: "0x4edb399",
-  returnFinished: "0x6f2903c",
+  returnFinished: "0x79a07b6",
 };
 
 const USAGE = `usage: bash tools/drive-replay.sh [--seed=<0x...> [--trace=<1-${BATCH_TRACES}>]]`;

@@ -273,12 +273,12 @@ twice, the rest once unless the list below says otherwise. Other choices keep th
 - A tick leaves a random subset of the issues to the other drive one time in `LEAVE_ODDS`, and otherwise leaves none.
 - `drives` ticks a drive once per step of the clock, or again when a terminal has news. `drivesEarly`, listed once,
   ticks it again in the same step without news.
-- An edit that makes deps judge again happens one time in `EDIT_ODDS` that it is picked.
+- `peopleEdit`, listed once, edits an issue so that deps judges it again one time in `EDIT_ODDS` that it is picked, and
+  writes nothing otherwise.
 - `peopleMark`, listed once, takes the mark off an issue one time in `UNMARK_ODDS` that it is picked, and puts a missing
-  one back each time, so that most issues stay marked. The step always applies, and the roll decides only what it
-  writes: a roll from a small range that a guard refuses is drawn again until it passes, and is no odds.
-- `peopleClose`, listed once, closes an issue one time in `CLOSE_ODDS` that it is picked. Its step always applies too,
-  and the roll decides only what it writes. No step opens an issue again.
+  one back each time, so that most issues stay marked.
+- `peopleClose`, listed once, closes an issue one time in `CLOSE_ODDS` that it is picked. No step opens an issue
+  again.
 - What an issue touches, and what deps says of it, is drawn from `TOUCH_ROLLS` rolls, at the start and at every
   edit. One roll of the 13 is `Wide`. In three others the run changes one section, and deps says `Unknown` in two of
   them and `Wide` in one.
@@ -289,8 +289,9 @@ twice, the rest once unless the list below says otherwise. Other choices keep th
 - `othersMerge`, listed once, is a merge from outside that meets any run about to merge.
 - The plugin versions are drawn from two one time in `VERSION_ODDS`, and are all the same otherwise.
 - `drivesMove`, listed six times, moves a drive that can move, so that few ticks are held back. `versionsChange`, listed
-  once, installs the newest version on a machine, and one time in `VERSION_STEP_ODDS` a newer version is released or a
-  newer copy does not come up.
+  once, releases a newer version, installs the newest one on a machine, or lets a newer copy not come up. A release and
+  a copy that does not come up each happen one time in `VERSION_STEP_ODDS` that they are picked, and write nothing
+  otherwise. An install has no odds.
 - At most one machine is down (crashed or asleep) at a time.
 - A person takes at most one issue by hand per trace, and edits one issue at a time.
 
@@ -415,6 +416,10 @@ It leaves out:
 model. A search fails when an invariant breaks, when an observation is never reached, or when a model declares no
 invariant or no observation. A broken invariant also prints a `Replay:` line, the same script with `--seed=` and
 the model's path. Run as printed, it replays that one trace state by state and exits 1 while it still breaks.
+
+Before the search, the check parses the model and fails when a guard reads a roll, a `nondet` drawn from a range such as
+`1.to(4)`. Quint draws a roll from a small range again when a guard refuses it, until the step applies, so its odds do
+not hold. Let the roll decide what the step writes instead. A replay with `--seed=` skips this check.
 
 The first search downloads Quint's Rust evaluator from GitHub into `~/.quint`, or into `QUINT_HOME` when it is set.
 CI fetches it beforehand with the workflow run's token (`.github/actions/quint-evaluator`), because Quint's own
