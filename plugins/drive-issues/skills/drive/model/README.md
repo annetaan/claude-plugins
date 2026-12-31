@@ -273,7 +273,8 @@ twice, the rest once unless the list below says otherwise. Other choices keep th
 - A tick leaves a random subset of the issues to the other drive one time in `LEAVE_ODDS`, and otherwise leaves none.
 - `drives` ticks a drive once per step of the clock, or again when a terminal has news. `drivesEarly`, listed once,
   ticks it again in the same step without news.
-- An edit that makes deps judge again happens one time in `EDIT_ODDS` that it is picked.
+- `peopleEdit`, listed once, edits an issue so that deps judges it again one time in `EDIT_ODDS` that it is picked, and
+  writes nothing otherwise.
 - `peopleMark`, listed once, takes the mark off an issue one time in `UNMARK_ODDS` that it is picked, and puts a missing
   one back each time, so that most issues stay marked. The step always applies, and the roll decides only what it
   writes: a roll from a small range that a guard refuses is drawn again until it passes, and is no odds.
@@ -289,8 +290,9 @@ twice, the rest once unless the list below says otherwise. Other choices keep th
 - `othersMerge`, listed once, is a merge from outside that meets any run about to merge.
 - The plugin versions are drawn from two one time in `VERSION_ODDS`, and are all the same otherwise.
 - `drivesMove`, listed six times, moves a drive that can move, so that few ticks are held back. `versionsChange`, listed
-  once, installs the newest version on a machine, and one time in `VERSION_STEP_ODDS` a newer version is released or a
-  newer copy does not come up.
+  once, releases a newer version, installs the newest one on a machine, or lets a newer copy not come up. A release and
+  a copy that does not come up each happen one time in `VERSION_STEP_ODDS` that they are picked, and write nothing
+  otherwise. An install has no odds.
 - At most one machine is down (crashed or asleep) at a time.
 - A person takes at most one issue by hand per trace, and edits one issue at a time.
 

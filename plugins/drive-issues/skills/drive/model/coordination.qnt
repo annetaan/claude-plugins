@@ -1322,9 +1322,9 @@ module coordination {
     },
   }
 
-  action releases = all {
+  action releases(happens: bool): bool = all {
     w.released < NEWEST,
-    w' = { ...w, released: w.released + 1 },
+    w' = if (happens) { ...w, released: w.released + 1 } else w,
   }
 
   action installs(login: str): bool = all {
@@ -1351,13 +1351,13 @@ module coordination {
     },
   }
 
-  action comesNotUp(login: str): bool = all {
+  action comesNotUp(login: str, happens: bool): bool = all {
     val m = w.machines.get(login)
     all {
       up(m),
       m.phase == Idle,
       usable(m) > m.opened,
-      w' = worksIn(w, login, "moveFailed", x => { ...x, version: x.opened }),
+      w' = if (happens) worksIn(w, login, "moveFailed", x => { ...x, version: x.opened }) else w,
     },
   }
 
@@ -1450,16 +1450,16 @@ module coordination {
     },
   }
 
-  action edits(i: int, roll: int): bool = all {
+  action edits(i: int, roll: int, happens: bool): bool = all {
     w.issues.get(i).open,
     w.stale == Set(),
-    w' = {
+    w' = if (happens) {
       ...withIssue(w, i, x => { ...x, touches: touchesOf(roll), judged: judgedOf(roll), designed: Set() }),
       machines: MACHINES.mapBy(login => { ...w.machines.get(login), starts: w.machines.get(login).starts.set(i, 0) }),
       stale: w.stale.union(Set(i)),
       tries: w.tries.set(i, NO_TRY),
       moved: if (claiming(w, i) or running(w, i)) w.moved.union(Set(i)) else w.moved,
-    },
+    } else w,
   }
 
   action drives = {
@@ -1565,9 +1565,9 @@ module coordination {
     nondet login = MACHINES.oneOf()
     nondet roll = 1.to(VERSION_STEP_ODDS).oneOf()
     any {
-      all { roll == 1, releases },
+      releases(roll == 1),
       installs(login),
-      all { roll == 1, comesNotUp(login) },
+      comesNotUp(login, roll == 1),
     }
   }
 
@@ -1639,13 +1639,13 @@ module coordination {
     w' = withIssue(w, i, x => { ...x, open: x.open and roll > 1 })
   }
 
-  pure val EDIT_ODDS = 10
+  pure val EDIT_ODDS = 3
 
   action peopleEdit = {
     nondet i = ISSUES.oneOf()
     nondet roll = 1.to(EDIT_ODDS).oneOf()
     nondet touched = 1.to(TOUCH_ROLLS).oneOf()
-    all { roll == 1, edits(i, touched) }
+    edits(i, touched, roll == 1)
   }
 
   action step = any {
