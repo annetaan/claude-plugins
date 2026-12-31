@@ -1,10 +1,10 @@
 import { DEPS_RECORD } from "./drive-comments.ts";
-import { issueTextLine, type PostedTouch, readFileList } from "./file-list.ts";
+import { issueTextLine, type PostedTouch, readFileList, type UnplacedTouch } from "./file-list.ts";
 import { splitLines, squeeze } from "./text.ts";
 
 export type Need = { readonly number: number; readonly why: string };
 
-export type FileTouch = PostedTouch | { readonly path: string; readonly kind: "unknown" };
+export type FileTouch = PostedTouch | UnplacedTouch;
 
 export type DepsRecord = {
   readonly fingerprint: string;

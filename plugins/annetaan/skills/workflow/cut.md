@@ -2,7 +2,7 @@
 
 > This file is read by the main session of a run in mode `driven`, when its design session answers `Cut:`, and again after a context summary (`recover.md`). The paths it uses are the ones **Paths: `$FLOW`** in SKILL.md gives. `<n>` is the run's issue.
 
-`Cut:` says that parts of issue `#<n>` can run in parallel. A planner cuts them into planned issues that block `#<n>`, and you file them. `#<n>` stays open: once they are merged, a run on it builds what is left, or closes it. You do not cut and you write no issue body: the planner does, because it read the code.
+`Cut:` says that parts of issue `#<n>` can run in parallel and are unlikely to conflict. A planner cuts them into planned issues that block `#<n>`, and you file them. `#<n>` stays open: once they are merged, a run on it builds what is left, or closes it. You do not cut and you write no issue body: the planner does, because it read the code.
 
 ## When it runs
 
@@ -29,7 +29,7 @@ It asks for no approval: starting a drive in a repository with `express: true` i
    The request:
    issue #<n>. Read it with `gh issue view <n> --json title,body,comments`. The design session of its run found these parts: <the design session's `Cut:` line>
 
-   Express: this run asks the user only a question that cannot be taken back, and cuts only into parts that can run in parallel.
+   Express: this run asks the user only a question that cannot be taken back, and cuts only into parts that can run in parallel and are unlikely to conflict.
 
    The roadmap, at origin/<base>:
    none
@@ -63,10 +63,10 @@ Getting it wrong: the planner asks which of two layouts a screen gets and recomm
 
 ## Filing
 
-Write the planner's bodies to `<WORKDIR>/cut/PI<j>.md` and the plan to `<WORKDIR>/cut/cut.json`, with `body` as an absolute path and `waitsOn` from the edges:
+Write the planner's bodies to `<WORKDIR>/cut/PI<j>.md` and the plan to `<WORKDIR>/cut/cut.json`, with `body` as an absolute path, `waitsOn` from the edges and `files` the lines of the planner's `Files:`, unchanged:
 
 ```json
-{ "parts": [{ "id": "PI1", "title": "<title>", "body": "<WORKDIR>/cut/PI1.md", "waitsOn": [] }] }
+{ "parts": [{ "id": "PI1", "title": "<title>", "body": "<WORKDIR>/cut/PI1.md", "waitsOn": [], "files": ["- `src/a.ts`: section readA", "- `src/b.ts`: wide"] }] }
 ```
 
 One call files all of them. Never file one with `issue.sh planned`, which makes it no part of `#<n>`: it blocks nothing, and no drive starts it, because it does not take over the label `auto` of `#<n>`.
@@ -77,6 +77,7 @@ One call files all of them. Never file one with `issue.sh planned`, which makes 
 
 - **`ok`**: print each entry of `issues`, as **Issues in a report** in `<plugin>/shared/between-skills.md` says, and end as `cut`.
 - **`lint`** or **`malformed`**: nothing was filed. Send `reasons` or `lines` to the planner, write what comes back, and run the call again.
+- **`conflicting`**: nothing was filed. Send `pairs` to the planner to join, read what comes back as **The plan that comes back** says, write it, and run the call again. A second `conflicting` in the run ends as `whole`.
 - **`halfway`**: end as `halfway`. Never run the call again, and repair nothing by hand.
 - **`cut-before`**, or a non-zero exit: take **Whether it was cut** below.
 - **Any other `stop`**, `not-parallel` among them: nothing was filed. Quote its message and end as `whole`.

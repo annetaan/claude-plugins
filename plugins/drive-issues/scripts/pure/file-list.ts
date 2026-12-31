@@ -1,11 +1,13 @@
 import { createHash } from "node:crypto";
 import { fencedLines } from "./fences.ts";
-import { splitLines } from "./text.ts";
+import { splitLines, squeeze } from "./text.ts";
 
 export type PostedTouch =
   | { readonly path: string; readonly kind: "append" }
   | { readonly path: string; readonly kind: "section"; readonly section: string }
   | { readonly path: string; readonly kind: "wide" };
+
+export type UnplacedTouch = { readonly path: string; readonly kind: "unknown" };
 
 export const FILES_HEADING = "## Files";
 
@@ -32,7 +34,7 @@ export const fingerprintOf = (issue: Fingerprinted): string =>
     .update(JSON.stringify([FINGERPRINT_VERSION, issue.title, withoutCr(issue.body)]))
     .digest("hex");
 
-const touchOf = (line: string): PostedTouch | null => {
+export const touchOf = (line: string): PostedTouch | null => {
   const found = FILE.exec(line.trimEnd());
   if (found === null) {
     return null;
@@ -72,3 +74,14 @@ export const readFileList = (text: string): FileList => {
     malformed: body.filter((line) => touchOf(line) === null),
   };
 };
+
+const covers = (dir: string, path: string): boolean => dir.endsWith("/") && path.startsWith(dir);
+
+export const touchesConflict = (
+  x: PostedTouch | UnplacedTouch,
+  y: PostedTouch | UnplacedTouch,
+): boolean =>
+  (x.path === y.path || covers(x.path, y.path) || covers(y.path, x.path)) &&
+  (x.kind === "wide" ||
+    y.kind === "wide" ||
+    (x.kind === "section" && y.kind === "section" && squeeze(x.section) === squeeze(y.section)));

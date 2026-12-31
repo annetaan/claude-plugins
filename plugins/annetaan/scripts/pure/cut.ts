@@ -1,4 +1,5 @@
 import { CUT_COMMENT } from "./comment-markers.ts";
+import { FILE_SHAPE, touchesConflict, touchOf, type PostedTouch } from "./file-list.ts";
 import { field, parseJson } from "./json.ts";
 import type { RunMode } from "./run-record.ts";
 import { escapeRegExp, splitLines, squeeze } from "./text.ts";
@@ -39,6 +40,7 @@ export type CutPart = {
   readonly title: string;
   readonly body: string;
   readonly waitsOn: readonly string[];
+  readonly files: readonly PostedTouch[];
 };
 
 export type CutPlan = { readonly parts: readonly CutPart[] };
@@ -46,21 +48,28 @@ export type CutPlan = { readonly parts: readonly CutPart[] };
 export type CutPlanRead = { readonly plan: CutPlan } | { readonly problems: readonly string[] };
 
 const PART_ID = /^PI[1-9][0-9]*$/u;
-const PLAN_SHAPE =
-  'the plan is not JSON of the shape {"parts":[{"id":"PI<k>","title","body":"<path>","waitsOn":["PI<j>"...]}...]}';
+const PLAN_SHAPE = `the plan is not JSON of the shape {"parts":[{"id":"PI<k>","title","body":"<path>","waitsOn":["PI<j>"...],"files":["${FILE_SHAPE}"...]}...]}`;
 
 const isText = (value: unknown): value is string => typeof value === "string";
 
 const isTexts = (value: unknown): value is readonly string[] =>
   Array.isArray(value) && value.every(isText);
 
-const partOf = (value: unknown): CutPart | null => {
+type WrittenPart = Omit<CutPart, "files"> & { readonly files: readonly string[] };
+
+const partOf = (value: unknown): WrittenPart | null => {
   const id = field(value, "id");
   const title = field(value, "title");
   const body = field(value, "body");
   const waitsOn = field(value, "waitsOn");
-  return isText(id) && PART_ID.test(id) && isText(title) && isText(body) && isTexts(waitsOn)
-    ? { id, title, body, waitsOn }
+  const files = field(value, "files");
+  return isText(id) &&
+    PART_ID.test(id) &&
+    isText(title) &&
+    isText(body) &&
+    isTexts(waitsOn) &&
+    isTexts(files)
+    ? { id, title, body, waitsOn, files }
     : null;
 };
 
@@ -126,12 +135,12 @@ const reachOf = (
 
 const numberOf = (id: string): number => Number(id.slice("PI".length));
 
-const edgesOf = (parts: readonly CutPart[]): readonly Edge[] =>
+const edgesOf = (parts: readonly Omit<CutPart, "files">[]): readonly Edge[] =>
   parts.flatMap((part) =>
     part.waitsOn.map((by) => ({ blocked: numberOf(part.id), by: numberOf(by) })),
   );
 
-const problemsOf = (parts: readonly CutPart[]): readonly string[] => {
+const problemsOf = (parts: readonly WrittenPart[]): readonly string[] => {
   const ids = parts.map((part) => part.id);
   const named = [
     ...new Set(ids.filter((id, k) => ids.indexOf(id) !== k).map((id) => `${id} is there twice`)),
@@ -140,6 +149,13 @@ const problemsOf = (parts: readonly CutPart[]): readonly string[] => {
       part.waitsOn
         .filter((id) => !ids.includes(id))
         .map((id) => `${part.id} waits on ${id}, which is not in the plan`),
+    ),
+    ...parts.flatMap(({ id, files }) =>
+      files.length === 0
+        ? [`${id} names no file`]
+        : files
+            .filter((line) => touchOf(line) === null)
+            .map((line) => `${id}: "${line}" is not of the shape ${FILE_SHAPE}`),
     ),
   ];
   const cycle = named.length > 0 ? [] : findCycle(edgesOf(parts));
@@ -156,7 +172,16 @@ export const readCutPlan = (text: string): CutPlanRead => {
     return { problems: [PLAN_SHAPE] };
   }
   const problems = problemsOf(parts);
-  return problems.length > 0 ? { problems } : { plan: { parts } };
+  return problems.length > 0
+    ? { problems }
+    : {
+        plan: {
+          parts: parts.map((part) => ({
+            ...part,
+            files: part.files.map(touchOf).filter((touch) => touch !== null),
+          })),
+        },
+      };
 };
 
 const stageOf = (parts: readonly CutPart[], part: CutPart): number =>
@@ -173,12 +198,35 @@ export const filingOrder = ({ parts }: CutPlan): readonly CutPart[] =>
     (a, b) => stageOf(parts, a) - stageOf(parts, b) || numberOf(a.id) - numberOf(b.id),
   );
 
-export const runsInParallel = ({ parts }: CutPlan): boolean => {
+const parallelPairs = ({ parts }: CutPlan): readonly (readonly [CutPart, CutPart])[] => {
   const blockers = blockersOf(edgesOf(parts));
-  const waits = (a: number, b: number): boolean => reachOf(blockers, a).has(b);
-  const numbers = parts.map((part) => numberOf(part.id));
-  return numbers.some((a) => numbers.some((b) => a !== b && !waits(a, b) && !waits(b, a)));
+  const waits = (a: CutPart, b: CutPart): boolean =>
+    reachOf(blockers, numberOf(a.id)).has(numberOf(b.id));
+  const ordered = parts.toSorted((a, b) => numberOf(a.id) - numberOf(b.id));
+  return ordered.flatMap((a, i) =>
+    ordered
+      .slice(i + 1)
+      .filter((b) => !waits(a, b) && !waits(b, a))
+      .map((b) => [a, b] as const),
+  );
 };
+
+export const runsInParallel = (plan: CutPlan): boolean => parallelPairs(plan).length > 0;
+
+export type PartConflict = {
+  readonly parts: readonly [string, string];
+  readonly files: readonly string[];
+};
+
+export const conflictingParts = (plan: CutPlan): readonly PartConflict[] =>
+  parallelPairs(plan).flatMap(([a, b]) => {
+    const paths = a.files.flatMap((x) =>
+      b.files.filter((y) => touchesConflict(x, y)).flatMap((y) => [x.path, y.path]),
+    );
+    return paths.length === 0
+      ? []
+      : [{ parts: [a.id, b.id], files: [...new Set(paths)].toSorted() }];
+  });
 
 export type ListedIssue = {
   readonly number: number;

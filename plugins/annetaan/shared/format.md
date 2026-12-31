@@ -17,9 +17,9 @@ planned issue carries its reason: `whole` when the request is one planned issue,
 `parallel: <why>` when it is cut into two or more. At `plan-issues`'s approval, a person can still ask for one to be
 cut smaller.
 
-**A run a drive started may cut its own issue**, for `parallel` alone and with no approval. That issue stays open
-and is blocked by each of its planned issues. Once they are merged, a run on it builds what is left, or closes it when
-nothing is. An issue is cut once, and a planned issue never is. None of these planned issues carries a `Roadmap:` line.
+**A run a drive started may cut its own issue**, for `parallel` alone, only into parts that are unlikely to conflict
+(**Where to split** in `judgement.md`), and with no approval. That issue stays open and is blocked by each of its
+planned issues. Once they are merged, a run on it builds what is left, or closes it when nothing is. An issue is cut once, and a planned issue never is. None of these planned issues carries a `Roadmap:` line.
 
 **A request that is a roadmap entry leaves the roadmap through one planned issue, the last of its stages.** `plan-issues`
 picks it among the issues of the last stage: the one with the lowest PI id. With several issues in the last stage,

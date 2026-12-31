@@ -144,16 +144,20 @@ design, in the shapes **The planned issue body** and **Decisions** in `<plugin>/
 Read this only with a `Cut: allowed` line in your prompt. Decide it before you design, from the issue and the code.
 
 **The one reason is `parallel`** (**Where to split** in `<plugin>/shared/judgement.md`): the issue holds two or more
-parts that do not wait on each other, and each can be merged alone and leaves the default branch whole. A chain of
-parts, a decision between them, a different risk and size are no reason here. When you are not sure, design the issue
-whole.
+parts that do not wait on each other and are not likely to conflict, as that section says, and each can be merged alone
+and leaves the default branch whole. A chain of parts, a decision between them, a different risk and size are no reason
+here. When you are not sure, design the issue whole.
 
-When it holds, write no file. Report one line, `Cut: <the parts, and why none waits on another>`, and nothing else.
+A cut: an issue restructures one module, and also asks for a change that does not depend on it and stays out of its
+files. The wide change becomes a part of its own.
+
+When it holds, write no file. Report one line, `Cut: <the parts, why none waits on another, and why no two are likely to conflict>`, and nothing else.
 The main session has a planner cut the issue into planned issues and file them, each run on its own. When it answers
 that the issue is not cut, design it whole.
 
 Getting it wrong: an issue asks for a new setting and for the screen that shows it. The screen reads the setting, so it
-waits on it. That is one design with two tasks, not a cut.
+waits on it. That is one design with two tasks, not a cut. A rename and its callers are no cut either, however many files
+they reach.
 
 ## An issue that was cut
 
