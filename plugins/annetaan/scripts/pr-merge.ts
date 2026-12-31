@@ -217,19 +217,29 @@ const readApi = <T>(main: string, path: string): T => {
   return JSON.parse(result.stdout) as T;
 };
 
-const stillHeld = (main: string, repo: string, n: number): boolean => {
+const lostIssue = (main: string, repo: string, n: number): "closed" | "not-driven" | null => {
   const { login } = readApi<{ readonly login: string }>(main, "user");
   const issue = readApi<{
+    readonly state: "open" | "closed";
     readonly assignees: readonly { readonly login: string }[];
     readonly labels: readonly { readonly name: string }[];
   }>(main, `repos/${repo}/issues/${n}`);
-  return heldAlone(
+  if (issue.state === "closed") {
+    return "closed";
+  }
+  const held = heldAlone(
     {
       assignees: issue.assignees.map((assignee) => assignee.login),
       labels: issue.labels.map((label) => label.name),
     },
     login,
   );
+  return held ? null : "not-driven";
+};
+
+const alreadyMerged = (main: string, m: number): boolean => {
+  const read = run(["gh", "pr", "view", String(m), "--json", "state"], { cwd: main });
+  return read.code === 0 && field(parseJson(read.stdout), "state") === "MERGED";
 };
 
 type MergeTarget = {
@@ -310,7 +320,13 @@ export const mergeAfterChecks = (target: MergeTarget): string => {
       { pr: m },
     );
   }
-  if (drivenIssue !== null && !stillHeld(main, nameWithOwner(view), drivenIssue)) {
+  const lost = drivenIssue === null ? null : lostIssue(main, nameWithOwner(view), drivenIssue);
+  if (lost === "closed" && !alreadyMerged(main, m)) {
+    stop("closed", `#${drivenIssue} is closed, so this run merges nothing; #${m} stays as it is`, {
+      pr: m,
+    });
+  }
+  if (lost === "not-driven") {
     stop(
       "not-driven",
       `#${drivenIssue} is no longer held by the drive that started this run; #${m} stays open, and a person who took the run over merges it`,

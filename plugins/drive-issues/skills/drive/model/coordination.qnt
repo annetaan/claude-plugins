@@ -1032,16 +1032,20 @@ module coordination {
   pure def heldAlone(issue: Issue, login: str): bool =
     issue.assignees == Set(login) and issue.driving and not(issue.doing)
 
+  pure def openAndHeldAlone(issue: Issue, login: str): bool = issue.open and heldAlone(issue, login)
+
   pure def freeForPerson(issue: Issue, login: str): bool =
     issue.assignees == Set(login) or (issue.assignees == Set() and not(issue.ask))
 
+  pure def turnEnd(issue: Issue): Status = if (issue.open) Done else DoneAfterClose
+
   pure def started(world: World, login: str, t: Terminal): World =
     val issue = world.issues.get(t.issue)
-    val driven = issue.open and heldAlone(issue, login)
+    val driven = openAndHeldAlone(issue, login)
     val undriven = issue.open and not(driven) and freeForPerson(issue, login)
     val begun = withTerminal(world, login, t.id, x => {
       ...x,
-      status: if (driven or undriven) Working else Done,
+      status: if (driven or undriven) Working else turnEnd(issue),
       driven: driven,
       touches: issue.touches,
     })
@@ -1053,14 +1057,18 @@ module coordination {
     else begun
 
   pure def ownerChecked(world: World, login: str, t: Terminal, read: Issue): World =
-    if (not(t.driven) or heldAlone(read, login))
+    if (not(t.driven) or openAndHeldAlone(read, login))
       withTerminal(world, login, t.id, x => {
         ...x,
         status: Checked,
         read: read,
         conflict: if (x.conflict == Met) ReadSince else x.conflict,
       })
-    else tagged(withTerminal(world, login, t.id, x => { ...x, status: Done }), "mergeRefused")
+    else
+      tagged(
+        withTerminal(world, login, t.id, x => { ...x, status: turnEnd(read) }),
+        if (heldAlone(read, login)) "mergeRefusedClosed" else "mergeRefused"
+      )
 
   action checksOwner(login: str, t: Terminal): bool = all {
     w.machines.get(login).awake,
@@ -1087,11 +1095,11 @@ module coordination {
 
   pure def merged(world: World, login: str, t: Terminal): World =
     val done = withIssue(withTerminal(world, login, t.id, x => { ...x, status: Merged }), t.issue, x => { ...x, open: false })
-    val inGap = not(heldAlone(world.issues.get(t.issue), login))
+    val inGap = not(openAndHeldAlone(world.issues.get(t.issue), login))
     {
       ...done,
       mergedUnread: world.mergedUnread or (t.driven and t.conflict == Met),
-      mergedLost: world.mergedLost or (t.driven and not(heldAlone(t.read, login))),
+      mergedLost: world.mergedLost or (t.driven and not(openAndHeldAlone(t.read, login))),
       happened: done.happened.union(Set("merged"))
         .union(if (inGap) Set("mergedInGap") else Set())
         .union(if (t.conflict == ReadSince) Set("mergedAfterConflict") else Set()),
@@ -1136,8 +1144,7 @@ module coordination {
       t.live,
       isRun(t),
       t.status == Working,
-      issue.open,
-      heldAlone(issue, login),
+      openAndHeldAlone(issue, login),
       not(issue.cut),
       w' = {
         ...withIssue(
@@ -1163,8 +1170,9 @@ module coordination {
   action stops(login: str, t: Terminal, status: Status): bool = all {
     w.machines.get(login).awake,
     t.live,
-    if (status == DoneAfterClose) t.status == Merged else t.status == Working,
-    not(t.deps and status == Done),
+    if (Set(Done, DoneAfterClose).contains(status))
+      isRun(t) and Set(Working, Merged).contains(t.status) and status == turnEnd(w.issues.get(t.issue))
+    else t.status == Working,
     w' = stopped(w, login, t, status),
   }
 
@@ -1623,6 +1631,14 @@ module coordination {
     }
   }
 
+  pure val CLOSE_ODDS = 10
+
+  action peopleClose = {
+    nondet i = ISSUES.oneOf()
+    nondet roll = 1.to(CLOSE_ODDS).oneOf()
+    w' = withIssue(w, i, x => { ...x, open: x.open and roll > 1 })
+  }
+
   pure val EDIT_ODDS = 10
 
   action peopleEdit = {
@@ -1656,6 +1672,7 @@ module coordination {
     peopleMark,
     peopleTakeDuringTakeover, peopleTakeDuringTakeover,
     peopleEdit,
+    peopleClose,
     peopleRunDeps,
     drivesEarly,
     callsFail,
@@ -1688,6 +1705,7 @@ module coordination {
   observation startedUndriven = w.happened.contains("startedUndriven")
   observation runMerged = w.happened.contains("merged")
   observation mergeRefused = w.happened.contains("mergeRefused")
+  observation mergeRefusedClosed = w.happened.contains("mergeRefusedClosed")
   observation mergedInGap = w.happened.contains("mergedInGap")
 
   def pairs(clash: (Set[Touch], Set[Touch]) => bool): Set[(Terminal, Terminal)] =

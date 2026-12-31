@@ -313,15 +313,17 @@ stop  no-run, no-decisions, malformed with "reasons":[{"code","fix"}...] before 
 wait for a first check to register, --ceiling how long to wait for every check to finish, by default the job
 timeouts of the workflows that run on the pull request plus 30 minutes, both capped by
 CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS. It leaves the issue, the worktree and the branches alone. In a run
-whose mode is driven, it reads the issue once more after the checks settled and stops not-driven, with nothing
-merged and the pull request left open, unless the issue is assigned to your login alone and carries driving
-and no doing. A run from a pull request exits 1.
+whose mode is driven, it reads the issue once more after the checks settled and merges only when the issue is
+open, assigned to your login alone and carries driving and no doing. It stops closed when the issue is closed,
+whoever holds it, and not-driven when it is open and held otherwise, with nothing merged and the pull request
+left as it is. When the issue is closed because somebody merged the pull request meanwhile, it ends ok. A run
+from a pull request exits 1.
 conflict is a pull request that conflicts with its base before the checks, or once GitHub refused the merge
 because the base moved while the checks ran.
 ok    {"status":"ok","pr","method"}
 stop  no-run, not-the-pr (the head is not the branch of <WT> or the base is not the run's), draft, review,
-      conflict, no-merge-method, no-checks, checks-unreadable, checks-failed, checks-timeout, not-driven,
-      merge-failed`,
+      conflict, no-merge-method, no-checks, checks-unreadable, checks-failed, checks-timeout, closed,
+      not-driven, merge-failed`,
       takes: { wt: required(worktree), pr: required(positive("<pr>")) },
       flags: { "--wait": optional(seconds), "--ceiling": optional(seconds) },
       run: (given) =>
