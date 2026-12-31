@@ -98,9 +98,10 @@ definitions of the model instead.
   starts an announced issue that is assigned to nobody, because the announcing drive may still remove the login it
   named. Each side writes before it reads the other's heartbeat, so at least one of them sees the other.
 - **The judging of terminals** (`outcomeOf` in `pick.ts`): finished, superseded, released, cut, asks, error, ended and
-  exited, from the terminal's state and the issue's. A deps tab is judged by its state alone. A run on an issue that
-  carries `doing` is superseded. Before a tick judges, it takes `driving` off every issue that carries both labels, and
-  no drive starts or takes over an issue that carries `doing`.
+  exited, from the terminal's state and the issue's. A run whose turn ends after its issue closed is finished, whether
+  the run merged or stopped with nothing merged, and one whose turn ended before that is a stop. A deps tab is judged by
+  its state alone. A run on an issue that carries `doing` is superseded. Before a tick judges, it takes `driving` off
+  every issue that carries both labels, and no drive starts or takes over an issue that carries `doing`.
 - **The cut** (`cuts` in the model, `cutItsIssue` and `waitsForItsParts` in `pick.ts`): a run may cut its issue into
   planned issues once, while its login holds it alone, and is done then (`CutDone`). In the model this is one step,
   which marks the issue as cut and blocks it. On GitHub the mark is a sub-issue that carries `planned`: `readGithub`
@@ -131,14 +132,14 @@ definitions of the model instead.
   and adds `doing`, and its drive ends it as superseded. The model does both writes in one step. The run stops on any
   other issue.
 - **The owner check and the merge** (`ownerChecked`, `merged` and `inConflict` in the model): a driven run reads its
-  issue once more right before each try of the merge. It goes on only when the issue is assigned to its login alone and
-  carries `driving` and not `doing`, and otherwise ends with nothing merged. A run that is not driven goes on to its
-  merge with no read. The merge is a step of its own after the read, and closes the issue. It may put every other live
-  run that touches the same file in conflict, on either machine. A merge from outside the two issues, a person's or that
-  of a run on another issue, may do so to any live run. A conflict met after the read sends the run back to before it,
-  so the run reads the issue again before it merges. One met earlier needs no step, because the read is still to come.
-  How the run settles a conflict, and how often it tries, is the skill's own. A run that gives up stops like any other.
-  A run works from the text it read at its start, so it keeps the touches of that text.
+  issue once more right before each try of the merge. It goes on only when the issue is open, assigned to its login
+  alone and carries `driving` and not `doing`, and otherwise ends with nothing merged. A run that is not driven goes on
+  to its merge with no read. The merge is a step of its own after the read, and closes the issue. It may put every other
+  live run that touches the same file in conflict, on either machine. A merge from outside the two issues, a person's or
+  that of a run on another issue, may do so to any live run. A conflict met after the read sends the run back to before
+  it, so the run reads the issue again before it merges. One met earlier needs no step, because the read is still to
+  come. How the run settles a conflict, and how often it tries, is the skill's own. A run that gives up stops like any
+  other. A run works from the text it read at its start, so it keeps the touches of that text.
 - **The touches and the pick's check** (`conflictingFiles` and `plannedFiles` in
   `plugins/drive-issues/scripts/pure/deps-graph.ts`, `pickedOf` in `pick.ts`): an issue touches a file by adding to its
   end (`Append`), in one named section (`Section`) or anywhere (`Wide`), and a record can also say that the part is not
@@ -155,9 +156,10 @@ definitions of the model instead.
 
 One step of the clock is 5 minutes. A drive ticks one or more times in each step, as its ticks are 2 minutes apart.
 
-Machines crash (their runs die with them), start again, sleep and wake. Their drives move to newer plugin versions. The person takes an issue nobody holds by hand
-under any login, adds `doing` to an issue a drive holds under the same login, removes `ask`, takes the mark off an issue or puts it back, edits an issue so that
-deps has to judge it again, which may change what the issue touches, and runs deps by hand on a machine, one such
+Machines crash (their runs die with them), start again, sleep and wake. Their drives move to newer plugin versions. The
+person takes an issue nobody holds by hand under any login, adds `doing` to an issue a drive holds under the same login,
+removes `ask`, takes the mark off an issue or puts it back, closes an issue, also one a run works on, edits an issue so
+that deps has to judge it again, which may change what the issue touches, and runs deps by hand on a machine, one such
 run at a time.
 
 The promises are invariants:
@@ -166,8 +168,8 @@ The promises are invariants:
   run's last check of its lock. A run's writes take no clock step unless its machine sleeps.
 - `oldRunStops`: on a machine that is awake and between two ticks, no live run works on an issue whose last tick read
   it assigned to others. Two machines may run one issue for a while, and this ends the older run.
-- `mergesOnlyHeld`: every merge of a driven run follows an owner check that read the issue as held by its login alone. It
-  promises nothing about a run that is not driven, which is a person's.
+- `mergesOnlyHeld`: every merge of a driven run follows an owner check that read the issue as open and held by its login
+  alone. It promises nothing about a run that is not driven, which is a person's.
 - `readsAfterConflict`: no driven run merges after a conflict without reading its issue again.
 - `withinSlots`: a machine never holds more runs than its slots.
 - `manualRunsUntouched`: an issue nobody held that a person took up by hand is never claimed, run or released by a
@@ -226,8 +228,10 @@ return that failed in its last edit finished by a later tick), `claimRecovered` 
 issue carries `ask`), `orphanGone` (an orphan left as it is because the claim's first read no longer shows it as one)
 and `leftToOther` (a tick with a free slot leaving an issue it could start), `runsOverlap` (two machines running one
 issue), `startedUndriven` (a run in a drive's tab that its start check made a person's), `runMerged` (a run merged),
-`mergeRefused` (a run that ended at its owner check), `mergedInGap` (a merge of an issue that moved between the check
-and the merge, which no read can prevent), `narrowRunsTogether` (two runs that touch one file without a conflict),
+`mergeRefused` (a run that ended at its owner check because its login no longer held the issue alone),
+`mergeRefusedClosed` (a run that ended there because its issue was closed, though its login still held it alone),
+`mergedInGap` (a merge of an issue that moved or was closed between the check and the merge, which no read can prevent),
+`narrowRunsTogether` (two runs that touch one file without a conflict),
 `mergedAfterConflict` (a run merged after it met a conflict), `conflictingRunsStale`, `conflictingRunsRaced`,
 `conflictingRunsMoved` and `conflictingRunsGuessed` (the four kinds of conflicting runs below), and `designFreesWide`
 (two runs side by side whose records conflict and whose changes do not, which no trace reaches when the pick ignores the
@@ -273,6 +277,8 @@ twice, the rest once unless the list below says otherwise. Other choices keep th
 - `peopleMark`, listed once, takes the mark off an issue one time in `UNMARK_ODDS` that it is picked, and puts a missing
   one back each time, so that most issues stay marked. The step always applies, and the roll decides only what it
   writes: a roll from a small range that a guard refuses is drawn again until it passes, and is no odds.
+- `peopleClose`, listed once, closes an issue one time in `CLOSE_ODDS` that it is picked. Its step always applies too,
+  and the roll decides only what it writes. No step opens an issue again.
 - What an issue touches, and what deps says of it, is drawn from `TOUCH_ROLLS` rolls, at the start and at every
   edit. One roll of the 13 is `Wide`. In three others the run changes one section, and deps says `Unknown` in two of
   them and `Wide` in one.
