@@ -603,6 +603,7 @@ test("childRun passes the drive's PATH to claude", () => {
         issue: 5,
         url: "https://github.com/o/r/issues/5",
         skill: "annetaan:ex-workflow",
+        args: "",
       },
       "proj: #5",
       "/annetaan:ex-workflow https://github.com/o/r/issues/5",
@@ -625,7 +626,13 @@ test("childRun passes the drive's PATH to claude", () => {
 });
 
 test("childRun gives claude its session id", () => {
-  const start: Start = { kind: "run", issue: 5, url: issueUrl(5), skill: "annetaan:ex-workflow" };
+  const start: Start = {
+    kind: "run",
+    issue: 5,
+    url: issueUrl(5),
+    skill: "annetaan:ex-workflow",
+    args: "",
+  };
   const argv = childRun("/w", SPACE, start, "/a:/b", SESSION);
   assert.deepEqual(argv.slice(-4), ["--session-id", SESSION, "--", argv.at(-1)]);
   const detail = { address: "t3", created_ms: 1, labels: { "drive-issues.role": "run" } };
@@ -1372,12 +1379,14 @@ test("a tick after deps claims and starts runs that end with the drive, with the
       issue: 5,
       url: "https://github.com/o/r/issues/5",
       skill: "annetaan:ex-workflow",
+      args: "",
     }),
     runArgs({
       kind: "run",
       issue: 6,
       url: "https://github.com/o/r/issues/6",
       skill: "annetaan:ex-workflow",
+      args: "",
     }),
   ]);
   for (const args of runs) {
@@ -1466,7 +1475,7 @@ test("a tick starts ex-workflow on a planned issue, labels it driving and never 
   });
   const got = serveAsked();
   assert.deepEqual(hcCalls(got.calls, "run"), [
-    runArgs({ kind: "run", issue: 7, url: issueUrl(7), skill: "annetaan:ex-workflow" }),
+    runArgs({ kind: "run", issue: 7, url: issueUrl(7), skill: "annetaan:ex-workflow", args: "" }),
   ]);
   assert.equal(hcCalls(got.calls, "run")[0]?.at(-1), `/annetaan:ex-workflow ${issueUrl(7)}`);
   assert.deepEqual([issueNow(7)?.assignees, issueNow(7)?.labels], [[ME], ["planned", "driving"]]);
@@ -1557,6 +1566,7 @@ test("a tick starts an issue that shares only a file settled-files settles with 
         issue: 6,
         url: "https://github.com/o/r/issues/6",
         skill: "annetaan:ex-workflow",
+        args: "",
       }),
     ]);
   });
@@ -2370,6 +2380,7 @@ test("a tick claims before opening a tab, ends the claim with driving, and opens
       issue: 6,
       url: "https://github.com/o/r/issues/6",
       skill: "annetaan:ex-workflow",
+      args: "",
     }),
   ]);
   const lines = ghLines(got.calls);
@@ -2418,6 +2429,7 @@ test("a tick takes over an issue of a stale heartbeat by removing the dead assig
       issue: 5,
       url: "https://github.com/o/r/issues/5",
       skill: "annetaan:ex-workflow",
+      args: "",
     }),
   ]);
   assert.deepEqual(issueNow(5)?.assignees, [ME]);
@@ -2506,6 +2518,7 @@ test("a tick leaves an own orphan waiting in a held tick and starts it in the ne
       issue: 5,
       url: "https://github.com/o/r/issues/5",
       skill: "annetaan:ex-workflow",
+      args: "",
     }),
   ]);
 });
@@ -6360,6 +6373,29 @@ test("a run starts the skill its issue is mapped to", () => {
       ),
     });
     assert.match(reportOf(serveAsked().out), /^- \/acme:docs on \S+\/5 finished, and its tab/mu);
+  });
+});
+
+test("a run starts its skill with the args of its entry, as one argument, and the report names the skill alone", () => {
+  const map = ACME_MAP.replace(
+    "    skill: acme:docs\n",
+    "    skill: acme:docs\n    args: fast level=high\n",
+  );
+  withSettings(map, () => {
+    afterDeps({
+      issues: judged([plain(5, { labels: ["docs"] }), plain(6, { labels: ["bug"] })]),
+      skillPlugins: ACME,
+    });
+    const got = serveAsked();
+    assert.deepEqual(
+      hcCalls(got.calls, "run").map((call) => call.slice(call.indexOf("--"))),
+      [
+        ["--", `/acme:docs fast level=high ${issueUrl(5)}`],
+        ["--", `/acme:fix ${issueUrl(6)}`],
+      ],
+    );
+    assert.ok(hcCalls(got.calls, "run")[0]?.includes("drive-issues.skill=acme:docs"));
+    assert.match(reportOf(got.out), /^- Started \/acme:docs on \S+\/5 as "proj: #5"/mu);
   });
 });
 

@@ -53,12 +53,14 @@ const PARSED: DriveSettings = {
       {
         label: "bug",
         skill: "acme:fix",
+        args: "",
         for: "A fault: something that worked and stopped",
         default: true,
       },
       {
         label: "needs docs",
         skill: "write-docs",
+        args: "",
         for: "A change to documents only",
         default: false,
       },
@@ -181,7 +183,7 @@ test("usableOf gives the three values, or the problems of their parts in order, 
   const usable = {
     excludeLabels: ["idea"],
     settledFiles: ["a.json"],
-    skills: [{ label: "bug", skill: "acme:fix", for: "A fault", default: true }],
+    skills: [{ label: "bug", skill: "acme:fix", args: "", for: "A fault", default: true }],
   };
   assert.deepEqual(given(...good), { usable });
   assert.deepEqual(given("runs: none", ...good), { usable });
@@ -231,9 +233,10 @@ const MALFORMED: readonly (readonly [string, readonly string[]])[] = [
   ],
   [
     second("x", "    fro: X\n"),
-    ['skills entry 2 (x): "fro" is not a field; use label, skill, for and default'],
+    ['skills entry 2 (x): "fro" is not a field; use label, skill, args, for and default'],
   ],
   [second("x", "    skill: c\n"), ["skills entry 2 (x): skill is given twice"]],
+  [second("x", "    args: a\n    args: a\n"), ["skills entry 2 (x): args is given twice"]],
   [second("a,b"), [`skills entry 2 (a,b): ${NOT_A_LABEL}`]],
   [second('a"b'), [`skills entry 2 (a"b): ${NOT_A_LABEL}`]],
   [second("x".repeat(51)), [`skills entry 2 (${"x".repeat(51)}): ${NOT_A_LABEL}`]],
@@ -269,6 +272,26 @@ test("each malformed skills list is a problem of skills alone", () => {
     );
   }
   assert.ok("value" in withBlock(SKILLS, second("x".repeat(50))).skills);
+});
+
+test("args is the text of its field without the quotes around it, and empty with no text or no field", () => {
+  for (const [line, args] of [
+    ["    args: fast level=high\n", "fast level=high"],
+    ['    args: "fast: a, b # c"\n', "fast: a, b # c"],
+    ["    args: 'fast'\n", "fast"],
+    [`    args: "--note 'a b'"\n`, "--note 'a b'"],
+    ["    args:\n", ""],
+    ['    args: ""\n', ""],
+    ["", ""],
+  ] as const) {
+    const { skills } = withBlock(SKILLS, second("x", line));
+    assert.ok("value" in skills, line);
+    assert.deepEqual(
+      skills.value.map((entry) => entry.args),
+      ["", args],
+      line,
+    );
+  }
 });
 
 test("a comment line inside the skills list leaves its entries as they are", () => {

@@ -221,6 +221,31 @@ test("show prints each part with its value and its lines", () => {
   });
 });
 
+test("show prints args on each entry, empty where the entry has none", () => {
+  const args = '    args: "fast level=high"\n';
+  const second = `  - label: docs\n    skill: acme:docs\n${args}    for: Documents\n`;
+  const { main } = setup(`---\n${ENTRY}${second}---\n`);
+  assert.deepEqual(printed(main, "settings", "show", ".")["skills"], {
+    lines: `${ENTRY}${second}`.trimEnd().split("\n"),
+    value: [
+      {
+        label: "ex-workflow",
+        skill: "annetaan:ex-workflow",
+        args: "",
+        for: "Every change",
+        default: true,
+      },
+      {
+        label: "docs",
+        skill: "acme:docs",
+        args: "fast level=high",
+        for: "Documents",
+        default: false,
+      },
+    ],
+  });
+});
+
 test("show without a file has a problem of skills alone, and does not see the working tree", () => {
   const { main } = setup();
   written(main, SETTINGS_PATH, FULL);
@@ -570,6 +595,7 @@ test("a first file, proposed and merged, is read back with no problem and picks 
     kind: "skill",
     label: "ex-workflow",
     skill: "annetaan:ex-workflow",
+    args: "",
   });
 });
 

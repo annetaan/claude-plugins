@@ -3,7 +3,12 @@ import type { SkillEntry } from "../../../../scripts/pure/drive-settings.ts";
 import { entriesOn } from "../../../../scripts/pure/skill-labels.ts";
 
 export type SkillPick =
-  | { readonly kind: "skill"; readonly skill: string; readonly label: string }
+  | {
+      readonly kind: "skill";
+      readonly skill: string;
+      readonly args: string;
+      readonly label: string;
+    }
   | { readonly kind: "ambiguous"; readonly labels: readonly string[] }
   | { readonly kind: "unlabelled" };
 
@@ -17,7 +22,7 @@ export const resolveSkill = (
   }
   const [entry] = carried.length === 0 && entries.length === 1 ? entries : carried;
   if (entry !== undefined) {
-    return { kind: "skill", skill: entry.skill, label: entry.label };
+    return { kind: "skill", skill: entry.skill, args: entry.args, label: entry.label };
   }
   return { kind: "unlabelled" };
 };

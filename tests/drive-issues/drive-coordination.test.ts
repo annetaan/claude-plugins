@@ -1232,7 +1232,9 @@ const readBy = (
   passed: new Map(),
   contested: new Map(),
   settledFiles: [],
-  skills: [{ label: "ex-workflow", skill: "annetaan:ex-workflow", for: "Any", default: true }],
+  skills: [
+    { label: "ex-workflow", skill: "annetaan:ex-workflow", args: "", for: "Any", default: true },
+  ],
   installedSkills: new Set(["annetaan:ex-workflow"]),
   readySince: new Map(),
   unstarted: new Map(),

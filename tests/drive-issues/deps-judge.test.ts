@@ -331,6 +331,7 @@ test("each stop's message says what happened and what to do", () => {
 const FEATURE: SkillEntry = {
   label: "Feature",
   skill: "annetaan:ex-workflow",
+  args: "",
   for: "A change to the code",
   default: true,
 };
@@ -338,6 +339,7 @@ const FEATURE: SkillEntry = {
 const DOCS: SkillEntry = {
   label: "docs",
   skill: "acme:write-docs",
+  args: "fast",
   for: "A change to documents only",
   default: false,
 };

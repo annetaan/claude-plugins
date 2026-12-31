@@ -432,7 +432,7 @@ const readyOf = (
         {
           number,
           unlocks: reachOf(waiters, number).size,
-          start: { kind: "run", issue: number, url, skill: pick.skill },
+          start: { kind: "run", issue: number, url, skill: pick.skill, args: pick.args },
           files: plannedFiles(issue),
         },
       ]

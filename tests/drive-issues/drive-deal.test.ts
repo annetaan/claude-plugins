@@ -23,6 +23,7 @@ const run = (issue: number): RunStart => ({
   issue,
   url: `${URL}/${issue}`,
   skill: "annetaan:ex-workflow",
+  args: "",
 });
 
 type Reading = { readonly resetsInMs?: number; readonly keep?: number; readonly agoMs?: number };

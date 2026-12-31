@@ -144,6 +144,7 @@ const going = (events: Events = NO_EVENTS): GoodReport => ({
       issue: 5,
       url: issue(5),
       skill: "annetaan:ex-workflow",
+      args: "",
       terminal: "t5",
       session: "proj: #5",
     },
@@ -152,6 +153,7 @@ const going = (events: Events = NO_EVENTS): GoodReport => ({
       issue: 6,
       url: issue(6),
       skill: "annetaan:ex-workflow",
+      args: "",
       terminal: "t6",
       session: "proj: #6",
     },
@@ -748,6 +750,7 @@ test("a failing report names since when the ticks fail, the first error, when th
         issue: 5,
         url: issue(5),
         skill: "annetaan:ex-workflow",
+        args: "",
         terminal: "t5",
         session: "proj: #5",
       },
@@ -1016,6 +1019,7 @@ test("the report names the skill of a run and what this machine lacks", () => {
           issue: 5,
           url: issue(5),
           skill: "acme:fix",
+          args: "",
           terminal: "t5",
           session: "proj: #5",
         },
@@ -1135,8 +1139,8 @@ test("an issue in the way that lost its mark says how a drive takes it up again"
 
 test("the dashboard names the skills a drive lacks and the issues left to others", () => {
   const skills: readonly SkillEntry[] = [
-    { label: "bug", skill: "acme:fix", for: "Bugs", default: true },
-    { label: "docs", skill: "acme:docs", for: "Documents", default: false },
+    { label: "bug", skill: "acme:fix", args: "", for: "Bugs", default: true },
+    { label: "docs", skill: "acme:docs", args: "", for: "Documents", default: false },
   ];
   const open = (number: number, label: string): OpenIssue => ({
     number,
